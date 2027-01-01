@@ -87,7 +87,11 @@ mod tests {
         assert!(!assets[0].preferred);
         fs::remove_file(root.join("composer")).unwrap();
         fs::copy(actual, root.join("composer")).unwrap();
-        inspect(&mut assets, [root, alias].into_iter());
+        inspect(&mut assets, [root.clone(), alias.clone()].into_iter());
         assert!(!assets[0].preferred);
+        // A file without execute bits does not shadow the next executable.
+        fs::set_permissions(root.join("composer"), fs::Permissions::from_mode(0o644)).unwrap();
+        inspect(&mut assets, [root, alias].into_iter());
+        assert!(assets[0].preferred);
     }
 }
