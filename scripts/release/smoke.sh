@@ -32,7 +32,17 @@ for attempt in 1 2; do
   test "$(stat -f %Lp "$state")" = 700
   test "$(stat -f %Lp "$state/.env")" = 600
   test "$(stat -f %Lp "$state/storage/stacklens.sqlite")" = 600
-  if [[ $attempt == 1 ]]; then cp "$state/.env" first; else cmp first "$state/.env"; fi
+  if [[ $attempt == 1 ]]; then
+    cp "$state/.env" first
+    if env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin "$app/stacklens" >duplicate.log 2>&1; then
+      echo 'Expected concurrent launch to fail' >&2
+      exit 1
+    fi
+    grep -q 'Another instance' duplicate.log
+    curl -q --noproxy '*' -fs http://127.0.0.1:8000/ -o /dev/null
+  else
+    cmp first "$state/.env"
+  fi
   kill -TERM "$pid"
   wait "$pid" || test "$?" = 143
   pid=
