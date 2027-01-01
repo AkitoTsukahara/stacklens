@@ -27,19 +27,15 @@ impl Collector for ComposerPhars {
         let candidates = env::split_paths(&path)
             .filter(|p| p.is_absolute())
             .flat_map(|p| [p.join("composer"), p.join("composer.phar")]);
-        let mut results = discover(
-            explicit
-                .map(|path| (path, true))
-                .chain(candidates.map(|path| (path, false))),
-        );
+        let mut results = discover(explicit.chain(candidates));
         super::path::annotate(&mut results.assets);
         results
     }
 }
 
-fn discover(paths: impl Iterator<Item = (PathBuf, bool)>) -> Observations {
+fn discover(paths: impl Iterator<Item = PathBuf>) -> Observations {
     let mut results = Observations::default();
-    for (index, (path, explicit)) in paths.enumerate() {
+    for (index, path) in paths.enumerate() {
         let mut gap = |reason| {
             results.gaps.push(Gap {
                 path: path.to_string_lossy().into_owned(),
@@ -55,7 +51,10 @@ fn discover(paths: impl Iterator<Item = (PathBuf, bool)>) -> Observations {
             continue;
         }
         match fs::symlink_metadata(&path) {
-            Err(e) if !explicit && e.kind() == ErrorKind::NotFound => continue,
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                results.absent.insert(path.to_string_lossy().into_owned());
+                continue;
+            }
             Err(_) => {
                 gap(Failure::Unreadable);
                 continue;
@@ -279,7 +278,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn skips_missing_candidates_and_never_executes_files() {
+    fn records_missing_candidates_and_never_executes_files() {
         use std::os::unix::fs::{PermissionsExt, symlink};
         let dir = tempfile::tempdir().unwrap();
         let file = |name| dir.path().join(name);
@@ -298,18 +297,18 @@ mod tests {
         symlink(file("actual"), file("composer.phar")).unwrap();
         symlink(file("absent"), file("broken")).unwrap();
         let candidates = [
-            ("missing", false),
-            ("explicit", true),
-            ("composer", false),
-            ("broken", true),
-            ("large", true),
-            ("actual", true),
-            ("composer.phar", false),
+            "missing",
+            "missing",
+            "composer",
+            "broken",
+            "large",
+            "actual",
+            "composer.phar",
         ];
-        let result = discover(
-            candidates
-                .into_iter()
-                .map(|(name, explicit)| (file(name), explicit)),
+        let result = discover(candidates.into_iter().map(file));
+        assert_eq!(
+            result.absent,
+            [file("missing").to_string_lossy().into_owned()].into()
         );
         assert!(!marker.exists());
         assert_eq!(result.assets.len(), 1);
@@ -322,7 +321,6 @@ mod tests {
         assert_eq!(
             result.gaps.iter().map(|g| g.reason).collect::<Vec<_>>(),
             [
-                Failure::Unreadable,
                 Failure::UnsupportedFormat,
                 Failure::BrokenLink,
                 Failure::LimitExceeded

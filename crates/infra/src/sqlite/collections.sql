@@ -39,3 +39,10 @@ CREATE INDEX IF NOT EXISTS gaps_by_collection ON collection_gaps(collection_id);
 CREATE TABLE IF NOT EXISTS path_choices (
     asset_id INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE
 ) STRICT;
+
+-- A candidate was checked and missing. Unchecked paths have no such evidence.
+CREATE TABLE IF NOT EXISTS absent_paths (
+    collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    path TEXT NOT NULL CHECK (length(path) > 0),
+    PRIMARY KEY (collection_id, path)
+) STRICT;

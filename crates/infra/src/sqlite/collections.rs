@@ -41,6 +41,12 @@ pub(super) fn insert(tx: &Transaction<'_>, scan: i64, collections: &[Collection]
                 alias_row.execute(params![asset_id, alias])?;
             }
         }
+        for path in &collection.observations.absent {
+            tx.execute(
+                "INSERT INTO absent_paths (collection_id, path) VALUES (?, ?)",
+                params![id, path],
+            )?;
+        }
         for gap in &collection.observations.gaps {
             let reason = match gap.reason {
                 Failure::Unreadable => "unreadable",
@@ -75,6 +81,13 @@ pub(super) fn load(db: &Connection, scan: i64) -> Result<Vec<Collection>> {
                 observations: Observations {
                     assets: assets(&tx, id)?,
                     gaps: gaps(&tx, id)?,
+                    absent: if tx.table_exists(None, "absent_paths")? {
+                        tx.prepare("SELECT path FROM absent_paths WHERE collection_id = ?")?
+                            .query_map([id], |row| row.get::<_, String>(0))?
+                            .collect::<Result<_>>()?
+                    } else {
+                        Default::default()
+                    },
                 },
             })
         })?
@@ -188,6 +201,7 @@ mod tests {
         let partial = Collection {
             source: "partial".into(),
             observations: Observations {
+                absent: Default::default(),
                 assets: vec![],
                 gaps: vec![Gap {
                     path: "/denied".into(),

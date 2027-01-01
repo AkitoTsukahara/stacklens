@@ -22,6 +22,8 @@ pub struct Gap {
 pub struct Observations {
     pub assets: Vec<Asset>,
     pub gaps: Vec<Gap>,
+    /// Candidate paths explicitly checked and found missing.
+    pub absent: std::collections::BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,6 +74,7 @@ pub fn composer_inventory(collections: Vec<Collection>) -> Option<Observations> 
         ) {
             checked = true;
             inventory.assets.extend(collection.observations.assets);
+            inventory.absent.extend(collection.observations.absent);
             inventory.gaps.extend(collection.observations.gaps);
         }
     }
@@ -117,6 +120,7 @@ mod tests {
         let partial = Fixture(
             "manual",
             Observations {
+                absent: Default::default(),
                 assets: vec![malformed, asset.clone()],
                 gaps: vec![gap.clone()],
             },
