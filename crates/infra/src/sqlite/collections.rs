@@ -34,6 +34,9 @@ pub(super) fn insert(tx: &Transaction<'_>, scan: i64, collections: &[Collection]
                 prefix,
                 formula
             ])?;
+            if asset.preferred {
+                tx.execute("INSERT INTO path_choices (asset_id) VALUES (?)", [asset_id])?;
+            }
             for alias in &asset.aliases {
                 alias_row.execute(params![asset_id, alias])?;
             }
@@ -81,6 +84,13 @@ fn assets(db: &Connection, collection: i64) -> Result<Vec<Asset>> {
          FROM assets a LEFT JOIN asset_aliases l ON a.id = l.asset_id
          WHERE a.collection_id = ? ORDER BY a.id, l.id"
     )?;
+    // Older snapshots predate PATH collection.
+    let choices = if db.table_exists(None, "path_choices")? {
+        db.prepare("SELECT a.id FROM path_choices p JOIN assets a ON p.asset_id = a.id WHERE a.collection_id = ?")?
+          .query_map([collection], |row| row.get::<_, i64>(0))?.collect::<Result<std::collections::HashSet<_>>>()?
+    } else {
+        Default::default()
+    };
     let mut rows = query.query([collection])?;
     let mut assets = Vec::new();
     let mut previous = None;
@@ -101,6 +111,7 @@ fn assets(db: &Connection, collection: i64) -> Result<Vec<Asset>> {
                 version: row.get(3)?,
                 evidence: row.get(4)?,
                 installation,
+                preferred: choices.contains(&id),
                 aliases: Vec::new(),
             });
             previous = Some(id);

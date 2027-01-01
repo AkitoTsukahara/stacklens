@@ -27,11 +27,13 @@ impl Collector for ComposerPhars {
         let candidates = env::split_paths(&path)
             .filter(|p| p.is_absolute())
             .flat_map(|p| [p.join("composer"), p.join("composer.phar")]);
-        discover(
+        let mut results = discover(
             explicit
                 .map(|path| (path, true))
                 .chain(candidates.map(|path| (path, false))),
-        )
+        );
+        super::path::annotate(&mut results.assets);
+        results
     }
 }
 
@@ -86,6 +88,7 @@ fn discover(paths: impl Iterator<Item = (PathBuf, bool)>) -> Observations {
                 name: "composer".into(),
                 installation: Installation::Manual,
                 path: real.into(),
+                preferred: false,
                 aliases: if path == target { vec![] } else { vec![alias] },
                 version,
                 evidence: "composer.phar · bin/composer · src/Composer/Composer.php".into(),

@@ -12,6 +12,8 @@ pub struct Asset {
     pub installation: Installation,
     pub path: String,
     pub aliases: Vec<String>,
+    /// First executable candidate observed on PATH, not evidence of use.
+    pub preferred: bool,
     /// None means the installation is known but its version could not be confirmed.
     pub version: Option<String>,
     pub evidence: String,
@@ -43,6 +45,7 @@ mod tests {
             name: "composer".into(),
             installation: Installation::Manual,
             path: "/fixture/composer.phar".into(),
+            preferred: false,
             aliases: vec![],
             version: None,
             evidence: "Composer PHAR, version unavailable".into(),
