@@ -177,7 +177,7 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
     let composer: Vec<_> = copies.into_iter().map(|c| copy_check(c, sources)).collect();
     let runtimes: Vec<_> = support.into_iter().map(runtime_check).collect();
     let os = update.map(mac_check);
-    json!({"sources":[source(&advisories,"Composer advisories · GitHub"),
+    json!({"decisions":crate::decisions::props(log,now),"sources":[source(&advisories,"Composer advisories · GitHub"),
         source(&epss,"EPSS · FIRST"),source(&kev,"Known exploited vulnerabilities · CISA"),
         source(&brew,"Composer formula · Homebrew"),source(&phar,"Stable PHARs · Composer"),
         source(&php,"PHP support · endoflife.date"),source(&node,"Node.js release schedule"),source(&mac,"macOS releases · SOFA")],

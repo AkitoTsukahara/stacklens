@@ -1,5 +1,6 @@
 mod catalog;
 mod collections;
+mod decisions;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
 use stacklens_app::collection::Collection;
 use stacklens_app::history::{Attempt, HistoryError, OsHistory, ScanLog, ScanTime};
@@ -21,6 +22,8 @@ impl SqliteLog {
         tx.execute_batch(include_str!("sqlite/collections.sql"))
             .map_err(|_| HistoryError)?;
         tx.execute_batch(catalog::SCHEMA)
+            .map_err(|_| HistoryError)?;
+        tx.execute_batch(decisions::SCHEMA)
             .map_err(|_| HistoryError)?;
         tx.commit().map_err(|_| HistoryError)?;
         Ok(Self(connection))

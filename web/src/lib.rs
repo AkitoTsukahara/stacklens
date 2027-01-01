@@ -2,6 +2,7 @@
 
 mod checks;
 mod comparison;
+mod decisions;
 mod sbom;
 
 use laravel::config::database::Source;
@@ -32,6 +33,7 @@ pub fn configure() -> ApplicationBuilder {
                 .web(|router| {
                     router.get("/", index);
                     router.post("/scans", scan);
+                    router.post("/decisions", decisions::save);
                     router.post(
                         "/sync/composer",
                         checks::sync::<stacklens_infra::feeds::composer::ComposerFeed>,
@@ -253,6 +255,7 @@ async fn index(request: Request) -> laravel::Result<Page> {
         props! {
             status => status,
             checks => checks,
+            decisionMessage => request.session()?.get::<String>("decision_message"),
             syncFailed => request.session()?.get::<bool>("sync_failed").unwrap_or(false),
             saveFailed => request.session()?.get::<bool>("save_failed").unwrap_or(false),
             attemptedAt => os.as_ref().map(|h| h.latest.unix_seconds),

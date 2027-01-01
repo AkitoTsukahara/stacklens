@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Decision, { labels, type Entry } from './Decision.svelte'
   import { router } from '@inertiajs/svelte'
 
   type Copy = {
@@ -39,6 +40,7 @@
       severity: string | null, advisory: string | null
     }[]
     versions: Record<'brew' | 'phar', string[] | null>
+    decisions: Entry[] | null
     checkedAt: number
     runtimes: {
       name: string, version: string | null, path: string, series: string | null, status: string,
@@ -250,7 +252,7 @@
               {#if check.findings.length}
                 <details open={check.findings.length <= 3}>
                   <summary>Upstream matches · {check.findings.length}</summary>
-                  {#each check.findings as f}
+                  {#each check.findings as f (f.id)}
                     <p><a href={f.url} target="_blank" rel="noreferrer">{f.id}</a> {f.aliases.join(', ')}</p>
                     <small>{f.start ? '≥ ' + f.start : ''}{f.start && f.end ? ' and ' : ''}{f.end ? '< ' + f.end : ''} · Upstream fix {f.fixed ?? 'unknown'}</small>
                     <p>{@render sourceLink('composer', 'CVSS · GitHub')} · {f.cvss?.toFixed(1) ?? 'Unknown'} · Advisory updated {f.updated ?? 'unknown'}</p>
@@ -261,6 +263,12 @@
                     {:else}
                       <p>No CVE identifier. EPSS and CISA KEV could not be checked.</p>
                     {/each}
+                    {#if checks?.decisions && check.generation}
+                      {#key check.scan + '-' + check.generation}
+                        <Decision scan={check.scan} generation={check.generation} path={copy.path} advisory={f.id}
+                          latest={checks.decisions.find(d => d.path === copy.path && d.advisory === f.id)} />
+                      {/key}
+                    {/if}
                   {/each}
                 </details>
               {/if}
@@ -302,6 +310,23 @@
         {/if}
       {/if}
     </section>
+    {#if checks?.decisions === null}
+      <p role="alert">Decision history is unreadable.</p>
+    {:else if checks?.decisions.length}
+      <section>
+        <h2>Decision history</h2>
+        <small>Local decisions only. Marking an item done does not verify a fix.</small>
+        {#each checks.decisions as entry}
+          <article>
+            <strong>{labels[entry.status]}</strong> · {entry.advisory}
+            <code>{entry.path}</code>
+            {#if entry.reason}<p>{entry.reason}</p>{/if}
+            {#if entry.review}<p>Review {entry.review} UTC</p>{/if}
+            <small>{formatTime(entry.at)} · Scan #{entry.scan} · Generation {entry.generation}</small>
+          </article>
+        {/each}
+      </section>
+    {/if}
     {#if checks?.runtimes.length}
       <section>
         <h2>Runtime support</h2>

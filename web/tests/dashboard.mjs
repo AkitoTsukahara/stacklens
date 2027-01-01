@@ -40,7 +40,7 @@ test('only a local, session-protected POST records a scan', async t => {
   execFileSync(binary, ['key:generate'], options)
 
   const cookies = new Map()
-  function send(path, headers = {}, method = 'GET') {
+  function send(path, headers = {}, method = 'GET', payload) {
     return new Promise((resolve, reject) => {
       const cookie = [...cookies].map(([key, value]) => key + '=' + value).join('; ')
       const req = request({ hostname: '127.0.0.1', port, path, method,
@@ -56,7 +56,7 @@ test('only a local, session-protected POST records a scan', async t => {
         res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }))
       })
       req.on('error', reject)
-      req.end()
+      req.end(payload)
     })
   }
   async function start() {
@@ -82,11 +82,11 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.equal(page.status, 200)
     return JSON.parse(page.body).props
   }
-  function post(headers = {}, path = '/scans') {
+  function post(headers = {}, path = '/scans', payload) {
     const token = cookies.get('XSRF-TOKEN')
     assert.ok(token)
     return send(path, { origin, 'sec-fetch-site': 'same-origin',
-      'x-xsrf-token': decodeURIComponent(token), ...headers }, 'POST')
+      'x-xsrf-token': decodeURIComponent(token), ...headers }, 'POST', payload)
   }
 
   const composerHome = join(cwd, 'composer-home')
@@ -120,6 +120,11 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.equal((await send(path, { origin, 'sec-fetch-site': 'same-origin' }, 'POST')).status, 403)
     assert.ok([404, 405].includes((await send(path)).status))
   }
+  for (const headers of [{host:'other'}, {origin:'https://example.org'}, {'x-xsrf-token':'bad'}]) {
+    assert.equal((await post(headers, '/decisions')).status, 403)
+  }
+  assert.equal((await send('/decisions', {origin}, 'POST')).status, 403)
+  assert.ok([404,405].includes((await send('/decisions')).status))
   assert.equal(existsSync(file), false)
   if (process.env.STACKLENS_LIVE_FEEDS === '1') {
     for (const {id} of sources) {
@@ -327,6 +332,38 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.deepEqual([sofa.stale, sofa.error, sofa.syncedAt], [true, 'Download failed', 700])
     db.exec("UPDATE os_scans SET outcome='unsupported',version=NULL,build=NULL WHERE id=5")
     assert.equal((await dashboard()).checks.os, null)
+    const decide = async changes => {
+      const body = JSON.stringify({scan:hit.scan,generation:hit.generation,path:hit.path,advisory:advisory.id,
+        status:'planned',reason:'fixture', ...changes})
+      const response = await post({'content-type':'application/json'}, '/decisions', body)
+      assert.equal(response.status,303)
+      return dashboard()
+    }
+    for (const bad of [{status:'invalid'}, {status:'accepted'}, {status:'accepted',reason:'  ',review:'2099-01-01'},
+        {status:'accepted',review:'2000-02-02'}, {path:'/wrong'}, {advisory:'GHSA-other'}, {generation:'1'}, {scan:'3'}]) {
+      const result = await decide(bad)
+      assert.deepEqual(result.checks.decisions, [])
+      assert.doesNotMatch(result.decisionMessage, /Decision saved/)
+    }
+    feed[0].vulnerabilities[0].vulnerable_version_range = '>=2.0.0,<2.9.0'
+    feed[0].vulnerabilities[0].patched_versions = '2.9.0'
+    db.prepare("UPDATE catalogs SET payload=? WHERE id='composer'").run(Buffer.from(JSON.stringify(feed)))
+    const statuses = ['open','investigating','planned','accepted','false_positive','done']
+    for (const status of statuses) {
+      const result = await decide({status,review:status==='accepted'?'2099-01-01':null})
+      assert.match(result.decisionMessage, /Decision saved/)
+    }
+    await stop()
+    await start()
+    const history = (await dashboard()).checks
+    assert.deepEqual(history.decisions.map(d=>d.status),statuses.toReversed())
+    assert.ok(history.decisions.every(d=>d.path===hit.path && d.reason==='fixture'))
+    assert.equal(history.composer[0].findings[0].id,advisory.id)
+    assert.equal(history.composer[1].status,'Affected')
+    db.exec("CREATE TRIGGER reject_decision BEFORE INSERT ON decisions BEGIN SELECT RAISE(ABORT,'full'); END")
+    const refused = await decide({})
+    assert.equal(refused.checks.decisions.length,6)
+    assert.match(refused.decisionMessage,/Could not save/)
     await checkSbom(send, db)
     db.exec("CREATE TRIGGER refuse BEFORE INSERT ON os_scans BEGIN SELECT RAISE(ABORT, 'full'); END")
     assert.equal((await post()).status, 303)
