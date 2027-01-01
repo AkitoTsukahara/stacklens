@@ -27,7 +27,9 @@ private_dir() {
 }
 private_dir "$state"
 cd "$state" || fail 'Cannot open the StackLens data directory.'
-/usr/bin/shlock -p "$$" -f server.pid || fail 'Another instance may be running. Stop it with Ctrl+C before restarting.'
+# Keep the directory lock across exec. The kernel releases it on exit, even after a crash.
+exec 9<.
+/usr/bin/lockf -s -t 0 9 || fail 'Another instance may be running. Stop it with Ctrl+C before restarting.'
 private_dir storage
 for file in .env storage/stacklens.sqlite storage/stacklens.sqlite-journal storage/stacklens.sqlite-wal storage/stacklens.sqlite-shm; do
     [ ! -L "$file" ] || fail 'Unexpected link in the data directory. Restore a trusted backup.'
