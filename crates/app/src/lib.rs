@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod assessment;
+pub mod catalog;
 
 pub mod collection;
 pub mod comparison;
