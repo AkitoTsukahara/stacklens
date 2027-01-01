@@ -50,7 +50,7 @@
     {/if}
     <small>Vulnerability and update checks have not run.</small>
   </section>
-  <small>Scans macOS and Homebrew installations of Composer. Results stay on this Mac.</small>
+  <small>Scans macOS, Homebrew Composer and local Composer PHARs. Results stay on this Mac.</small>
   <button type="button" onclick={scan} disabled={scanning}>
     {scanning ? 'Scanning…' : 'Scan this Mac'}
   </button>

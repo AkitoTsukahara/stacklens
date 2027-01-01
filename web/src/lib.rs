@@ -9,6 +9,7 @@ use stacklens_app::history::{HistoryError, OsHistory, scan_device};
 use stacklens_app::{Inventory, ReadError};
 use stacklens_infra::SystemRelease;
 use stacklens_infra::homebrew::HomebrewComposer;
+use stacklens_infra::phar::ComposerPhars;
 use stacklens_infra::sqlite::SqliteLog;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -79,7 +80,7 @@ async fn scan(request: Request) -> laravel::Result<Redirect> {
                 .as_secs();
             let collectors: &[&dyn stacklens_app::collection::Collector] =
                 if cfg!(target_os = "macos") {
-                    &[&HomebrewComposer]
+                    &[&HomebrewComposer, &ComposerPhars]
                 } else {
                     &[]
                 };
