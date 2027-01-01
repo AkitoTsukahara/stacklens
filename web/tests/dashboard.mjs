@@ -75,6 +75,9 @@ test('only a local, session-protected POST records a scan', async t => {
         const page = await send('/')
         assert.equal(page.status, 200)
         assert.match(page.body, /Dashboard/)
+        assert.equal(page.headers['cache-control'],'no-store')
+        assert.equal(page.headers['x-frame-options'],'DENY')
+        assert.equal(page.headers['referrer-policy'],'no-referrer')
         version = JSON.parse(page.body.match(/<script data-page="app"[^>]*>(.*?)<\/script>/s)[1]).version
         return
       } catch (error) {

@@ -107,7 +107,12 @@ async fn local_requests(request: Request, next: Next) -> laravel::Result<Respons
     )?;
     // Require Laravel's session token even when the browser also reports same-origin.
     request.headers_mut().remove("sec-fetch-site");
-    Ok(next.run(request).await)
+    Ok(next
+        .run(request)
+        .await
+        .with_header("cache-control", "no-store")
+        .with_header("x-frame-options", "DENY")
+        .with_header("referrer-policy", "no-referrer"))
 }
 
 fn database_path() -> Result<PathBuf, HistoryError> {
