@@ -7,3 +7,6 @@ publish.workspace = true
 
 [dependencies]
 stacklens-domain = { path = "../domain" }
+
+[features]
+test-support = []

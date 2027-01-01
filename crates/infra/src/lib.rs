@@ -6,6 +6,8 @@ use stacklens_domain::MacOsRelease;
 pub struct SystemRelease;
 
 impl ReleaseSource for SystemRelease {
+    const NAME: &'static str = "sw_vers";
+
     fn read(&self) -> Result<MacOsRelease, ReadError> {
         if !cfg!(target_os = "macos") {
             return Err(ReadError::UnsupportedPlatform);
