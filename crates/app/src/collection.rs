@@ -1,7 +1,7 @@
 //! A failed path does not invalidate observations from other paths.
 
-pub use stacklens_domain::asset::Installation;
 use stacklens_domain::asset::{Asset, distinct_installations};
+pub use stacklens_domain::asset::{Installation, Manager};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
@@ -22,7 +22,7 @@ pub struct Gap {
 pub struct Observations {
     pub assets: Vec<Asset>,
     pub gaps: Vec<Gap>,
-    /// Candidate paths explicitly checked and found missing.
+    pub checked_environments: std::collections::BTreeSet<String>,
     pub absent: std::collections::BTreeSet<String>,
 }
 
@@ -33,7 +33,9 @@ pub struct Collection {
 }
 
 pub const FORMULAE: &str = "homebrew/formulae";
-pub const ADDITIONAL_SOURCES: &[&str] = &[FORMULAE];
+pub const COMPOSER_GLOBAL: &str = "global/composer";
+pub const NPM_GLOBAL: &str = "global/npm";
+pub const ADDITIONAL_SOURCES: &[&str] = &[FORMULAE, COMPOSER_GLOBAL, NPM_GLOBAL];
 
 pub trait Collector {
     fn source(&self) -> &str;
@@ -51,6 +53,9 @@ pub fn collect_assets(sources: &[&dyn Collector]) -> Vec<Collection> {
                 if asset.is_complete() {
                     assets.push(asset);
                 } else {
+                    if let Installation::Global { environment, .. } = &asset.installation {
+                        observations.checked_environments.remove(environment);
+                    }
                     observations.gaps.push(Gap {
                         path: asset.path,
                         reason: Failure::InvalidMetadata,
@@ -123,6 +128,7 @@ mod tests {
         let partial = Fixture(
             "manual",
             Observations {
+                checked_environments: Default::default(),
                 absent: Default::default(),
                 assets: vec![malformed, asset.clone()],
                 gaps: vec![gap.clone()],

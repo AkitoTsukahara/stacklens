@@ -164,6 +164,7 @@ mod tests {
         let file = tempfile::NamedTempFile::new().unwrap();
         let mut log = SqliteLog::open(file.path()).unwrap();
         stacklens_app::history::contract::check_comparison(&mut log);
+        stacklens_app::history::contract::check_global_packages(&mut log);
     }
 
     #[test]

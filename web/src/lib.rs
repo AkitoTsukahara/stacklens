@@ -8,7 +8,7 @@ use laravel::http::{Next, Response, middleware};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::{Value, json};
-use stacklens_app::collection::{Failure, Installation, Observations};
+use stacklens_app::collection::{Failure, Installation, Manager, Observations};
 use stacklens_app::history::{DeviceHistory, HistoryError, latest_inventory, scan_device};
 use stacklens_app::{Inventory, ReadError};
 use stacklens_infra::SystemRelease;
@@ -114,6 +114,16 @@ fn status(history: &Result<Option<DeviceHistory>, HistoryError>) -> &'static str
 
 fn origin(installation: Installation) -> String {
     match installation {
+        Installation::Global {
+            manager,
+            environment,
+        } => {
+            let tool = match manager {
+                Manager::Composer => "Composer",
+                Manager::Npm => "npm",
+            };
+            format!("{tool} global · {environment}")
+        }
         Installation::Manual => "Manual PHAR".to_string(),
         Installation::Homebrew { prefix, formula } => format!("Homebrew · {formula} · {prefix}"),
     }
@@ -184,6 +194,8 @@ async fn index(request: Request) -> laravel::Result<Page> {
         .map(|c| {
             let title = match c.source.as_str() {
                 stacklens_app::collection::FORMULAE => "Homebrew formulae & bundled tools",
+                stacklens_app::collection::COMPOSER_GLOBAL => "Composer global packages",
+                stacklens_app::collection::NPM_GLOBAL => "npm global packages",
                 _ => &c.source,
             };
             json!({"title":title,"inventory":inventory_props(c.observations)})

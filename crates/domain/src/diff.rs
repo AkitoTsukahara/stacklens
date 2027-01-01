@@ -1,5 +1,5 @@
 //! Compare confirmed installations without inferring removal from a missing observation.
-use crate::asset::{Asset, Installation};
+use crate::asset::{Asset, Installation, Manager};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
@@ -7,6 +7,7 @@ pub struct Snapshot {
     pub assets: Vec<Asset>,
     pub homebrew_checked: bool,
     pub homebrew_gaps: Vec<String>,
+    pub checked_environments: BTreeSet<String>,
     pub manual_absences: BTreeSet<String>,
 }
 
@@ -34,6 +35,7 @@ pub struct Diff {
 enum Key {
     Homebrew(String, String, String),
     Manual(String),
+    Global(Manager, String, String),
 }
 
 impl Key {
@@ -43,11 +45,16 @@ impl Key {
                 Self::Homebrew(prefix.clone(), formula.clone(), asset.name.clone())
             }
             Installation::Manual => Self::Manual(asset.path.clone()),
+            Installation::Global {
+                manager,
+                environment,
+            } => Self::Global(*manager, environment.clone(), asset.name.clone()),
         }
     }
 
     fn absence_confirmable(&self, snapshot: &Snapshot) -> bool {
         match self {
+            Self::Global(_, env, _) => snapshot.checked_environments.contains(env),
             Self::Manual(path) => snapshot.manual_absences.contains(path),
             Self::Homebrew(prefix, formula, product) => {
                 let cellar = format!("{prefix}/Cellar");
@@ -255,6 +262,29 @@ mod tests {
             }]
         );
         assert_eq!(diff.uncertain, [Uncertain::NotChecked(npm.path)]);
+    }
+
+    #[test]
+    fn global_packages_require_complete_coverage_for_removal() {
+        let global = Asset {
+            installation: Installation::Global {
+                manager: Manager::Composer,
+                environment: "/a".into(),
+            },
+            ..manual()
+        };
+        let unknown = compare(scanned(vec![global.clone()]), scanned(vec![]));
+        assert!(unknown.changes.is_empty());
+        assert_eq!(
+            unknown.uncertain,
+            [Uncertain::NotChecked(global.path.clone())]
+        );
+        let mut empty = scanned(vec![]);
+        empty.checked_environments.insert("/a".into());
+        assert_eq!(
+            compare(scanned(vec![global.clone()]), empty).changes,
+            [Change::Removed(global)]
+        );
     }
 
     #[test]

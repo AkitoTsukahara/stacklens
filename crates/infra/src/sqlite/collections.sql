@@ -46,3 +46,23 @@ CREATE TABLE IF NOT EXISTS absent_paths (
     path TEXT NOT NULL CHECK (length(path) > 0),
     PRIMARY KEY (collection_id, path)
 ) STRICT;
+
+-- Global tools have no PATH priority or executable aliases. Keep old asset rows intact.
+CREATE TABLE IF NOT EXISTS global_packages (
+    id INTEGER PRIMARY KEY,
+    collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    manager TEXT NOT NULL CHECK (manager IN ('composer', 'npm')),
+    environment TEXT NOT NULL,
+    name TEXT NOT NULL,
+    version TEXT,
+    path TEXT NOT NULL,
+    evidence TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS globals_by_collection ON global_packages(collection_id);
+
+-- Only a fully read environment can establish absence of a package.
+CREATE TABLE IF NOT EXISTS checked_environments (
+    collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    path TEXT NOT NULL CHECK (length(path) > 0),
+    PRIMARY KEY (collection_id, path)
+) STRICT;
