@@ -2,6 +2,7 @@
 
 pub mod collection;
 pub mod comparison;
+pub mod export;
 pub mod history;
 use stacklens_domain::MacOsRelease;
 
