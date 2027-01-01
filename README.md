@@ -4,11 +4,11 @@ StackLens is a planned local-first security dashboard for developers. Its goal i
 
 [日本語](README.ja.md) · [Product design (Japanese)](docs/README.md)
 
-> **Early prototype** · The dashboard records macOS, Homebrew formulae, Composer installations and global Composer and npm packages locally. Compare two scans or export a saved inventory as CycloneDX JSON. Sync Composer advisories manually to check each installation offline. Review PHP and Node.js support dates and macOS update candidates. GitHub account integration is planned. No installable release is available.
+> **Early prototype** · The dashboard records macOS, Homebrew formulae, Composer installations and global Composer and npm packages locally. Compare two scans or export a saved inventory as CycloneDX JSON. Sync Composer advisories manually to check each installation offline. Review PHP and Node.js support dates and macOS update candidates. Review ranked findings, record decisions per copy and rescan to verify fixes. GitHub account integration is planned. No installable release is available.
 
 ## What needs an update?
 
-Your project's dependencies may be up to date while the Composer executable on your Mac is several releases behind. You might also have a second copy that your shell never selects. StackLens aims to show which copy needs attention, where it came from, and how to update it.
+Your project's dependencies may be up to date while the Composer executable on your Mac is several releases behind. You might also have a second copy that your shell never selects. StackLens shows which Composer copy needs attention, where it came from, and how to update it.
 
 | Question | What StackLens will show |
 | --- | --- |

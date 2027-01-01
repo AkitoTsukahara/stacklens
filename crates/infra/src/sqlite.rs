@@ -1,4 +1,5 @@
 mod catalog;
+mod checkpoints;
 mod collections;
 mod decisions;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
@@ -22,6 +23,8 @@ impl SqliteLog {
         tx.execute_batch(include_str!("sqlite/collections.sql"))
             .map_err(|_| HistoryError)?;
         tx.execute_batch(catalog::SCHEMA)
+            .map_err(|_| HistoryError)?;
+        tx.execute_batch(checkpoints::SCHEMA)
             .map_err(|_| HistoryError)?;
         tx.execute_batch(decisions::SCHEMA)
             .map_err(|_| HistoryError)?;
@@ -92,6 +95,7 @@ impl ScanLog for SqliteLog {
             Inventory::Failed(ReadError::UnsupportedPlatform) => return Err(HistoryError),
         };
         let tx = self.0.transaction().map_err(|_| HistoryError)?;
+        checkpoints::seal(&tx).map_err(|_| HistoryError)?;
         tx.execute(
             "INSERT INTO os_scans (source, unix_seconds, outcome, version, build) VALUES (?, ?, ?, ?, ?)",
             params![source, unix_seconds, outcome, version, build],

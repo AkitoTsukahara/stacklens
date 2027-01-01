@@ -82,6 +82,14 @@ pub(super) fn insert(tx: &Transaction<'_>, scan: i64, collections: &[Collection]
 }
 
 pub(super) fn load(db: &Connection, scan: i64) -> Result<Vec<Collection>> {
+    load_filtered(db, scan, false)
+}
+
+pub(super) fn load_filtered(
+    db: &Connection,
+    scan: i64,
+    composer_only: bool,
+) -> Result<Vec<Collection>> {
     let tx = db.unchecked_transaction()?;
     // A previous OS-only scan has no collections. An unknown ID is a lookup failure.
     tx.query_row("SELECT 1 FROM os_scans WHERE id = ?", [scan], |_| Ok(()))?;
@@ -89,9 +97,9 @@ pub(super) fn load(db: &Connection, scan: i64) -> Result<Vec<Collection>> {
         return Ok(vec![]);
     }
     let mut sources =
-        tx.prepare("SELECT id, source FROM collections WHERE scan_id = ? ORDER BY id")?;
+        tx.prepare("SELECT id, source FROM collections WHERE scan_id = ? AND (?=0 OR source IN ('manual/composer','homebrew/composer')) ORDER BY id")?;
     sources
-        .query_map([scan], |row| {
+        .query_map(params![scan, composer_only], |row| {
             let id = row.get(0)?;
             Ok(Collection {
                 source: row.get(1)?,

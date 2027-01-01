@@ -42,10 +42,10 @@ fn source<T>(s: &Snapshot<T>, title: &str) -> Value {
 }
 
 fn copy_check(check: report::CopyCheck<'_>, sources: Sources<'_>) -> Value {
-    let guidance=check.guidance.map(|g|match g {
-        Guidance::Brew {command}=>json!({"source":"brew","command":command,"url":"https://docs.brew.sh/Manpage",
+    let guidance = check.guidance.map(|g| match g {
+        Guidance::Brew { command } => json!({"source":"brew","command":command,"url":"https://docs.brew.sh/Manpage",
             "steps":"Verify the Homebrew prefix and check for pinned or multiple kegs. Upgrade the composer formula in that prefix, then rescan. Other kegs may remain."}),
-        Guidance::Manual=>json!({"source":"phar","command":null,"url":"https://getcomposer.org/download/",
+        Guidance::Manual => json!({"source":"phar","command":null,"url":"https://getcomposer.org/download/",
             "steps":"Verify this file and its ownership. Choose a compatible PHAR from the official downloads, verify its published checksum and replace only this copy. Preserve permissions and rescan."}),
     });
     let result = check.assessment;
@@ -71,7 +71,7 @@ fn copy_check(check: report::CopyCheck<'_>, sources: Sources<'_>) -> Value {
         .iter()
         .map(|f| {
             let a = f.advisory;
-            let evidence:Vec<_>=sources.for_advisory(a).iter().map(|e|json!({
+            let evidence: Vec<_> = sources.for_advisory(a).iter().map(|e| json!({
                 "cve":e.cve,"epss":e.probability,"listedOn":e.listed_on,
             })).collect();
             json!({"cvss":a.cvss.map(|v|v as f64/10.),"updated":a.updated,"evidence":evidence,"id":a.id,"aliases":a.aliases,"url":a.reference,
@@ -151,6 +151,7 @@ fn task(item: priority::Task) -> Value {
 
 pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64) -> Value {
     let advisories = snapshot::<ComposerFeed>(log, now);
+    let rechecks = crate::verification::props(log, history.map(|h| h.os.latest.id), &advisories);
     let brew = snapshot::<BrewFeed>(log, now);
     let phar = snapshot::<PharFeed>(log, now);
     let versions = |s: &Snapshot<Vec<stacklens_app::assessment::Version>>| {
@@ -177,10 +178,26 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
     let composer: Vec<_> = copies.into_iter().map(|c| copy_check(c, sources)).collect();
     let runtimes: Vec<_> = support.into_iter().map(runtime_check).collect();
     let os = update.map(mac_check);
-    json!({"decisions":crate::decisions::props(log,now),"sources":[source(&advisories,"Composer advisories · GitHub"),
-        source(&epss,"EPSS · FIRST"),source(&kev,"Known exploited vulnerabilities · CISA"),
-        source(&brew,"Composer formula · Homebrew"),source(&phar,"Stable PHARs · Composer"),
-        source(&php,"PHP support · endoflife.date"),source(&node,"Node.js release schedule"),source(&mac,"macOS releases · SOFA")],
-        "versions":{"brew":versions(&brew),"phar":versions(&phar)},"priorities":priorities,"os":os,"epssDate":sources.epss.map(|e|&e.date),"kevDate":sources.kev.map(|k|&k.date),
-        "composer":composer,"runtimes":runtimes,"checkedAt":now})
+    json!({
+        "rechecks": rechecks,
+        "decisions": crate::decisions::props(log,now),
+        "sources": [
+            source(&advisories,"Composer advisories · GitHub"),
+            source(&epss,"EPSS · FIRST"),
+            source(&kev,"Known exploited vulnerabilities · CISA"),
+            source(&brew,"Composer formula · Homebrew"),
+            source(&phar,"Stable PHARs · Composer"),
+            source(&php,"PHP support · endoflife.date"),
+            source(&node,"Node.js release schedule"),
+            source(&mac,"macOS releases · SOFA")
+        ],
+        "versions": {"brew":versions(&brew),"phar":versions(&phar)},
+        "priorities": priorities,
+        "os": os,
+        "epssDate": sources.epss.map(|e|&e.date),
+        "kevDate": sources.kev.map(|k|&k.date),
+        "composer": composer,
+        "runtimes": runtimes,
+        "checkedAt": now
+    })
 }
