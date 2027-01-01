@@ -276,6 +276,14 @@ test('only a local, session-protected POST records a scan', async t => {
       {cve:'CVE-2000-0001',epss:0.0123,listedOn:null},
       {cve:'CVE-2000-0002',epss:null,listedOn:'2025-12-31'},
     ])
+    assert.equal(risk.versions.brew, null)
+    assert.equal(risk.composer[0].guidance.source, 'brew')
+    assert.equal(risk.composer[1].guidance.source, 'phar')
+    assert.equal(risk.composer[1].guidance.command, null)
+    assert.notEqual(risk.composer[0].guidance.url, risk.composer[1].guidance.url)
+    cache('brew', {name:'composer',tap:'homebrew/core',versions:{stable:'2.8.1'}})
+    cache('phar', {stable:[{version:'2.8.3',path:'/download/2.8.3/composer.phar'}]})
+    assert.deepEqual((await dashboard()).checks.versions,{brew:['2.8.1'],phar:['2.8.3']})
     cache('php', {result:{name:'php', releases:[
       {name:'8.3', releaseDate:'2023-11-23', eoasFrom:'2025-12-31', eolFrom:'2027-12-31'},
       {name:'7.4', releaseDate:'2019-11-28', eoasFrom:'2021-11-28', eolFrom:'2022-11-28'},

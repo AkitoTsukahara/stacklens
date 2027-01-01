@@ -4,11 +4,13 @@ use serde_json::{Value, json};
 use stacklens_app::assessment::{Reason, Status};
 use stacklens_app::catalog::{Feed, SyncError, refresh};
 use stacklens_app::evidence::Sources;
+use stacklens_app::guidance::Guidance;
 use stacklens_app::history::{DeviceHistory, HistoryError};
 use stacklens_app::priority;
 use stacklens_app::report::{self, Snapshot, snapshot};
 use stacklens_app::runtime::{self, Phase, RuntimeCheck};
 use stacklens_app::updates::{self, Release, Update};
+use stacklens_infra::feeds::distribution::{BrewFeed, PharFeed};
 use stacklens_infra::feeds::evidence::{EpssFeed, KevFeed};
 use stacklens_infra::feeds::macos::MacFeed;
 use stacklens_infra::feeds::runtime::{NodeFeed, PhpFeed};
@@ -40,6 +42,12 @@ fn source<T>(s: &Snapshot<T>, title: &str) -> Value {
 }
 
 fn copy_check(check: report::CopyCheck<'_>, sources: Sources<'_>) -> Value {
+    let guidance=check.guidance.map(|g|match g {
+        Guidance::Brew {command}=>json!({"source":"brew","command":command,"url":"https://docs.brew.sh/Manpage",
+            "steps":"Verify the Homebrew prefix and check for pinned or multiple kegs. Upgrade the composer formula in that prefix, then rescan. Other kegs may remain."}),
+        Guidance::Manual=>json!({"source":"phar","command":null,"url":"https://getcomposer.org/download/",
+            "steps":"Verify this file and its ownership. Choose a compatible PHAR from the official downloads, verify its published checksum and replace only this copy. Preserve permissions and rescan."}),
+    });
     let result = check.assessment;
     let status = match result.status {
         Status::Affected => "Affected",
@@ -72,7 +80,7 @@ fn copy_check(check: report::CopyCheck<'_>, sources: Sources<'_>) -> Value {
                 "fixed":f.range.fixed.map(|v|v.to_string())})
         })
         .collect();
-    json!({"path":check.path,"scan":check.scan_id.to_string(),"generation":check.generation.map(|v|v.to_string()),"status":status,"reason":reason,"findings":findings})
+    json!({"guidance":guidance,"path":check.path,"scan":check.scan_id.to_string(),"generation":check.generation.map(|v|v.to_string()),"status":status,"reason":reason,"findings":findings})
 }
 
 fn runtime_check(c: RuntimeCheck<'_>) -> Value {
@@ -143,6 +151,13 @@ fn task(item: priority::Task) -> Value {
 
 pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64) -> Value {
     let advisories = snapshot::<ComposerFeed>(log, now);
+    let brew = snapshot::<BrewFeed>(log, now);
+    let phar = snapshot::<PharFeed>(log, now);
+    let versions = |s: &Snapshot<Vec<stacklens_app::assessment::Version>>| {
+        s.data
+            .as_ref()
+            .map(|v| v.iter().map(ToString::to_string).collect::<Vec<_>>())
+    };
     let epss = snapshot::<EpssFeed>(log, now);
     let kev = snapshot::<KevFeed>(log, now);
     let sources = Sources {
@@ -164,7 +179,8 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
     let os = update.map(mac_check);
     json!({"sources":[source(&advisories,"Composer advisories · GitHub"),
         source(&epss,"EPSS · FIRST"),source(&kev,"Known exploited vulnerabilities · CISA"),
+        source(&brew,"Composer formula · Homebrew"),source(&phar,"Stable PHARs · Composer"),
         source(&php,"PHP support · endoflife.date"),source(&node,"Node.js release schedule"),source(&mac,"macOS releases · SOFA")],
-        "priorities":priorities,"os":os,"epssDate":sources.epss.map(|e|&e.date),"kevDate":sources.kev.map(|k|&k.date),
+        "versions":{"brew":versions(&brew),"phar":versions(&phar)},"priorities":priorities,"os":os,"epssDate":sources.epss.map(|e|&e.date),"kevDate":sources.kev.map(|k|&k.date),
         "composer":composer,"runtimes":runtimes,"checkedAt":now})
 }

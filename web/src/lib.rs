@@ -56,6 +56,14 @@ pub fn configure() -> ApplicationBuilder {
                         "/sync/kev",
                         checks::sync::<stacklens_infra::feeds::evidence::KevFeed>,
                     );
+                    router.post(
+                        "/sync/brew",
+                        checks::sync::<stacklens_infra::feeds::distribution::BrewFeed>,
+                    );
+                    router.post(
+                        "/sync/phar",
+                        checks::sync::<stacklens_infra::feeds::distribution::PharFeed>,
+                    );
                     router.get("/sbom", sbom::download);
                 })
                 .health("/up");

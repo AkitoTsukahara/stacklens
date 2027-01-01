@@ -166,6 +166,15 @@ Homebrew の公式 Formula で確認した安定版が対象。端末の時計�
 
 対象機種や個別の提供状況は未確認。実際の適用可否は Mac のソフトウェアアップデートと [Apple の公開情報](https://support.apple.com/en-us/100100) で確認する。StackLens は更新を実行しない。
 
+## Composer の更新手順
+
+各実体の「Update this copy」で、対象パスと配布元を確認する。「Public data」で同期した配布元の安定版と、GHSA に記載された系列ごとの修正版は別々に示す。未同期なら入手できる版は不明。配布情報だけでは手元の環境での適用可否は分からない。
+
+- [Homebrew の Formula 情報](https://formulae.brew.sh/api/formula/composer.json)を参照する。[upgrade](https://docs.brew.sh/Manpage) のコマンド例は確認済みの標準プレフィックス 2 種類の固定文字列に限る。複数の keg がある場合は更新後も古い実体が残り得る。
+- 手動 PHAR は [配布版一覧](https://getcomposer.org/versions)と[公式ダウンロード](https://getcomposer.org/download/)を参照する。PHP との互換性と配布物のチェックサムを確認し、該当ファイルだけを差し替える。
+
+パスをシェル命令に展開しない。更新は利用者が行い、その後スキャンで確認する。
+
 ## Composer の判断材料
 
 「Public data」で GitHub・EPSS・CISA KEV を個別に同期し、各コピーの「Upstream matches」を開く。各情報源の取得時刻と、次の基準日を区別する。欠損は不明のまま保持する。

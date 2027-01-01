@@ -47,6 +47,7 @@ pub struct CopyCheck<'a> {
     pub generation: Option<i64>,
     pub path: &'a str,
     pub assessment: Assessment<'a>,
+    pub guidance: Option<crate::guidance::Guidance>,
 }
 
 pub fn composer<'a>(
@@ -71,6 +72,7 @@ pub fn composer<'a>(
                 generation: source.generation,
                 path: &asset.path,
                 assessment: assess(asset, catalog, &[]),
+                guidance: crate::guidance::guidance(asset),
             }
         })
         .collect()

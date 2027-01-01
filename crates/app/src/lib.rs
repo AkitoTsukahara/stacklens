@@ -6,6 +6,7 @@ pub mod evidence;
 pub mod collection;
 pub mod comparison;
 pub mod export;
+pub mod guidance;
 pub mod history;
 pub mod priority;
 pub mod report;
