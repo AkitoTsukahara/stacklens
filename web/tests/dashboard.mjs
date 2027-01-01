@@ -81,10 +81,10 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.equal(page.status, 200)
     return JSON.parse(page.body).props
   }
-  function post(headers = {}) {
+  function post(headers = {}, path = '/scans') {
     const token = cookies.get('XSRF-TOKEN')
     assert.ok(token)
-    return send('/scans', { origin, 'sec-fetch-site': 'same-origin',
+    return send(path, { origin, 'sec-fetch-site': 'same-origin',
       'x-xsrf-token': decodeURIComponent(token), ...headers }, 'POST')
   }
 
@@ -109,7 +109,31 @@ test('only a local, session-protected POST records a scan', async t => {
   assert.equal((await send('/scans', { origin, 'sec-fetch-site': 'same-origin' }, 'POST')).status, 403)
   assert.equal((await post({ 'x-xsrf-token': 'invalid' })).status, 403)
   assert.equal((await send('/sbom?scan=1')).status, 404)
+  const sources = (await dashboard()).checks.sources
+  for (const {id, attemptedAt} of sources) {
+    assert.equal(attemptedAt, null)
+    const path = '/sync/' + id
+    assert.equal((await post({ host: 'example.org' }, path)).status, 403)
+    assert.equal((await post({ origin: 'https://example.org' }, path)).status, 403)
+    assert.equal((await post({ 'x-xsrf-token': 'invalid' }, path)).status, 403)
+    assert.equal((await send(path, { origin, 'sec-fetch-site': 'same-origin' }, 'POST')).status, 403)
+    assert.ok([404, 405].includes((await send(path)).status))
+  }
   assert.equal(existsSync(file), false)
+  if (process.env.STACKLENS_LIVE_FEEDS === '1') {
+    for (const {id} of sources) {
+      assert.equal((await post({}, '/sync/' + id)).status, 303)
+    }
+    await stop()
+    await start()
+    const after = await dashboard()
+    assert.equal(after.status, 'empty')
+    for (const source of after.checks.sources) {
+      assert.equal(source.error, null, source.id)
+      assert.equal(source.generation, '1')
+    }
+    return
+  }
 
   const accepted = await post()
   assert.equal(accepted.status, 303)
@@ -197,6 +221,33 @@ test('only a local, session-protected POST records a scan', async t => {
     const legacy = (await dashboard('/?before=3&after=5')).comparison
     assert.equal(legacy.changes.length, 1)
     assert.ok(legacy.warnings.some(w => w.message.includes('Source not scanned')))
+    const before = (await dashboard()).checks
+    assert.deepEqual(before.composer.map(c => c.status), ['Unknown', 'Unknown'])
+    const catalog = before.sources.find(s => s.id === 'composer')
+    db.exec("INSERT INTO catalogs(id,attempted_at,error) VALUES ('composer',400,'transport')")
+    assert.equal((await dashboard()).checks.composer[0].status, 'Check failed')
+    const feed = [{
+      ghsa_id: 'GHSA-test-1234-5678', state: 'published', withdrawn_at: null,
+      html_url: 'https://github.com/composer/composer/security/advisories/GHSA-test-1234-5678',
+      identifiers: [{value: 'CVE-2000-0001'}],
+      vulnerabilities: [{package: {ecosystem: 'composer', name: 'composer/composer'},
+        vulnerable_version_range: '>=2.0.0,<2.8.2', patched_versions: '2.8.2'}],
+    }]
+    db.prepare("UPDATE catalogs SET origin=?,generation=2,synced_at=500,attempted_at=500,error=NULL,payload=? WHERE id='composer'")
+      .run(catalog.url, Buffer.from(JSON.stringify(feed)))
+    const checked = (await dashboard()).checks
+    assert.deepEqual(checked.composer.map(c => c.status), ['Checked · no matches', 'Affected'])
+    const hit = checked.composer[1]
+    assert.deepEqual([hit.scan, hit.generation, hit.findings[0].fixed], ['5', '2', '2.8.2'])
+    db.exec("UPDATE catalogs SET attempted_at=600,error='transport' WHERE id='composer'")
+    await stop()
+    await start()
+    const offline = (await dashboard()).checks
+    assert.deepEqual(offline.composer, checked.composer)
+    const savedSource = offline.sources.find(s => s.id === 'composer')
+    assert.equal(savedSource.error, 'Download failed')
+    assert.equal(savedSource.syncedAt, 500)
+    assert.equal(savedSource.stale, true)
     await checkSbom(send, db)
     db.exec("CREATE TRIGGER refuse BEFORE INSERT ON os_scans BEGIN SELECT RAISE(ABORT, 'full'); END")
     assert.equal((await post()).status, 303)

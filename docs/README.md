@@ -146,6 +146,8 @@ HTTP の回帰テストは `web/` で `npm run build`、`cargo build --locked`�
 
 ## 公開データの同期
 
+「Public data」で情報源ごとに「Sync」を押すと取得を開始する。閲覧とスキャンは通信せず、最新スキャンと各情報源の最後に成功した世代を照合する。同期開始時刻を成功した世代の時刻として記録し、7 日以上経過した場合や時計が巻き戻った場合は古い情報として表示する。未同期、初回失敗、前回成功分の利用を区別する。正常な同期操作を実際の公開元と検証する場合は Web のビルド後に `web/` で `STACKLENS_LIVE_FEEDS=1 node --test tests/dashboard.mjs` を実行する。一時 DB を使い、実機スキャンは行わない。
+
 - Composer 本体は [GitHub のリポジトリ別公開アドバイザリ API](https://docs.github.com/en/rest/security-advisories/repository-advisories#list-repository-security-advisories) から `composer/composer` の公開分を匿名で一括取得する。[GitHub API の利用条件](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#h-api-terms) とレート制限に従う。公開元の更新を手動同期時に取り込む。網羅性や掲載までの時間は保証しない。
 - 取り下げを除き、同じ GHSA の重複をまとめる。内容の衝突、解釈できない範囲、有効な対象がゼロ、続きがあり得る 100 件以上の応答は同期失敗とする。修正版が明記されていなければ不明とする。
 - 固定 URL に対し `/usr/bin/curl` で HTTPS GET を行う。設定ファイル・環境変数・認証・リダイレクトを使わず、上限は 25 秒、4 MiB。接続先には IP アドレスや取得対象の製品名が伝わる。端末の資産情報は送らない。失敗時は SQLite の前回成功分を維持する。

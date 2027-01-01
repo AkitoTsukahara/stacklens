@@ -29,7 +29,22 @@
         warnings: { message: string, paths: string[] }[]
       }
   type Inventory = { copies: Copy[], gaps: { path: string, reason: string }[] }
+  type Checks = {
+    sources: {
+      id: string, title: string, url: string, attemptedAt: number | null,
+      syncedAt: number | null, stale: boolean, error: string | null, generation: string | null
+    }[]
+    composer: {
+      path: string, scan: string, generation: string | null, status: string, reason: string,
+      findings: {
+        id: string, aliases: string[], url: string,
+        start: string | null, end: string | null, fixed: string | null
+      }[]
+    }[]
+  }
   type Props = {
+    checks: Checks | null
+    syncFailed: boolean
     groups: { title: string, inventory: Inventory }[]
     comparison: Comparison | null
     status: 'empty' | 'observed' | 'unsupported' | 'failed' | 'invalid' | 'unreadable'
@@ -40,7 +55,7 @@
     build: string | null
     composer: Inventory | null
   }
-  let { status, saveFailed, attemptedAt, observedAt, version, build, composer, comparison, groups }: Props = $props()
+  let { status, checks, syncFailed, saveFailed, attemptedAt, observedAt, version, build, composer, comparison, groups }: Props = $props()
   let filter = $state('')
   const query = $derived(filter.trim().toLowerCase())
   const visibleGroups = $derived(groups.map(group => ({
@@ -50,6 +65,17 @@
   })))
   let scanning = $state(false)
   const formatTime = (seconds: number) => new Date(seconds * 1000).toLocaleString()
+
+  let syncing = $state<string | null>(null)
+  const copyChecks = $derived(new Map(checks?.composer.map(c => [c.path, c])))
+
+  const checkedCopies = $derived(composer?.copies.map(copy => ({copy, check: copyChecks.get(copy.path)})) ?? [])
+
+  function sync(id: string) {
+    if (syncing || scanning) return
+    syncing = id
+    router.post('/sync/' + id, {}, { onFinish: () => { syncing = null } })
+  }
 
   function scan() {
     if (scanning) return
@@ -75,7 +101,7 @@
         <small>No scans yet. Results stay on this Mac.</small>
       {/if}
     </div>
-    <button type="button" onclick={scan} disabled={scanning}>
+    <button type="button" onclick={scan} disabled={scanning || !!syncing}>
       {scanning ? 'Scanning…' : 'Scan this Mac'}
     </button>
   </div>
@@ -103,12 +129,41 @@
         <p><strong>macOS {version}</strong> · Build {build}</p>
       {/if}
     </section>
+    {#if syncFailed}
+      <p role="alert">Could not save the sync attempt. Check database access.</p>
+    {/if}
+    {#if checks}
+      <section>
+        <h2>Public data</h2>
+        <small>Sync downloads the selected public feed. Your inventory stays on this Mac.</small>
+        {#each checks.sources as source}
+          <article id={'source-' + source.id}>
+            <div class="summary source">
+              <a href={source.url} target="_blank" rel="noreferrer">{source.title}</a>
+              <button disabled={scanning || !!syncing} onclick={() => sync(source.id)}
+                aria-label={'Sync ' + source.title}>{syncing === source.id ? 'Syncing…' : 'Sync'}</button>
+            </div>
+            {#if source.syncedAt !== null}
+              <small>Last success · {formatTime(source.syncedAt)} · Generation {source.generation}</small>
+              {#if source.stale}<p class="warning">Stale data · at least 7 days old or clock changed</p>{/if}
+            {:else}
+              <small>{source.error ? 'No usable copy' : 'Never synced'}</small>
+            {/if}
+            {#if source.error}
+              <p class="warning">{source.error}{source.attemptedAt !== null ? ' · ' + formatTime(source.attemptedAt) : ''}
+                {source.syncedAt !== null ? ' · Using saved data' : ''}</p>
+            {/if}
+          </article>
+        {/each}
+      </section>
+    {/if}
     <section>
       <h2>Composer</h2>
+      <small>Checks Composer itself against saved upstream advisories. Dependencies are outside this check.</small>
       {#if !composer}
         <p>{status === 'empty' ? 'Checks Homebrew and local Composer PHARs.' : 'No Composer scan results available.'}</p>
       {:else}
-        {#each composer.copies as copy (copy.path)}
+        {#each checkedCopies as {copy, check} (copy.path)}
           <article>
             <div class="summary">
               <strong>{copy.version ? 'Composer ' + copy.version : 'Version unknown'}</strong>
@@ -116,6 +171,14 @@
             </div>
             <p>{copy.origin}</p>
             <code>{copy.path}</code>
+            {#if check}
+              <p class={{warning: check.status !== 'Checked · no matches'}}><strong>{check.status}</strong> · {check.reason}</p>
+              <small>Scan #{check.scan} · <a href="#source-composer">Composer advisories{check.generation ? ' · Generation ' + check.generation : ''}</a></small>
+              {#each check.findings as f}
+                <p><a href={f.url} target="_blank" rel="noreferrer">{f.id}</a> {f.aliases.join(', ')}</p>
+                <small>{f.start ? 'From ' + f.start : 'All earlier versions'}{f.end ? ' before ' + f.end : ' onward'} · Upstream fix {f.fixed ?? 'unknown'}</small>
+              {/each}
+            {/if}
             <details>
               <summary>Evidence and aliases</summary>
               <p>{copy.evidence}</p>
@@ -251,7 +314,7 @@
       </section>
     {/if}
   </div>
-  <footer>Stored locally · Vulnerability and update checks have not run.</footer>
+  <footer>Stored locally · Checks use saved public data. No automatic updates.</footer>
 </main>
 
 <style>
@@ -261,6 +324,8 @@
   header { padding-block: 1.5rem; color: #006859; }
   header strong { font-size: 1.1rem; }
   header span { padding-left: .9rem; border-left: 1px solid #ced8e0; }
+  .source { justify-content: space-between; }
+  .warning { color: #913909; }
   .title { justify-content: space-between; margin: 1.6rem 0; gap: 1rem; }
   h1, h2 { margin: 0; line-height: 1.3; }
   h1 { font-size: 2rem; letter-spacing: -.04em; margin-bottom: .3rem; }

@@ -1,0 +1,75 @@
+use crate::{database_path, now};
+use laravel::prelude::*;
+use serde_json::{Value, json};
+use stacklens_app::assessment::{Reason, Status};
+use stacklens_app::catalog::{Feed, SyncError, refresh};
+use stacklens_app::history::{DeviceHistory, HistoryError};
+use stacklens_app::report::{self, Snapshot, snapshot};
+use stacklens_infra::feeds::{PublicDownload, composer::ComposerFeed};
+use stacklens_infra::sqlite::SqliteLog;
+
+pub async fn sync<F: Feed + 'static>(request: Request) -> laravel::Result<Redirect> {
+    let path = database_path();
+    let saved = tokio::task::spawn_blocking(move || {
+        let mut log = SqliteLog::open(&path?)?;
+        refresh::<F>(&PublicDownload, &mut log, now()?).map_err(|_| HistoryError)
+    })
+    .await
+    .map_err(|_| laravel::abort(500))?;
+    if saved.is_err() {
+        request.session()?.flash("sync_failed", true);
+    }
+    Ok(Redirect::to("/").status(303))
+}
+
+fn source<T>(s: &Snapshot<T>, title: &str) -> Value {
+    let error = s.error.map(|e| match e {
+        SyncError::Transport => "Download failed",
+        SyncError::TooLarge => "Response too large",
+        SyncError::Invalid => "Invalid or unreadable data",
+    });
+    json!({"id":s.id,"url":s.url,"title":title,"generation":s.generation.map(|v|v.to_string()),
+        "attemptedAt":s.attempted_at,"syncedAt":s.synced_at,"stale":s.stale,"error":error})
+}
+
+fn copy_check(check: report::CopyCheck<'_>) -> Value {
+    let result = check.assessment;
+    let status = match result.status {
+        Status::Affected => "Affected",
+        Status::Clear => "Checked · no matches",
+        Status::Unknown => "Unknown",
+        Status::Unsupported => "Out of scope",
+        Status::Failed => "Check failed",
+    };
+    let reason = match result.reason {
+        Reason::Matched => "Version falls within an upstream affected range.",
+        Reason::OutsideRanges => "Outside the ranges in the saved Composer advisories.",
+        Reason::Patched => "Distribution fix confirmed.",
+        Reason::CheckDistribution => "Upstream match. Homebrew patch status is unverified.",
+        Reason::MissingVersion => "A stable release version is required.",
+        Reason::NoData => "Sync Composer advisories to check this copy.",
+        Reason::OtherProduct => "Only Composer itself is checked.",
+        Reason::ReadFailed => "No usable advisory data. Retry sync.",
+    };
+    let findings: Vec<_> = result
+        .findings
+        .iter()
+        .map(|f| {
+            let a = f.advisory;
+            json!({"id":a.id,"aliases":a.aliases,"url":a.reference,
+                "start":f.range.start.map(|v|v.to_string()),
+                "end":f.range.end_exclusive.map(|v|v.to_string()),
+                "fixed":f.range.fixed.map(|v|v.to_string())})
+        })
+        .collect();
+    json!({"path":check.path,"scan":check.scan_id.to_string(),"generation":check.generation.map(|v|v.to_string()),"status":status,"reason":reason,"findings":findings})
+}
+
+pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64) -> Value {
+    let advisories = snapshot::<ComposerFeed>(log, now);
+    let composer: Vec<_> = report::composer(history, &advisories)
+        .into_iter()
+        .map(copy_check)
+        .collect();
+    json!({"sources":[source(&advisories,"Composer advisories · GitHub")],"composer":composer})
+}

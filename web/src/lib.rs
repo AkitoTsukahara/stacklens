@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod checks;
 mod comparison;
 mod sbom;
 
@@ -31,6 +32,10 @@ pub fn configure() -> ApplicationBuilder {
                 .web(|router| {
                     router.get("/", index);
                     router.post("/scans", scan);
+                    router.post(
+                        "/sync/composer",
+                        checks::sync::<stacklens_infra::feeds::composer::ComposerFeed>,
+                    );
                     router.get("/sbom", sbom::download);
                 })
                 .health("/up");
@@ -76,15 +81,19 @@ fn database_path() -> Result<PathBuf, HistoryError> {
     Ok(config.app.base_path.join(path))
 }
 
+fn now() -> Result<i64, HistoryError> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .map_err(|_| HistoryError)
+}
+
 async fn scan(request: Request) -> laravel::Result<Redirect> {
     let saved = tokio::task::spawn_blocking({
         let path = database_path();
         move || {
             let mut log = SqliteLog::open(&path?)?;
-            let seconds = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_err(|_| HistoryError)?
-                .as_secs();
+            let seconds = now()?;
             let collectors: &[&dyn stacklens_app::collection::Collector] =
                 if cfg!(target_os = "macos") {
                     &[
@@ -97,7 +106,7 @@ async fn scan(request: Request) -> laravel::Result<Redirect> {
                 } else {
                     &[]
                 };
-            scan_device(&SystemRelease, collectors, &mut log, seconds as i64)
+            scan_device(&SystemRelease, collectors, &mut log, seconds)
         }
     })
     .await
@@ -176,7 +185,7 @@ async fn index(request: Request) -> laravel::Result<Page> {
     let pair = request.query::<comparison::Pair>().await?.ids()?;
     let result = tokio::task::spawn_blocking(move || {
         let Some(log) = SqliteLog::open_read_only(&path?)? else {
-            return Ok::<_, HistoryError>((None, None));
+            return Ok::<_, HistoryError>((None, None, checks::props(None, None, now()?)));
         };
         let current = latest_inventory(&log)?;
         let comparison = current.as_ref().map(|history| {
@@ -184,13 +193,14 @@ async fn index(request: Request) -> laravel::Result<Page> {
                 .map(comparison::props)
                 .unwrap_or_else(|_| json!({"state":"unreadable"}))
         });
-        Ok((current, comparison))
+        let checks = checks::props(Some(&log), current.as_ref(), now()?);
+        Ok((current, comparison, checks))
     })
     .await
     .map_err(|_| laravel::abort(500))?;
-    let (history, comparison) = match result {
-        Ok((history, comparison)) => (Ok(history), comparison),
-        Err(e) => (Err(e), None),
+    let (history, comparison, checks) = match result {
+        Ok((history, comparison, checks)) => (Ok(history), comparison, Some(checks)),
+        Err(e) => (Err(e), None, None),
     };
     let status = status(&history);
     let (os, composer, groups) = match history.ok().flatten() {
@@ -214,6 +224,8 @@ async fn index(request: Request) -> laravel::Result<Page> {
         "Dashboard",
         props! {
             status => status,
+            checks => checks,
+            syncFailed => request.session()?.get::<bool>("sync_failed").unwrap_or(false),
             saveFailed => request.session()?.get::<bool>("save_failed").unwrap_or(false),
             attemptedAt => os.as_ref().map(|h| h.latest.unix_seconds),
             observedAt => success.map(|s| s.unix_seconds),
