@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod history;
 use stacklens_domain::MacOsRelease;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -11,10 +12,11 @@ pub enum ReadError {
 
 /// Outbound port. Each adapter reads one local OS installation.
 pub trait ReleaseSource {
+    const NAME: &'static str;
     fn read(&self) -> Result<MacOsRelease, ReadError>;
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Inventory {
     Observed(MacOsRelease),
     Unsupported,
@@ -34,6 +36,7 @@ mod tests {
     use super::*;
     struct Fake(Result<MacOsRelease, ReadError>);
     impl ReleaseSource for Fake {
+        const NAME: &'static str = "fake";
         fn read(&self) -> Result<MacOsRelease, ReadError> {
             self.0.clone()
         }

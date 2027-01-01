@@ -1,0 +1,194 @@
+//! Record one macOS observation, or read a consistent view of the saved history.
+
+use crate::{Inventory, ReleaseSource, inspect_os};
+use stacklens_domain::MacOsRelease;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attempt<T> {
+    pub id: i64,
+    pub source: String,
+    pub unix_seconds: i64,
+    pub result: T,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct OsHistory {
+    pub latest: Attempt<Inventory>,
+    pub last_success: Option<Attempt<MacOsRelease>>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct HistoryError;
+
+pub trait ScanLog {
+    /// Append exactly one attempt. The assigned ID orders attempts even if the clock changes.
+    fn append(
+        &mut self,
+        source: &str,
+        unix_seconds: i64,
+        result: Inventory,
+    ) -> Result<i64, HistoryError>;
+
+    /// Read both results from the same snapshot. Only an empty log returns Ok(None).
+    fn history(&self) -> Result<Option<OsHistory>, HistoryError>;
+}
+
+pub fn scan_os<S: ReleaseSource>(
+    source: &S,
+    log: &mut impl ScanLog,
+    unix_seconds: i64,
+) -> Result<i64, HistoryError> {
+    log.append(S::NAME, unix_seconds, inspect_os(source))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ReadError;
+
+    #[derive(Default)]
+    struct MemoryLog {
+        attempts: Vec<Attempt<Inventory>>,
+        unavailable: bool,
+    }
+
+    impl ScanLog for MemoryLog {
+        fn append(
+            &mut self,
+            source: &str,
+            unix_seconds: i64,
+            result: Inventory,
+        ) -> Result<i64, HistoryError> {
+            if self.unavailable {
+                return Err(HistoryError);
+            }
+            let id = self.attempts.len() as i64 + 1;
+            self.attempts.push(Attempt {
+                id,
+                source: source.to_owned(),
+                unix_seconds,
+                result,
+            });
+            Ok(id)
+        }
+
+        fn history(&self) -> Result<Option<OsHistory>, HistoryError> {
+            if self.unavailable {
+                return Err(HistoryError);
+            }
+            Ok(self.attempts.last().map(|latest| OsHistory {
+                latest: latest.clone(),
+                last_success: self.attempts.iter().rev().find_map(|a| match &a.result {
+                    Inventory::Observed(os) => Some(Attempt {
+                        id: a.id,
+                        source: a.source.clone(),
+                        unix_seconds: a.unix_seconds,
+                        result: os.clone(),
+                    }),
+                    _ => None,
+                }),
+            }))
+        }
+    }
+
+    struct Unavailable;
+    impl ReleaseSource for Unavailable {
+        const NAME: &'static str = "fixture";
+        fn read(&self) -> Result<MacOsRelease, ReadError> {
+            Err(ReadError::UnsupportedPlatform)
+        }
+    }
+
+    #[test]
+    fn records_unsupported_without_a_release() {
+        let mut log = MemoryLog::default();
+        let id = scan_os(&Unavailable, &mut log, 100).unwrap();
+        let saved = log.history().unwrap().unwrap();
+        assert_eq!(
+            saved.latest,
+            Attempt {
+                id,
+                source: "fixture".into(),
+                unix_seconds: 100,
+                result: Inventory::Unsupported
+            }
+        );
+        assert_eq!(saved.last_success, None);
+        assert_eq!(log.attempts.len(), 1);
+    }
+
+    #[test]
+    fn distinguishes_store_errors_from_empty_history_and_source_errors() {
+        let mut log = MemoryLog::default();
+        scan_os(&Unavailable, &mut log, 100).unwrap();
+        let before = log.history().unwrap();
+        log.unavailable = true;
+        assert_eq!(scan_os(&Unavailable, &mut log, 200), Err(HistoryError));
+        assert_eq!(log.history(), Err(HistoryError));
+        log.unavailable = false;
+        assert_eq!(log.history().unwrap(), before);
+    }
+
+    #[test]
+    fn memory_log_preserves_the_last_success() {
+        super::contract::check_history(&mut MemoryLog::default());
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod contract {
+    use super::*;
+    use crate::ReadError;
+
+    struct Source(Result<MacOsRelease, ReadError>);
+    impl ReleaseSource for Source {
+        const NAME: &'static str = "fixture";
+        fn read(&self) -> Result<MacOsRelease, ReadError> {
+            self.0.clone()
+        }
+    }
+
+    /// Exercise the same sequence against a fake and each persistent adapter.
+    pub fn check_history(log: &mut impl ScanLog) {
+        assert_eq!(log.history(), Ok(None));
+        let release = MacOsRelease::parse("15.1", "24B83").unwrap();
+        let first = scan_os(&Source(Ok(release.clone())), log, 100).unwrap();
+        let success = Attempt {
+            id: first,
+            source: "fixture".into(),
+            unix_seconds: 100,
+            result: release.clone(),
+        };
+        let saved = log.history().unwrap().unwrap();
+        assert_eq!(saved.latest.result, Inventory::Observed(release));
+        assert_eq!(saved.last_success.as_ref(), Some(&success));
+
+        let second = scan_os(&Source(Err(ReadError::InvalidOutput)), log, 200).unwrap();
+        assert!(second > first);
+        let expected = OsHistory {
+            latest: Attempt {
+                id: second,
+                source: "fixture".into(),
+                unix_seconds: 200,
+                result: Inventory::Failed(ReadError::InvalidOutput),
+            },
+            last_success: Some(success),
+        };
+        assert_eq!(log.history().unwrap(), Some(expected));
+
+        // Saving order, not wall-clock time, determines "latest".
+        let updated = MacOsRelease::parse("15.2", "24C101").unwrap();
+        let third = scan_os(&Source(Ok(updated.clone())), log, 100).unwrap();
+        let saved = log.history().unwrap().unwrap();
+        assert_eq!(saved.latest.id, third);
+        assert_eq!(
+            saved.last_success,
+            Some(Attempt {
+                id: third,
+                source: "fixture".into(),
+                unix_seconds: 100,
+                result: updated
+            })
+        );
+    }
+}
