@@ -32,6 +32,8 @@
   type Release = { version: string, builds: string[] }
   type Checks = {
     os: { reason: string, sameSeries: Release | null, migration: Release | null } | null
+    epssDate: string | null
+    kevDate: string | null
     checkedAt: number
     runtimes: {
       name: string, version: string | null, path: string, series: string | null, status: string,
@@ -45,6 +47,8 @@
       path: string, scan: string, generation: string | null, status: string, reason: string,
       findings: {
         id: string, aliases: string[], url: string,
+        cvss: number | null, updated: string | null,
+        evidence: { cve: string, epss: number | null, listedOn: string | null }[],
         start: string | null, end: string | null, fixed: string | null
       }[]
     }[]
@@ -207,6 +211,14 @@
                   {#each check.findings as f}
                     <p><a href={f.url} target="_blank" rel="noreferrer">{f.id}</a> {f.aliases.join(', ')}</p>
                     <small>{f.start ? '≥ ' + f.start : ''}{f.start && f.end ? ' and ' : ''}{f.end ? '< ' + f.end : ''} · Upstream fix {f.fixed ?? 'unknown'}</small>
+                    <p>{@render sourceLink('composer', 'CVSS · GitHub')} · {f.cvss?.toFixed(1) ?? 'Unknown'} · Advisory updated {f.updated ?? 'unknown'}</p>
+                    {#each f.evidence as e}
+                      <p><strong>{e.cve}</strong></p>
+                      <p>{@render sourceLink('epss', 'EPSS · FIRST')} · {e.epss === null ? 'Unknown' : (e.epss * 100).toFixed(3) + '% in 30 days'} · {checks?.epssDate ?? 'No snapshot'}</p>
+                      <p>{@render sourceLink('kev', 'CISA KEV')} · {e.listedOn ? 'Exploitation confirmed · listed ' + e.listedOn : checks?.kevDate ? 'Not listed · exploitation unknown' : 'Unknown'} · {checks?.kevDate ?? 'No snapshot'}</p>
+                    {:else}
+                      <p>No CVE identifier. EPSS and CISA KEV could not be checked.</p>
+                    {/each}
                   {/each}
                 </details>
               {/if}

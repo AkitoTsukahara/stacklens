@@ -119,6 +119,8 @@ mod tests {
     fn separates_all_states_and_requires_advisory_specific_patch_evidence() {
         let mut asset = asset();
         let items = [Advisory {
+            cvss: None,
+            updated: None,
             id: "GHSA-9hpw-685q-356f".into(),
             aliases: vec![],
             reference:

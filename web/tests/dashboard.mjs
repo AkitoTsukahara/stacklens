@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -253,6 +254,25 @@ test('only a local, session-protected POST records a scan', async t => {
     function cache(id, data) {
       insert.run(id, offline.sources.find(s => s.id === id).url, Buffer.from(JSON.stringify(data)))
     }
+    assert.equal(hit.findings[0].cvss, null)
+    assert.equal(hit.findings[0].evidence[0].epss, null)
+    const csv = '#model_version:v4,score_date:2026-01-02T12:00:00Z\ncve,epss,percentile\nCVE-2000-0001,0.0123,0.42\n'
+    insert.run('epss', offline.sources.find(s => s.id === 'epss').url, gzipSync(csv))
+    cache('kev', {dateReleased:'2026-01-03T12:00:00Z',count:1,vulnerabilities:[
+      {cveID:'CVE-2000-0002',dateAdded:'2025-12-31'},
+    ]})
+    feed[0].cvss = {score: 9.1}
+    feed[0].updated_at = '2026-01-01T00:00:00Z'
+    feed[0].identifiers.push({value:'CVE-2000-0002'})
+    db.prepare("UPDATE catalogs SET payload=? WHERE id='composer'").run(Buffer.from(JSON.stringify(feed)))
+    db.exec("UPDATE catalogs SET error='transport' WHERE id='epss'")
+    const risk = (await dashboard()).checks
+    const advisory = risk.composer[1].findings[0]
+    assert.deepEqual([advisory.cvss,advisory.updated,risk.epssDate,risk.kevDate],[9.1,'2026-01-01','2026-01-02','2026-01-03'])
+    assert.deepEqual(advisory.evidence, [
+      {cve:'CVE-2000-0001',epss:0.0123,listedOn:null},
+      {cve:'CVE-2000-0002',epss:null,listedOn:'2025-12-31'},
+    ])
     cache('php', {result:{name:'php', releases:[
       {name:'8.3', releaseDate:'2023-11-23', eoasFrom:'2025-12-31', eolFrom:'2027-12-31'},
       {name:'7.4', releaseDate:'2019-11-28', eoasFrom:'2021-11-28', eolFrom:'2022-11-28'},

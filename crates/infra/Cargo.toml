@@ -10,6 +10,7 @@ stacklens-domain = { path = "../domain" }
 stacklens-app = { path = "../app" }
 rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
 serde_json = "1"
+flate2 = "1"
 
 [dev-dependencies]
 stacklens-app = { path = "../app", features = ["test-support"] }

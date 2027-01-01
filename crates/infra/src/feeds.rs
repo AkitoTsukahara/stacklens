@@ -1,9 +1,10 @@
-//! Public feeds only. No redirects, local curl config, credentials, proxy env or shell.
+//! Public feeds only. No automatic redirects, local curl config, credentials, proxy env or shell.
 pub mod composer;
+pub mod evidence;
 pub mod macos;
 pub mod runtime;
 
-use stacklens_app::catalog::{Download, SyncError};
+use stacklens_app::catalog::{Download, Feed, SyncError};
 use std::io::Read;
 use std::process::{Command, Stdio};
 
@@ -16,6 +17,15 @@ impl Download for PublicDownload {
 }
 
 fn transfer(url: &str, protocol: &str, limit: usize) -> Result<Vec<u8>, SyncError> {
+    request(url, protocol, limit, url == evidence::EpssFeed::URL)
+}
+
+fn request(
+    url: &str,
+    protocol: &str,
+    limit: usize,
+    allow_daily: bool,
+) -> Result<Vec<u8>, SyncError> {
     let mut child = Command::new("/usr/bin/curl")
         .env_clear()
         .args([
@@ -30,7 +40,11 @@ fn transfer(url: &str, protocol: &str, limit: usize) -> Result<Vec<u8>, SyncErro
             "--user-agent",
             "StackLens/0.1",
             "--write-out",
-            "%{http_code}",
+            if allow_daily {
+                "%{redirect_url}%{http_code}"
+            } else {
+                "%{http_code}"
+            },
             "--url",
             url,
         ])
@@ -52,6 +66,13 @@ fn transfer(url: &str, protocol: &str, limit: usize) -> Result<Vec<u8>, SyncErro
     let status = child.wait().map_err(|_| SyncError::Transport)?;
     if bytes.len() > limit + 3 {
         return Err(SyncError::TooLarge);
+    }
+    if allow_daily && read.is_ok() && status.success() && bytes.ends_with(b"302") {
+        let target =
+            std::str::from_utf8(&bytes[..bytes.len() - 3]).map_err(|_| SyncError::Transport)?;
+        if evidence::daily_url(target) {
+            return request(target, "=https", limit, false);
+        }
     }
     if read.is_err() || !status.success() || !bytes.ends_with(b"200") {
         return Err(SyncError::Transport);
@@ -166,4 +187,6 @@ fn check_live_feeds() {
     check::<runtime::PhpFeed>();
     check::<runtime::NodeFeed>();
     check::<macos::MacFeed>();
+    check::<evidence::EpssFeed>();
+    check::<evidence::KevFeed>();
 }
