@@ -5,6 +5,7 @@ use stacklens_app::assessment::{Reason, Status};
 use stacklens_app::catalog::{Feed, SyncError, refresh};
 use stacklens_app::evidence::Sources;
 use stacklens_app::history::{DeviceHistory, HistoryError};
+use stacklens_app::priority;
 use stacklens_app::report::{self, Snapshot, snapshot};
 use stacklens_app::runtime::{self, Phase, RuntimeCheck};
 use stacklens_app::updates::{self, Release, Update};
@@ -109,6 +110,37 @@ fn mac_check(update: Update<'_>) -> Value {
         "migration":update.migration.map(release)})
 }
 
+fn task(item: priority::Task) -> Value {
+    use priority::{Kind, Reason};
+    let reason = match item.kind.reason() {
+        Reason::ExploitedInUse => "CISA KEV · confirmed use",
+        Reason::Exploited => "Exploitation confirmed by CISA KEV",
+        Reason::EndOfLife => "Upstream support has ended",
+        Reason::Security => "Affected upstream range · exploitation unconfirmed",
+        Reason::Routine => "Release available · check compatibility",
+    };
+    let (kind, severity) = match item.kind {
+        Kind::Vulnerability {
+            cvss,
+            uncertain_patch,
+            ..
+        } => (
+            if uncertain_patch {
+                "Verify distribution fix"
+            } else {
+                "Security fix"
+            },
+            Some(cvss.map_or("CVSS unknown".into(), |score| {
+                format!("CVSS {:.1}", score as f64 / 10.)
+            })),
+        ),
+        Kind::EndOfLife => ("End of life", None),
+        Kind::Update => ("Routine update", None),
+    };
+    json!({"kind":kind,"reason":reason,"severity":severity,"name":item.name,"path":item.path,
+        "advisory":item.advisory,"source":item.source})
+}
+
 pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64) -> Value {
     let advisories = snapshot::<ComposerFeed>(log, now);
     let epss = snapshot::<EpssFeed>(log, now);
@@ -117,21 +149,22 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
         epss: epss.data.as_deref(),
         kev: kev.data.as_ref(),
     };
-    let composer: Vec<_> = report::composer(history, &advisories)
-        .into_iter()
-        .map(|c| copy_check(c, sources))
-        .collect();
+    let copies = report::composer(history, &advisories);
     let php = snapshot::<PhpFeed>(log, now);
     let node = snapshot::<NodeFeed>(log, now);
-    let runtimes: Vec<_> = runtime::checks(history, &php, &node, now)
-        .into_iter()
-        .map(runtime_check)
-        .collect();
+    let support = runtime::checks(history, &php, &node, now);
     let mac = snapshot::<MacFeed>(log, now);
-    let os = updates::check(history, &mac).map(mac_check);
+    let update = updates::check(history, &mac);
+    let priorities: Vec<_> = priority::tasks(&copies, sources, &support, update.as_ref())
+        .into_iter()
+        .map(task)
+        .collect();
+    let composer: Vec<_> = copies.into_iter().map(|c| copy_check(c, sources)).collect();
+    let runtimes: Vec<_> = support.into_iter().map(runtime_check).collect();
+    let os = update.map(mac_check);
     json!({"sources":[source(&advisories,"Composer advisories · GitHub"),
         source(&epss,"EPSS · FIRST"),source(&kev,"Known exploited vulnerabilities · CISA"),
         source(&php,"PHP support · endoflife.date"),source(&node,"Node.js release schedule"),source(&mac,"macOS releases · SOFA")],
-        "os":os,"epssDate":sources.epss.map(|e|&e.date),"kevDate":sources.kev.map(|k|&k.date),
+        "priorities":priorities,"os":os,"epssDate":sources.epss.map(|e|&e.date),"kevDate":sources.kev.map(|k|&k.date),
         "composer":composer,"runtimes":runtimes,"checkedAt":now})
 }

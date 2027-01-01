@@ -267,6 +267,9 @@ test('only a local, session-protected POST records a scan', async t => {
     db.prepare("UPDATE catalogs SET payload=? WHERE id='composer'").run(Buffer.from(JSON.stringify(feed)))
     db.exec("UPDATE catalogs SET error='transport' WHERE id='epss'")
     const risk = (await dashboard()).checks
+    assert.equal(risk.priorities[0].kind, 'Security fix')
+    assert.match(risk.priorities[0].reason, /CISA KEV/)
+    assert.equal(risk.priorities[0].severity, 'CVSS 9.1')
     const advisory = risk.composer[1].findings[0]
     assert.deepEqual([advisory.cvss,advisory.updated,risk.epssDate,risk.kevDate],[9.1,'2026-01-01','2026-01-02','2026-01-03'])
     assert.deepEqual(advisory.evidence, [
@@ -283,6 +286,10 @@ test('only a local, session-protected POST records a scan', async t => {
       (-991,908,'Node.js','/brew/node','18.3.0','receipt','homebrew','/brew','node'),
       (-992,908,'Node.js','/brew/other','28.0.0','receipt','homebrew','/brew','node@28')`)
     const support = (await dashboard()).checks.runtimes
+    const ordered = (await dashboard()).checks.priorities
+    assert.equal(ordered[0].kind, 'Security fix')
+    assert.ok(ordered.slice(1).every(t => t.kind === 'End of life'))
+    assert.deepEqual((await dashboard()).checks.priorities, ordered)
     assert.equal(support.length, 4)
     assert.equal(support.find(c => c.series === '7.4').status, 'End of life')
     assert.equal(support.find(c => c.series === '8.3').end, '2027-12-31')
@@ -306,6 +313,7 @@ test('only a local, session-protected POST records a scan', async t => {
     await stop()
     await start()
     const restarted = (await dashboard()).checks
+    assert.equal(restarted.priorities.at(-1).kind, 'Routine update')
     assert.deepEqual(restarted.os, mac)
     const sofa = restarted.sources.find(s => s.id === 'macos')
     assert.deepEqual([sofa.stale, sofa.error, sofa.syncedAt], [true, 'Download failed', 700])
