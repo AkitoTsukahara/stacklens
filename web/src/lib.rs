@@ -36,6 +36,14 @@ pub fn configure() -> ApplicationBuilder {
                         "/sync/composer",
                         checks::sync::<stacklens_infra::feeds::composer::ComposerFeed>,
                     );
+                    router.post(
+                        "/sync/php",
+                        checks::sync::<stacklens_infra::feeds::runtime::PhpFeed>,
+                    );
+                    router.post(
+                        "/sync/node",
+                        checks::sync::<stacklens_infra::feeds::runtime::NodeFeed>,
+                    );
                     router.get("/sbom", sbom::download);
                 })
                 .health("/up");

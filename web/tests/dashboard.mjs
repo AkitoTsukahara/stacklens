@@ -248,6 +248,27 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.equal(savedSource.error, 'Download failed')
     assert.equal(savedSource.syncedAt, 500)
     assert.equal(savedSource.stale, true)
+    assert.equal(offline.runtimes[0].status, 'Unknown')
+    const insert = db.prepare("INSERT INTO catalogs(id,attempted_at,generation,origin,synced_at,payload) VALUES (?,700,1,?,700,?)")
+    function cache(id, data) {
+      insert.run(id, offline.sources.find(s => s.id === id).url, Buffer.from(JSON.stringify(data)))
+    }
+    cache('php', {result:{name:'php', releases:[
+      {name:'8.3', releaseDate:'2023-11-23', eoasFrom:'2025-12-31', eolFrom:'2027-12-31'},
+      {name:'7.4', releaseDate:'2019-11-28', eoasFrom:'2021-11-28', eolFrom:'2022-11-28'},
+    ]}})
+    cache('node', {v18:{start:'2022-04-19', maintenance:'2023-10-18', end:'2025-04-30'}})
+    db.exec(`INSERT INTO assets(id,collection_id,name,path,version,evidence,installation,prefix,formula) VALUES
+      (-990,908,'PHP','/brew/php74','7.4.1','receipt','homebrew','/brew','php@7.4'),
+      (-991,908,'Node.js','/brew/node','18.3.0','receipt','homebrew','/brew','node'),
+      (-992,908,'Node.js','/brew/other','28.0.0','receipt','homebrew','/brew','node@28')`)
+    const support = (await dashboard()).checks.runtimes
+    assert.equal(support.length, 4)
+    assert.equal(support.find(c => c.series === '7.4').status, 'End of life')
+    assert.equal(support.find(c => c.series === '8.3').end, '2027-12-31')
+    assert.equal(support.find(c => c.series === '18').status, 'End of life')
+    assert.equal(support.find(c => c.series === '28').status, 'Unknown')
+    db.exec('DELETE FROM assets WHERE id IN (-990,-991,-992)')
     await checkSbom(send, db)
     db.exec("CREATE TRIGGER refuse BEFORE INSERT ON os_scans BEGIN SELECT RAISE(ABORT, 'full'); END")
     assert.equal((await post()).status, 303)

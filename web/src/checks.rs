@@ -5,6 +5,8 @@ use stacklens_app::assessment::{Reason, Status};
 use stacklens_app::catalog::{Feed, SyncError, refresh};
 use stacklens_app::history::{DeviceHistory, HistoryError};
 use stacklens_app::report::{self, Snapshot, snapshot};
+use stacklens_app::runtime::{self, Phase, RuntimeCheck};
+use stacklens_infra::feeds::runtime::{NodeFeed, PhpFeed};
 use stacklens_infra::feeds::{PublicDownload, composer::ComposerFeed};
 use stacklens_infra::sqlite::SqliteLog;
 
@@ -65,11 +67,36 @@ fn copy_check(check: report::CopyCheck<'_>) -> Value {
     json!({"path":check.path,"scan":check.scan_id.to_string(),"generation":check.generation.map(|v|v.to_string()),"status":status,"reason":reason,"findings":findings})
 }
 
+fn runtime_check(c: RuntimeCheck<'_>) -> Value {
+    let status = match c.phase {
+        Phase::Active => "Active",
+        Phase::SecurityOnly => "Security fixes only",
+        Phase::Maintenance => "Maintenance",
+        Phase::Ended => "End of life",
+        Phase::Unknown => "Unknown",
+    };
+    let transition = c
+        .schedule
+        .and_then(|s| s.transition.as_ref())
+        .map(|d| d.label());
+    let end = c.schedule.and_then(|s| s.end.as_ref()).map(|d| d.label());
+    json!({"name":c.name,"version":c.version,"path":c.path,"source":c.source,"series":c.series,
+        "status":status,"transition":transition,"end":end})
+}
+
 pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64) -> Value {
     let advisories = snapshot::<ComposerFeed>(log, now);
     let composer: Vec<_> = report::composer(history, &advisories)
         .into_iter()
         .map(copy_check)
         .collect();
-    json!({"sources":[source(&advisories,"Composer advisories · GitHub")],"composer":composer})
+    let php = snapshot::<PhpFeed>(log, now);
+    let node = snapshot::<NodeFeed>(log, now);
+    let runtimes: Vec<_> = runtime::checks(history, &php, &node, now)
+        .into_iter()
+        .map(runtime_check)
+        .collect();
+    json!({"sources":[source(&advisories,"Composer advisories · GitHub"),
+        source(&php,"PHP support · endoflife.date"),source(&node,"Node.js release schedule")],
+        "composer":composer,"runtimes":runtimes,"checkedAt":now})
 }

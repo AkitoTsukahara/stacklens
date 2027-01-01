@@ -1,5 +1,6 @@
 //! Public feeds only. No redirects, local curl config, credentials, proxy env or shell.
 pub mod composer;
+pub mod runtime;
 
 use stacklens_app::catalog::{Download, SyncError};
 use std::io::Read;
@@ -161,4 +162,6 @@ fn check_live_feeds() {
         eprintln!("Validated {} bytes from {}", bytes.len(), F::ID);
     }
     check::<composer::ComposerFeed>();
+    check::<runtime::PhpFeed>();
+    check::<runtime::NodeFeed>();
 }
