@@ -53,7 +53,9 @@ pub fn props(log: &SqliteLog) -> projects::Result<Vec<Value>> {
                 let locks = s
                     .locks
                     .into_iter()
-                    .map(|l| json!({"name":l.name,"digest":l.digest,"state":l.state}))
+                    .map(|l| {
+let packages=l.packages.into_iter().map(|p|json!({"name":p.name,"version":p.version,"position":p.position,"dev":p.dev})).collect::<Vec<_>>();
+json!({"name":l.name,"digest":l.digest,"state":l.state,"packages":packages})})
                     .collect::<Vec<_>>();
                 json!({"at":s.at,"head":s.head,"locks":locks})
             });

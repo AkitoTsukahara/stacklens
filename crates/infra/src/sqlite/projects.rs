@@ -5,7 +5,9 @@ pub const SCHEMA:&str="
 CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,root TEXT UNIQUE NOT NULL,active INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS project_scans(id INTEGER PRIMARY KEY,project INTEGER NOT NULL REFERENCES projects,at INTEGER NOT NULL,head TEXT);
 CREATE INDEX IF NOT EXISTS project_history ON project_scans(project,id);
-CREATE TABLE IF NOT EXISTS project_locks(scan INTEGER NOT NULL REFERENCES project_scans,name TEXT NOT NULL,digest TEXT,state TEXT NOT NULL,PRIMARY KEY(scan,name));";
+CREATE TABLE IF NOT EXISTS project_locks(scan INTEGER NOT NULL REFERENCES project_scans,name TEXT NOT NULL,digest TEXT,state TEXT NOT NULL,PRIMARY KEY(scan,name));
+CREATE TABLE IF NOT EXISTS project_packages(scan INTEGER NOT NULL,lock TEXT NOT NULL,name TEXT NOT NULL,version TEXT,position TEXT NOT NULL,dev INTEGER NOT NULL, FOREIGN KEY(scan,lock) REFERENCES project_locks);
+CREATE INDEX IF NOT EXISTS packages_by_lock ON project_packages(scan,lock);";
 impl Projects for SqliteLog {
     fn projects(&self) -> Result<Vec<Project>> {
         if !self
@@ -49,13 +51,25 @@ impl Projects for SqliteLog {
                 params![scan, l.name, l.digest, l.state],
             )
             .map_err(|_| HistoryError)?;
+            let mut insert = tx
+                .prepare("INSERT INTO project_packages VALUES(?,?,?,?,?,?)")
+                .map_err(|_| HistoryError)?;
+            for p in l.packages {
+                insert
+                    .execute(params![scan, l.name, p.name, p.version, p.position, p.dev])
+                    .map_err(|_| HistoryError)?;
+            }
         }
         tx.commit().map_err(|_| HistoryError)
     }
     fn latest(&self, id: i64) -> Result<Option<Snapshot>> {
         self.0.query_row("SELECT id,at,head FROM project_scans WHERE project=? ORDER BY id DESC LIMIT 1",[id],|r|{
             let scan:i64=r.get(0)?;
-            let locks=self.0.prepare("SELECT name,digest,state FROM project_locks WHERE scan=? ORDER BY name")?.query_map([scan],|r|Ok(Lock{name:r.get(0)?,digest:r.get(1)?,state:r.get(2)?}))?.collect::<rusqlite::Result<_>>()?;
+            let locks=self.0.prepare("SELECT name,digest,state FROM project_locks WHERE scan=? ORDER BY name")?.query_map([scan],|r|{
+                let name:String=r.get(0)?;
+                let packages=self.0.prepare("SELECT name,version,position,dev FROM project_packages WHERE scan=? AND lock=? ORDER BY rowid")?.query_map(params![scan,name],|p|Ok(Package{name:p.get(0)?,version:p.get(1)?,position:p.get(2)?,dev:p.get(3)?}))?.collect::<rusqlite::Result<_>>()?;
+                Ok(Lock{name,digest:r.get(1)?,state:r.get(2)?,packages})
+            })?.collect::<rusqlite::Result<_>>()?;
             Ok(Snapshot{at:r.get(1)?,head:r.get(2)?,locks})
         }).optional().map_err(|_|HistoryError)
     }
