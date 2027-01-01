@@ -3,6 +3,7 @@ pub mod advisory;
 
 pub mod asset;
 pub mod diff;
+pub mod priority;
 pub mod support;
 pub mod updates;
 /// Keep version and build together. A partial observation cannot identify a release.

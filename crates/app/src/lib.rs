@@ -7,6 +7,7 @@ pub mod collection;
 pub mod comparison;
 pub mod export;
 pub mod history;
+pub mod priority;
 pub mod report;
 pub mod runtime;
 pub mod updates;

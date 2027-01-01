@@ -34,6 +34,10 @@
     os: { reason: string, sameSeries: Release | null, migration: Release | null } | null
     epssDate: string | null
     kevDate: string | null
+    priorities: {
+      name: string, path: string, kind: string, reason: string, source: string,
+      severity: string | null, advisory: string | null
+    }[]
     checkedAt: number
     runtimes: {
       name: string, version: string | null, path: string, series: string | null, status: string,
@@ -102,6 +106,16 @@
   {#if feeds.get(id)?.error}<span class="warning"> · {feeds.get(id)?.error}</span>{/if}
 {/snippet}
 
+{#snippet priority(item: Checks['priorities'][number])}
+  <li>
+    <strong>{item.kind}</strong> · {item.name} {item.advisory ?? ''}
+    {#if item.path}<code>{item.path}</code>{/if}
+    <small>{item.reason}{item.severity ? ' · ' + item.severity : ''} · {@render sourceLink(item.source, 'Source')}
+      {#if item.advisory} · {@render sourceLink('kev', 'KEV')}{/if}
+    </small>
+  </li>
+{/snippet}
+
 <header>
   <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
     <path d="M2 8 13 2l11 6-11 6z" fill="#dcf5ea"/><path d="m2 13 11 6 11-6M2 18l11 6 11-6"/>
@@ -127,6 +141,32 @@
     <p role="alert">The scan could not be saved. Check access to the local database and try again.</p>
   {/if}
   <div aria-live="polite">
+    {#if checks && attemptedAt !== null}
+      <section>
+        <h2>What to review first</h2>
+        <small>Known exploitation first, then end of life, other security fixes and routine updates.
+          Use and external exposure are unknown. PATH order does not prove use.</small>
+        {#if !checks.priorities.length}
+          <p>No candidates from the available data. Review scan gaps and sync status below.</p>
+        {:else}
+          <ol>
+            {#each checks.priorities.slice(0, 3) as item}
+              {@render priority(item)}
+            {/each}
+          </ol>
+          {#if checks.priorities.length > 3}
+            <details>
+              <summary>Show {checks.priorities.length - 3} more</summary>
+              <ol start="4">
+                {#each checks.priorities.slice(3) as item}
+                  {@render priority(item)}
+                {/each}
+              </ol>
+            </details>
+          {/if}
+        {/if}
+      </section>
+    {/if}
     <section>
       <h2>Operating system</h2>
       {#if status === 'empty'}
@@ -390,6 +430,10 @@
   header { padding-block: 1.5rem; color: #006859; }
   header strong { font-size: 1.1rem; }
   header span { padding-left: .9rem; border-left: 1px solid #ced8e0; }
+  ol { margin-bottom: 0; padding-left: 1.5rem; }
+  li { overflow-wrap: anywhere; margin-top: .85rem; }
+  li::marker { color: #006859; font-weight: 700; }
+  li small { display: block; }
   .source { justify-content: space-between; }
   .warning { color: #913909; }
   .title { justify-content: space-between; margin: 1.6rem 0; gap: 1rem; }
