@@ -3,6 +3,7 @@
 mod checks;
 mod comparison;
 mod decisions;
+mod github;
 mod projects;
 mod sbom;
 mod verification;
@@ -34,6 +35,7 @@ pub fn configure() -> ApplicationBuilder {
             routing
                 .web(|router| {
                     router.get("/", index);
+                    router.post("/github", github::update);
                     router.post("/projects", projects::update);
                     router.post(
                         "/sync/packagist",
@@ -231,6 +233,7 @@ async fn index(request: Request) -> laravel::Result<Page> {
                 None,
                 checks::props(None, None, now()?),
                 Some(vec![]),
+                Some(vec![]),
             ));
         };
         let current = latest_inventory(&log)?;
@@ -240,15 +243,25 @@ async fn index(request: Request) -> laravel::Result<Page> {
                 .unwrap_or_else(|_| json!({"state":"unreadable"}))
         });
         let checks = checks::props(Some(&log), current.as_ref(), now()?);
-        Ok((current, comparison, checks, projects::props(&log).ok()))
+        Ok((
+            current,
+            comparison,
+            checks,
+            projects::props(&log).ok(),
+            github::props(&log).ok(),
+        ))
     })
     .await
     .map_err(|_| laravel::abort(500))?;
-    let (history, comparison, checks, projects) = match result {
-        Ok((history, comparison, checks, projects)) => {
-            (Ok(history), comparison, Some(checks), projects)
-        }
-        Err(e) => (Err(e), None, None, None),
+    let (history, comparison, checks, projects, repositories) = match result {
+        Ok((history, comparison, checks, projects, repositories)) => (
+            Ok(history),
+            comparison,
+            Some(checks),
+            projects,
+            repositories,
+        ),
+        Err(e) => (Err(e), None, None, None, None),
     };
     let status = status(&history);
     let (os, composer, groups) = match history.ok().flatten() {
@@ -272,6 +285,8 @@ async fn index(request: Request) -> laravel::Result<Page> {
         "Dashboard",
         props! {
             status => status,
+            repositories => repositories,
+            githubMessage => request.session()?.get::<String>("github_message"),
             projects => projects,
             projectError => request.session()?.get::<bool>("project_error").unwrap_or(false),
             checks => checks,

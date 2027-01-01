@@ -1,5 +1,6 @@
 <script lang="ts">
   import Packages, {type PackageCheck} from './Packages.svelte'
+  import GitHub, {type Repo} from './GitHub.svelte'
   import Projects, { type Project } from './Projects.svelte'
   import Rechecks, { type Recheck } from './Rechecks.svelte'
   import Decision, { labels, type Entry } from './Decision.svelte'
@@ -67,6 +68,8 @@
     }[]
   }
   type Props = {
+    repositories: Repo[] | null
+    githubMessage: string | null
     projects: Project[] | null
     projectError: boolean
     checks: Checks | null
@@ -81,7 +84,7 @@
     build: string | null
     composer: Inventory | null
   }
-  let { projects, projectError, status, checks, syncFailed, saveFailed, attemptedAt, observedAt, version, build, composer, comparison, groups }: Props = $props()
+  let { repositories, githubMessage, projects, projectError, status, checks, syncFailed, saveFailed, attemptedAt, observedAt, version, build, composer, comparison, groups }: Props = $props()
   let filter = $state('')
   const query = $derived(filter.trim().toLowerCase())
   const visibleGroups = $derived(groups.map(group => ({
@@ -212,6 +215,7 @@
       {/if}
     </section>
     <Projects {projects} {projectError} />
+    <GitHub {repositories} {githubMessage} />
     {#if checks}<Packages packages={checks.packages} />{/if}
     {#if syncFailed}
       <p role="alert">Could not save the sync attempt. Check database access.</p>

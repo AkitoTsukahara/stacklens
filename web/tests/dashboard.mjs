@@ -1,3 +1,4 @@
+import { checkGitHub } from './github.mjs'
 import { checkProjects } from './projects.mjs'
 import { checkDecisions } from './decisions.mjs'
 import { gzipSync } from 'node:zlib'
@@ -24,6 +25,7 @@ test('only a local, session-protected POST records a scan', async t => {
   const file = join(cwd, 'storage/stacklens.sqlite')
   let version
   let server
+  let serverLogs = ""
   async function stop() {
     if (server?.kill()) await once(server, 'exit')
   }
@@ -63,7 +65,10 @@ test('only a local, session-protected POST records a scan', async t => {
   }
   async function start() {
     cookies.clear()
-    server = spawn(binary, [], options)
+    server = spawn(binary, [], {...options, stdio:['ignore','pipe','pipe']})
+    for (const stream of [server.stdout,server.stderr]) {
+      stream.on('data', chunk=> {serverLogs += chunk.toString()})
+    }
     for (let tries = 0; tries < 100; tries++) {
       assert.equal(server.exitCode, null)
       try {
@@ -345,6 +350,7 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.equal((await dashboard()).saveFailed, false)
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM os_scans').get().n, 7)
     await checkProjects({cwd, post, dashboard, db, cache})
+    await checkGitHub({post,dashboard,send,file,logs:()=>serverLogs})
   } finally {
     db.close()
   }

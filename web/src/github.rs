@@ -1,0 +1,76 @@
+use crate::database_path;
+use laravel::prelude::*;
+use serde_json::{Value, json};
+use stacklens_app::github::{self, Failure, Repositories, Slug};
+use stacklens_infra::{github::GitHub, sqlite::SqliteLog};
+
+#[laravel::input]
+struct Input {
+    action: String,
+    value: String,
+}
+fn message(e: Failure) -> &'static str {
+    match e {
+        Failure::Authentication => "Missing, invalid or expired fine-grained token.",
+        Failure::Permission => "Access denied. Check repository permissions and rate limits.",
+        Failure::Unavailable => {
+            "Unverified. Repository or feature unavailable, or access is restricted."
+        }
+        Failure::Disabled => "Feature disabled.",
+        Failure::Transport => "GitHub request failed or rate limited.",
+        Failure::Invalid => "Invalid repository, request or response.",
+        Failure::Limit => "Response limit reached.",
+        Failure::Storage => "Could not read or save GitHub history.",
+        Failure::Inactive => "Select an active repository first.",
+    }
+}
+pub async fn update(request: Request) -> laravel::Result<Redirect> {
+    let Input { action, value } = request.parse::<Input>()?;
+    let path = database_path();
+    let token = request
+        .header("authorization")
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .unwrap_or_default()
+        .to_owned();
+    let result = tokio::task::spawn_blocking(move || -> github::Result<&'static str> {
+        let id = || {
+            value
+                .parse::<i64>()
+                .ok()
+                .filter(|n| *n > 0)
+                .ok_or(Failure::Invalid)
+        };
+        match action.as_str() {
+            "enable" => {
+                let slug = Slug::parse(&value).ok_or(Failure::Invalid)?;
+                SqliteLog::open(&path?)?.enable(&slug)?;
+                Ok("Repository selected. No data fetched.")
+            }
+            "disable" => {
+                let id = id()?;
+                SqliteLog::open(&path?)?.disable(id)?;
+                Ok("Access disabled. Saved results retained.")
+            }
+            "verify" => {
+                let remote = GitHub::new(token)?;
+                let db = SqliteLog::open_read_only(&path?)?.ok_or(Failure::Inactive)?;
+                github::verify(&db, &remote, id()?)?;
+                Ok("Repository metadata accessible. Other permissions checked on sync.")
+            }
+            _ => Err(Failure::Invalid),
+        }
+    })
+    .await
+    .map_err(|_| laravel::abort(500))?;
+    request
+        .session()?
+        .flash("github_message", result.unwrap_or_else(message).to_owned());
+    Ok(Redirect::to("/").status(303))
+}
+pub fn props(log: &SqliteLog) -> github::Result<Vec<Value>> {
+    Ok(log
+        .repositories()?
+        .into_iter()
+        .map(|r| json!({"id":r.id.to_string(),"name":r.slug.name(),"active":r.active}))
+        .collect())
+}

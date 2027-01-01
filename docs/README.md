@@ -241,3 +241,15 @@ Public data の Packagist / npm で [OSV のエコシステム別 ZIP](https://g
 - [mise](https://mise.jdx.dev/directories.html) の mise.toml / .mise.toml の [tools] 内の php・node の文字列または配列と ~/.local/share/mise/installs/{php,node}。コメントや複数行文字列を設定と誤認しないよう、標準ライブラリにない TOML 構文解析を Infra の toml に限定して追加。
 - [asdf](https://asdf-vm.com/manage/configuration.html) と共有可能な .tool-versions の php・nodejs（node も許容）を記載順に ~/.asdf/installs/{php,nodejs} と比較する。ファイルから管理元を断定しない。
 - [nvm](https://github.com/nvm-sh/nvm#nvmrc) の .nvmrc と ~/.nvm/versions/node を比較。端末スキャンでは確認した Node.js の各 prefix を既存の npm グローバル収集にも渡す。
+
+### GitHub の権限と解除
+
+「GitHub」で owner/repository を選択。初期は選択なし。選択・解除・通常のスキャン・画面表示では GitHub 連携の通信は行わない。公開フィードの匿名同期とは独立。個人用の [fine-grained PAT](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) を選択リポジトリ限定・短期で発行する。
+
+| 操作 | 読み取り権限 |
+| --- | --- |
+| [Verify access](https://docs.github.com/en/rest/repos/repos#get-a-repository) | Metadata。対象名のみ確認 |
+| [SBOM](https://docs.github.com/en/rest/dependency-graph/sboms#export-a-software-bill-of-materials-sbom-for-a-repository) | Contents |
+| [アラート](https://docs.github.com/en/rest/dependabot/alerts#list-dependabot-alerts-for-a-repository) | Dependabot alerts |
+
+必要な操作の権限だけを付ける。操作ごとに入力し、ローカルの Authorization ヘッダーから受け取り、固定ホスト api.github.com への GET でのみ使用する。curl の標準入力を使用し、引数・環境変数・DB・セッション・ログ・Inertia props・SBOM に残さない。リダイレクトは追わない。ブラウザーのパスワード保存は避ける。Disable で再取得を止め、過去の観測は残す。トークン自体の失効は GitHub の Developer settings で行う。401 は認証エラー、403 は権限や制限、404 は非公開・権限や機能の不明も含む。失敗時もローカルの操作を継続できる。
