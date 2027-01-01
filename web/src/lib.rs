@@ -1,10 +1,16 @@
 #![forbid(unsafe_code)]
 
+use laravel::config::database::Source;
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::{Next, Response, middleware};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use stacklens_app::{Inventory, ReadError, inspect_os};
+use stacklens_app::history::{HistoryError, OsHistory, scan_os};
+use stacklens_app::{Inventory, ReadError};
 use stacklens_infra::SystemRelease;
+use stacklens_infra::sqlite::SqliteLog;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 struct Dashboard;
 
@@ -16,11 +22,13 @@ pub fn configure() -> ApplicationBuilder {
             routing
                 .web(|router| {
                     router.get("/", index);
+                    router.post("/scans", scan);
                 })
                 .health("/up");
         })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
+                web.prepend(local_requests);
                 web.append(inertia::middleware(Dashboard));
             });
         })
@@ -30,26 +38,84 @@ fn is_local(host: Option<&str>, origin: Option<&str>) -> bool {
     host == Some("127.0.0.1:8000") && matches!(origin, None | Some("http://127.0.0.1:8000"))
 }
 
-async fn index(request: Request) -> laravel::Result<Page> {
+#[middleware]
+async fn local_requests(request: Request, next: Next) -> laravel::Result<Response> {
+    let mut request = request;
     laravel::abort_unless(
-        is_local(request.header("host"), request.header("origin")),
+        is_local(request.header("host"), request.header("origin"))
+            && request.headers().get_all("origin").iter().count() <= 1
+            && (!request.headers().contains_key("origin") || request.header("origin").is_some()),
         403,
     )?;
-    let observation = tokio::task::spawn_blocking(|| inspect_os(&SystemRelease))
+    // Require Laravel's session token even when the browser also reports same-origin.
+    request.headers_mut().remove("sec-fetch-site");
+    Ok(next.run(request).await)
+}
+
+fn database_path() -> Result<PathBuf, HistoryError> {
+    let config = laravel::config();
+    let db = &config.database;
+    let connection = db.connections.get(&db.default).ok_or(HistoryError)?;
+    let Source::Url(url) = &connection.source else {
+        return Err(HistoryError);
+    };
+    let path = url.strip_prefix("sqlite://").ok_or(HistoryError)?;
+    let path = path.strip_suffix("?mode=rwc").unwrap_or(path);
+    if path.is_empty() || path.contains('?') || path == ":memory:" {
+        return Err(HistoryError);
+    }
+    Ok(config.app.base_path.join(path))
+}
+
+async fn scan(request: Request) -> laravel::Result<Redirect> {
+    let saved = tokio::task::spawn_blocking({
+        let path = database_path();
+        move || {
+            let mut log = SqliteLog::open(&path?)?;
+            let seconds = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(|_| HistoryError)?
+                .as_secs();
+            scan_os(&SystemRelease, &mut log, seconds as i64)
+        }
+    })
+    .await
+    .map_err(|_| laravel::abort(500))?;
+    if saved.is_err() {
+        request.session()?.flash("save_failed", true);
+    }
+    Ok(Redirect::to("/").status(303))
+}
+
+fn status(history: &Result<Option<OsHistory>, HistoryError>) -> &'static str {
+    match history {
+        Err(_) => "unreadable",
+        Ok(None) => "empty",
+        Ok(Some(history)) => match history.latest.result {
+            Inventory::Observed(_) => "observed",
+            Inventory::Unsupported => "unsupported",
+            Inventory::Failed(ReadError::InvalidOutput) => "invalid",
+            Inventory::Failed(_) => "failed",
+        },
+    }
+}
+
+async fn index(request: Request) -> laravel::Result<Page> {
+    let path = database_path();
+    let history = tokio::task::spawn_blocking(move || SqliteLog::read(&path?))
         .await
         .map_err(|_| laravel::abort(500))?;
-    let (status, version, build) = match &observation {
-        Inventory::Observed(os) => ("observed", Some(os.version()), Some(os.build())),
-        Inventory::Unsupported => ("unsupported", None, None),
-        Inventory::Failed(ReadError::InvalidOutput) => ("invalid", None, None),
-        Inventory::Failed(_) => ("failed", None, None),
-    };
+    let current = history.as_ref().ok().and_then(Option::as_ref);
+    let success = current.and_then(|h| h.last_success.as_ref());
     Ok(inertia::render(
         "Dashboard",
         props! {
-            status => status,
-            version => version,
-            build => build,
+            status => status(&history),
+            saveFailed => request.session()?.get::<bool>("save_failed").unwrap_or(false),
+            attemptedAt => current.map(|h| h.latest.unix_seconds),
+            observedAt => success.map(|s| s.unix_seconds),
+            version => success.map(|s| s.result.version()),
+            build => success.map(|s| s.result.build()),
         },
     ))
 }

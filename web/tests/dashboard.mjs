@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
+
+const host = '127.0.0.1:8000'
+const origin = 'http://' + host
+
+test('only a local, session-protected POST records a scan', async t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'stacklens-'))
+  const binary = resolve('target/debug/stacklens')
+  const options = { cwd, env: { PATH: process.env.PATH }, stdio: 'inherit' }
+  const file = join(cwd, 'storage/stacklens.sqlite')
+  let version
+  let server
+  async function stop() {
+    if (server?.kill()) await once(server, 'exit')
+  }
+  t.after(async () => {
+    await stop()
+    rmSync(cwd, { recursive: true, force: true })
+  })
+  for (const folder of ['public', 'resources']) symlinkSync(resolve(folder), join(cwd, folder))
+  mkdirSync(join(cwd, 'storage'))
+  const listener = createServer().listen(0, '127.0.0.1')
+  await once(listener, 'listening')
+  const { port } = listener.address()
+  await new Promise(resolve => listener.close(resolve))
+  writeFileSync(join(cwd, '.env'), readFileSync('.env.example', 'utf8')
+    .replace(/^SERVER_PORT=.*$/m, 'SERVER_PORT=' + port))
+  execFileSync(binary, ['key:generate'], options)
+
+  const cookies = new Map()
+  function send(path, headers = {}, method = 'GET') {
+    return new Promise((resolve, reject) => {
+      const cookie = [...cookies].map(([key, value]) => key + '=' + value).join('; ')
+      const req = request({ hostname: '127.0.0.1', port, path, method,
+        headers: { host, cookie, ...headers }, agent: false }, res => {
+        for (const entry of res.headers['set-cookie'] ?? []) {
+          const pair = entry.split(';')[0]
+          const i = pair.indexOf('=')
+          cookies.set(pair.slice(0, i), pair.slice(i + 1))
+        }
+        let body = ''
+        res.setEncoding('utf8')
+        res.on('data', chunk => { body += chunk })
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }))
+      })
+      req.on('error', reject)
+      req.end()
+    })
+  }
+  async function start() {
+    cookies.clear()
+    server = spawn(binary, [], options)
+    for (let tries = 0; tries < 100; tries++) {
+      assert.equal(server.exitCode, null)
+      try {
+        const page = await send('/')
+        assert.equal(page.status, 200)
+        assert.match(page.body, /Dashboard/)
+        version = JSON.parse(page.body.match(/<script data-page="app"[^>]*>(.*?)<\/script>/s)[1]).version
+        return
+      } catch (error) {
+        if (error.code !== 'ECONNREFUSED') throw error
+        await delay(100)
+      }
+    }
+    assert.fail('dashboard did not start')
+  }
+  async function dashboard() {
+    const page = await send('/', { 'X-Inertia': 'true', 'X-Inertia-Version': version })
+    assert.equal(page.status, 200)
+    return JSON.parse(page.body).props
+  }
+  function post(headers = {}) {
+    const token = cookies.get('XSRF-TOKEN')
+    assert.ok(token)
+    return send('/scans', { origin, 'sec-fetch-site': 'same-origin',
+      'x-xsrf-token': decodeURIComponent(token), ...headers }, 'POST')
+  }
+
+  await start()
+  assert.equal((await dashboard()).status, 'empty')
+  assert.equal((await send('/', { host: 'example.org' })).status, 403)
+  assert.equal((await send('/', { origin: 'https://example.org' })).status, 403)
+  assert.equal((await post({ host: 'example.org' })).status, 403)
+  assert.equal((await post({ origin: 'https://example.org' })).status, 403)
+  assert.equal((await send('/scans', { origin, 'sec-fetch-site': 'same-origin' }, 'POST')).status, 403)
+  assert.equal((await post({ 'x-xsrf-token': 'invalid' })).status, 403)
+  assert.equal(existsSync(file), false)
+
+  const accepted = await post()
+  assert.equal(accepted.status, 303)
+  assert.equal(new URL(accepted.headers.location, origin).pathname, '/')
+  const saved = await dashboard()
+  assert.equal(saved.status, process.platform === 'darwin' ? 'observed' : 'unsupported')
+  assert.ok(saved.attemptedAt > 0)
+  assert.equal(saved.saveFailed, false)
+  await stop()
+  await start()
+  assert.equal((await dashboard()).attemptedAt, saved.attemptedAt)
+  const db = new DatabaseSync(file)
+  try {
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM os_scans').get().n, 1)
+    db.exec(`INSERT INTO os_scans(source, unix_seconds, outcome, version, build)
+      VALUES ('fixture', 100, 'observed', '15.1', '24B83'), ('fixture', 200, 'invalid_output', NULL, NULL)`)
+    const failed = await dashboard()
+    assert.equal(failed.status, 'invalid')
+    assert.equal(failed.attemptedAt, 200)
+    assert.equal(failed.observedAt, 100)
+    assert.equal(failed.version, '15.1')
+    assert.equal(failed.build, '24B83')
+    db.exec("CREATE TRIGGER refuse BEFORE INSERT ON os_scans BEGIN SELECT RAISE(ABORT, 'full'); END")
+    assert.equal((await post()).status, 303)
+    assert.equal((await dashboard()).saveFailed, true)
+    assert.equal((await dashboard()).saveFailed, false)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM os_scans').get().n, 3)
+  } finally {
+    db.close()
+  }
+  writeFileSync(file, 'corrupt database')
+  assert.equal((await dashboard()).status, 'unreadable')
+})
