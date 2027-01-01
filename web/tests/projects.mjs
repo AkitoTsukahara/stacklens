@@ -9,7 +9,13 @@ export async function checkProjects({cwd, post, dashboard, db}) {
   const sha='a'.repeat(40)
   writeFileSync(join(a,'.git/HEAD'),'ref: refs/heads/main')
   writeFileSync(join(a,'.git/refs/heads/main'),sha)
-  writeFileSync(join(a,'composer.lock'),'{}')
+  const url = 'https://dummy:private-value@example.org/archive'
+  const lock = version => JSON.stringify({packages:[{name:'org/package',version,dist:{url}}]})
+  writeFileSync(join(a,'composer.lock'),lock('1.0.1'))
+  writeFileSync(join(a,'package-lock.json'),JSON.stringify({lockfileVersion:3, packages:{
+    'node_modules/@org/lib':{version:'1.0.0',resolved:url},
+    'node_modules/a/node_modules/@org/lib':{version:'2.0.0',dev:true}
+  }}))
   writeFileSync(join(a,'package.json'),'{"scripts":{"preinstall":"touch marker"}}')
   symlinkSync(join(a,'composer.lock'),join(b,'composer.lock'))
   symlinkSync(join(a,'.git'),join(b,'.git'))
@@ -26,6 +32,10 @@ export async function checkProjects({cwd, post, dashboard, db}) {
   assert.equal(two.latest.head,null)
   assert.match(two.latest.locks[0].state,/unsafe/)
   assert.equal(two.latest.locks[1].state,'Missing')
+  assert.deepEqual(one.latest.locks[1].packages.map(p=>p.version),['1.0.0','2.0.0'])
+  assert.equal(one.latest.locks[0].packages[0].version,'1.0.1')
+  assert.ok(!JSON.stringify(one).includes('private-value'))
+  assert.ok(!JSON.stringify(db.prepare('SELECT * FROM project_packages').all()).includes('private-value'))
   await update('remove',two.id)
   writeFileSync(join(a,'composer.lock'),'{"packages":[]}')
   await update('scan')

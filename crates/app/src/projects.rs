@@ -11,7 +11,14 @@ pub struct Snapshot {
     pub head: Option<String>,
     pub locks: Vec<Lock>,
 }
+pub struct Package {
+    pub name: String,
+    pub version: Option<String>,
+    pub position: String,
+    pub dev: bool,
+}
 pub struct Lock {
+    pub packages: Vec<Package>,
     pub name: String,
     pub digest: Option<String>,
     pub state: String,

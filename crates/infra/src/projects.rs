@@ -1,5 +1,5 @@
 use rustix::fs::{CWD, Mode, OFlags, openat};
-use sha2::{Digest, Sha256};
+mod locks;
 use stacklens_app::projects::{Lock, Snapshot, WorkingTree};
 use std::{fs::File, io::Read, path::Path};
 
@@ -84,14 +84,11 @@ impl WorkingTree for Local {
         let locks = ["composer.lock", "package-lock.json"].map(|file| {
             let name = file.to_owned();
             match read(&root.join(file), 16 * 1024 * 1024) {
-                Ok(data) => Lock {
-                    name,
-                    digest: Some(format!("{:x}", Sha256::digest(&data))),
-                    state: "Observed".into(),
-                },
+                Ok(data) => locks::parse(name, &data),
                 Err(reason) => Lock {
                     name,
                     digest: None,
+                    packages: vec![],
                     state: reason.into(),
                 },
             }

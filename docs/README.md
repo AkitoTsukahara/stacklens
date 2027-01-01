@@ -225,3 +225,5 @@ Homebrew の公式 Formula で確認した安定版が対象。端末の時計�
 「Local projects」にプロジェクト直下の絶対パスを追加し「Scan projects」を押す。端末スキャンとは別の操作。Remove で以後の収集を止める。正規化したパスと観測履歴は SQLite に残る。対象ディレクトリ直下の composer.lock と package-lock.json 各 16 MiB までを読み、同じバイト列から SHA-256 を記録する。作業ツリーに未コミットの変更を含み得るため、.git/HEAD と単純なローカルブランチの参照値は参考情報。コミットとの一致は保証しない。
 
 Infra に rustix と sha2 を追加。標準のパス検査と open を分けると途中のリンク差し替えが起き得るため、ディレクトリ記述子を起点に openat と NOFOLLOW で各要素を開く。標準の Hash は永続化用の安定したファイル識別値を保証しないため、sha2 を使う。
+
+同じ読み取りで [Composer](https://getcomposer.org/doc/01-basic-usage.md) の packages / packages-dev と [npm](https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json/) lockfileVersion 2・3 の packages を解析する。固定版は数字3要素（Composer の先頭 v を許容）。別名、開発ブランチ、プレリリース、ローカル参照などは版未確認。npm は node_modules 配下の位置を保持し、ワークスペースの任意パスや配布 URL は取り込まない。ロック内容はインストール済みの証明には使わない。

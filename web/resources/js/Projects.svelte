@@ -2,7 +2,7 @@
   export type Project = {
     id: string, root: string, active: boolean,
     latest: { at: number, head: string | null,
-      locks: { name: string, digest: string | null, state: string }[] } | null
+      locks: { name: string, digest: string | null, state: string, packages: {name: string, version: string | null, position: string, dev: boolean}[] }[] } | null
   }
 </script>
 <script lang="ts">
@@ -36,6 +36,16 @@
         {#each p.latest.locks as lock}
           <details><summary>{lock.name} · {lock.state}</summary>
             {#if lock.digest}<code>SHA-256 {lock.digest}</code>{/if}
+            {#if lock.state === 'Parsed'}
+              <p>{lock.packages.length} entries</p>
+              <ul>
+                {#each lock.packages as pkg}
+                  <li>{pkg.name} · {pkg.version ?? 'Unverified version or reference'} {pkg.dev ? '· Development' : ''}
+                    <small>{pkg.position}</small>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
           </details>
         {/each}
       {:else}<p>Not scanned</p>{/if}
