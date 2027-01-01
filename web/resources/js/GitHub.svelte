@@ -1,5 +1,8 @@
 <script module lang="ts">
-  export type Repo = {id:string, name:string, active:boolean}
+  type History<T> = {attempted:number | null, success:number | null, error:string | null, rows:T[] | null}
+  type Package = {key:string, ecosystem:string, name:string, version:string | null}
+  type Alert = {number:number, manifest:string, ecosystem:string, name:string, ids:string[], state:string}
+  export type Repo = {id:string, name:string, active:boolean, sbom:History<Package>, alerts:History<Alert>}
 </script>
 <script lang="ts">
   import { router } from '@inertiajs/svelte'
@@ -18,6 +21,14 @@
     })
   }
 </script>
+{#snippet status(h: History<Package> | History<Alert>)}
+  {#if h.error}<p role="alert">{h.error} · Attempted {new Date((h.attempted ?? 0)*1000).toLocaleString()}</p>{/if}
+  {#if h.success !== null}
+    <small>Last success · {new Date(h.success*1000).toLocaleString()} · Revision unknown</small>
+  {:else}
+    <small>No successful snapshot</small>
+  {/if}
+{/snippet}
 <section>
   <h2>GitHub · optional</h2>
   <p>Select a repository, then enter a fine-grained token for each read. Tokens are never saved. Disabling access keeps previous results.</p>
@@ -38,11 +49,32 @@
         }}>
           <label>One-time token <input type="password" autocomplete="off" required pattern="github_pat_[A-Za-z0-9_]+" maxlength="255" /></label>
           <button disabled={busy} value="verify">Verify access</button>
+          <button disabled={busy} value="sbom">Fetch SBOM</button>
+          <button disabled={busy} value="alerts">Fetch alerts</button>
         </form>
       {:else}
         <small>Disabled</small>
         <button disabled={busy} onclick={()=>change('enable',repo.name)}>Select again</button>
       {/if}
+      <details>
+        <summary>Dependency graph · SPDX SBOM {repo.sbom.rows ? '· ' + repo.sbom.rows.length : ''} {repo.sbom.error ? '· Sync failed' : ''}</summary>
+        {@render status(repo.sbom)}
+        <ul>
+          {#each repo.sbom.rows ?? [] as p}
+            <li>{p.ecosystem} · {p.name} {p.version ?? 'Unknown version'} <small>{p.key}</small></li>
+          {/each}
+        </ul>
+      </details>
+      <details>
+        <summary>Dependabot alerts {repo.alerts.rows ? '· ' + repo.alerts.rows.length : ''} {repo.alerts.error ? '· Sync failed' : ''}</summary>
+        {@render status(repo.alerts)}
+        <ul>
+          {#each repo.alerts.rows ?? [] as a}
+            <li><a href={'https://github.com/'+repo.name+'/security/dependabot/'+a.number} target="_blank" rel="noreferrer">#{a.number} · {a.state}</a>
+              {a.ecosystem} · {a.name} · {a.manifest} · {a.ids.join(', ')}</li>
+          {/each}
+        </ul>
+      </details>
     </article>
   {/each}
 </section>

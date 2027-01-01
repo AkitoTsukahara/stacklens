@@ -1,4 +1,5 @@
 //! Authenticated reads are explicit and bound to an active repository selection.
+pub mod data;
 use crate::history::HistoryError;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
