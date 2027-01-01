@@ -35,3 +35,7 @@ CREATE TABLE IF NOT EXISTS collection_gaps (
     reason TEXT NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS gaps_by_collection ON collection_gaps(collection_id);
+
+CREATE TABLE IF NOT EXISTS path_choices (
+    asset_id INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE
+) STRICT;

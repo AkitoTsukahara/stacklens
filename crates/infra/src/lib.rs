@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod homebrew;
+mod path;
 pub mod phar;
 pub mod sqlite;
 use stacklens_app::{ReadError, ReleaseSource};

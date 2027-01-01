@@ -14,7 +14,9 @@ impl Collector for HomebrewComposer {
     }
 
     fn collect(&self) -> Observations {
-        collect_prefixes(&[Path::new("/opt/homebrew"), Path::new("/usr/local")])
+        let mut results = collect_prefixes(&[Path::new("/opt/homebrew"), Path::new("/usr/local")]);
+        super::path::annotate(&mut results.assets);
+        results
     }
 }
 
@@ -128,6 +130,7 @@ fn inspect(prefix: &Path, keg: &Path) -> Result<Asset, Failure> {
             formula: "composer".into(),
         },
         path: path.to_str().ok_or(Failure::InvalidMetadata)?.to_owned(),
+        preferred: false,
         aliases,
         version: Some(version.to_owned()),
         evidence: format!("homebrew/core/composer {dir} · INSTALL_RECEIPT.json"),

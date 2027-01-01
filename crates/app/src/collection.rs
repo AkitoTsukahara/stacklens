@@ -81,6 +81,7 @@ mod tests {
             name: "composer".into(),
             installation: Installation::Manual,
             path: "/fixture/composer.phar".into(),
+            preferred: false,
             aliases: vec![],
             version: None,
             evidence: "PHAR manifest".into(),
