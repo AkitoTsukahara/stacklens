@@ -38,6 +38,7 @@
       name: string, path: string, kind: string, reason: string, source: string,
       severity: string | null, advisory: string | null
     }[]
+    versions: Record<'brew' | 'phar', string[] | null>
     checkedAt: number
     runtimes: {
       name: string, version: string | null, path: string, series: string | null, status: string,
@@ -49,6 +50,7 @@
     }[]
     composer: {
       path: string, scan: string, generation: string | null, status: string, reason: string,
+      guidance: { source: 'brew' | 'phar', command: string | null, url: string, steps: string } | null
       findings: {
         id: string, aliases: string[], url: string,
         cvss: number | null, updated: string | null,
@@ -262,6 +264,16 @@
                   {/each}
                 </details>
               {/if}
+            {/if}
+            {#if check?.guidance}
+              <details>
+                <summary>Update this copy · {check.guidance.source === 'brew' ? 'Homebrew' : 'Manual PHAR'}</summary>
+                <p>Published stable versions · {checks?.versions[check.guidance.source]?.join(', ') ?? 'Unknown'}</p>
+                <small>{@render sourceLink(check.guidance.source, 'Distribution and last sync')} · Check compatibility and compare with each upstream fix.</small>
+                <p>{check.guidance.steps}</p>
+                {#if check.guidance.command}<code>{check.guidance.command}</code>{/if}
+                <a href={check.guidance.url} target="_blank" rel="noreferrer">Official instructions</a>
+              </details>
             {/if}
             <details>
               <summary>Evidence and aliases</summary>

@@ -1,5 +1,6 @@
 //! Public feeds only. No automatic redirects, local curl config, credentials, proxy env or shell.
 pub mod composer;
+pub mod distribution;
 pub mod evidence;
 pub mod macos;
 pub mod runtime;
@@ -184,6 +185,8 @@ fn check_live_feeds() {
         eprintln!("Validated {} bytes from {}", bytes.len(), F::ID);
     }
     check::<composer::ComposerFeed>();
+    check::<distribution::BrewFeed>();
+    check::<distribution::PharFeed>();
     check::<runtime::PhpFeed>();
     check::<runtime::NodeFeed>();
     check::<macos::MacFeed>();
