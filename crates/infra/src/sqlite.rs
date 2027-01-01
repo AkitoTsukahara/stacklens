@@ -1,4 +1,6 @@
+mod collections;
 use rusqlite::{Connection, OpenFlags, Row, params};
+use stacklens_app::collection::Collection;
 use stacklens_app::history::{Attempt, HistoryError, OsHistory, ScanLog};
 use stacklens_app::{Inventory, ReadError};
 use stacklens_domain::MacOsRelease;
@@ -9,8 +11,13 @@ pub struct SqliteLog(Connection);
 impl SqliteLog {
     pub fn open(path: &Path) -> Result<Self, HistoryError> {
         let mut connection = Connection::open(path).map_err(|_| HistoryError)?;
+        connection
+            .pragma_update(None, "foreign_keys", true)
+            .map_err(|_| HistoryError)?;
         let tx = connection.transaction().map_err(|_| HistoryError)?;
         tx.execute_batch(include_str!("os_scans.sql"))
+            .map_err(|_| HistoryError)?;
+        tx.execute_batch(include_str!("sqlite/collections.sql"))
             .map_err(|_| HistoryError)?;
         tx.commit().map_err(|_| HistoryError)?;
         Ok(Self(connection))
@@ -61,6 +68,7 @@ impl ScanLog for SqliteLog {
         source: &str,
         unix_seconds: i64,
         result: Inventory,
+        collections: &[Collection],
     ) -> Result<i64, HistoryError> {
         let (outcome, version, build) = match &result {
             Inventory::Observed(os) => ("observed", Some(os.version()), Some(os.build())),
@@ -75,8 +83,13 @@ impl ScanLog for SqliteLog {
             params![source, unix_seconds, outcome, version, build],
         ).map_err(|_| HistoryError)?;
         let id = tx.last_insert_rowid();
+        collections::insert(&tx, id, collections).map_err(|_| HistoryError)?;
         tx.commit().map_err(|_| HistoryError)?;
         Ok(id)
+    }
+
+    fn collections(&self, id: i64) -> Result<Vec<Collection>, HistoryError> {
+        collections::load(&self.0, id).map_err(|_| HistoryError)
     }
 
     fn history(&self) -> Result<Option<OsHistory>, HistoryError> {
@@ -139,11 +152,12 @@ mod tests {
         assert_eq!(SqliteLog::read(path), Ok(None));
         let mut log = SqliteLog::open(path).unwrap();
         check_history(&mut log);
+        stacklens_app::history::contract::check_collections(&mut log);
         for result in [
             Inventory::Unsupported,
             Inventory::Failed(ReadError::CommandFailed),
         ] {
-            log.append("fixture", 300, result.clone()).unwrap();
+            log.append("fixture", 300, result.clone(), &[]).unwrap();
             drop(log);
             let saved = SqliteLog::read(path).unwrap().unwrap();
             assert_eq!(saved.latest.result, result);
@@ -169,7 +183,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            log.append("fixture", 400, Inventory::Unsupported),
+            log.append("fixture", 400, Inventory::Unsupported, &[]),
             Err(HistoryError)
         );
         drop(log);

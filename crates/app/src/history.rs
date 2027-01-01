@@ -1,5 +1,6 @@
 //! Record one macOS observation, or read a consistent view of the saved history.
 
+use crate::collection::{Collection, Collector, collect_assets};
 use crate::{Inventory, ReleaseSource, inspect_os};
 use stacklens_domain::MacOsRelease;
 
@@ -27,7 +28,10 @@ pub trait ScanLog {
         source: &str,
         unix_seconds: i64,
         result: Inventory,
+        collections: &[Collection],
     ) -> Result<i64, HistoryError>;
+
+    fn collections(&self, id: i64) -> Result<Vec<Collection>, HistoryError>;
 
     /// Read both results from the same snapshot. Only an empty log returns Ok(None).
     fn history(&self) -> Result<Option<OsHistory>, HistoryError>;
@@ -38,7 +42,18 @@ pub fn scan_os<S: ReleaseSource>(
     log: &mut impl ScanLog,
     unix_seconds: i64,
 ) -> Result<i64, HistoryError> {
-    log.append(S::NAME, unix_seconds, inspect_os(source))
+    scan_device(source, &[], log, unix_seconds)
+}
+
+pub fn scan_device<S: ReleaseSource>(
+    source: &S,
+    collectors: &[&dyn Collector],
+    log: &mut impl ScanLog,
+    unix_seconds: i64,
+) -> Result<i64, HistoryError> {
+    let os = inspect_os(source);
+    let collections = collect_assets(collectors);
+    log.append(S::NAME, unix_seconds, os, &collections)
 }
 
 #[cfg(test)]
@@ -49,6 +64,7 @@ mod tests {
     #[derive(Default)]
     struct MemoryLog {
         attempts: Vec<Attempt<Inventory>>,
+        collections: std::collections::BTreeMap<i64, Vec<Collection>>,
         unavailable: bool,
     }
 
@@ -58,6 +74,7 @@ mod tests {
             source: &str,
             unix_seconds: i64,
             result: Inventory,
+            collections: &[Collection],
         ) -> Result<i64, HistoryError> {
             if self.unavailable {
                 return Err(HistoryError);
@@ -69,7 +86,12 @@ mod tests {
                 unix_seconds,
                 result,
             });
+            self.collections.insert(id, collections.to_vec());
             Ok(id)
+        }
+
+        fn collections(&self, id: i64) -> Result<Vec<Collection>, HistoryError> {
+            self.collections.get(&id).cloned().ok_or(HistoryError)
         }
 
         fn history(&self) -> Result<Option<OsHistory>, HistoryError> {
@@ -131,7 +153,9 @@ mod tests {
 
     #[test]
     fn memory_log_preserves_the_last_success() {
-        super::contract::check_history(&mut MemoryLog::default());
+        let mut log = MemoryLog::default();
+        super::contract::check_history(&mut log);
+        super::contract::check_collections(&mut log);
     }
 }
 
@@ -190,5 +214,67 @@ pub mod contract {
                 result: updated
             })
         );
+    }
+
+    pub fn check_collections(log: &mut impl ScanLog) {
+        use crate::collection::{Failure, Gap, Observations};
+        use stacklens_domain::asset::{Asset, Installation};
+
+        struct Fixed(Collection);
+        impl Collector for Fixed {
+            fn source(&self) -> &str {
+                &self.0.source
+            }
+            fn collect(&self) -> Observations {
+                self.0.observations.clone()
+            }
+        }
+        let brew = Fixed(Collection {
+            source: "brew".into(),
+            observations: Observations {
+                assets: vec![Asset {
+                    name: "composer".into(),
+                    installation: Installation::Homebrew {
+                        prefix: "/brew".into(),
+                        formula: "composer".into(),
+                    },
+                    path: "/brew/Cellar/composer/2/bin/composer".into(),
+                    aliases: vec!["/brew/bin/composer".into(), "/tools/composer".into()],
+                    version: Some("2".into()),
+                    evidence: "receipt".into(),
+                }],
+                gaps: vec![],
+            },
+        });
+        let manual = Fixed(Collection {
+            source: "manual".into(),
+            observations: Observations {
+                assets: vec![Asset {
+                    name: "composer".into(),
+                    installation: Installation::Manual,
+                    path: "/fixture/composer.phar".into(),
+                    aliases: vec![],
+                    version: None,
+                    evidence: "PHAR manifest".into(),
+                }],
+                gaps: vec![Gap {
+                    path: "/fixture/private".into(),
+                    reason: Failure::Unreadable,
+                }],
+            },
+        });
+        let empty = Fixed(Collection {
+            source: "empty".into(),
+            observations: Observations::default(),
+        });
+        let os = Source(Err(ReadError::CommandFailed));
+        let id = scan_device(&os, &[&brew, &manual, &empty], log, 300).unwrap();
+        let next = scan_os(&os, log, 301).unwrap();
+        assert!(log.collections(next).unwrap().is_empty());
+        assert_eq!(
+            log.collections(id).unwrap(),
+            vec![brew.0, manual.0, empty.0]
+        );
+        assert_eq!(log.collections(next + 1), Err(HistoryError));
     }
 }
