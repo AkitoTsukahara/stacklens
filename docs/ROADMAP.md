@@ -77,6 +77,12 @@ M1 の履歴を複数の実体に広げる。最初は Composer 本体に絞り�
 | 3 | [任意の GitHub 連携](README.md#個人のgithub連携) | 無効時は通信しない。選択したリポジトリだけを読み、対象リビジョンと取得日時を表示する。権限不足は未確認とする。 |
 | 4 | [影響先の比較](README.md#影響先の比較) | 同じ製品とアドバイザリの別名で関連付ける。情報源・版・観測時刻・状態を個別に残す。 |
 
-M5 の範囲は #24〜#35。照合は OSV にある GHSA の安定版範囲、GitHub は明示したリポジトリの手動読み取り。配布準備は [#36](https://github.com/AkitoTsukahara/stacklens/issues/36) で別途進める。
+M5 の範囲は #24〜#35。照合は OSV にある GHSA の安定版範囲、GitHub は明示したリポジトリの手動読み取り。配布と受け入れは次節を参照。
 
 Docker イメージ、エディター拡張、AI 開発ツール、MCP サーバーは追加候補。組織管理や端末への一括配布は当面の対象外とする。
+
+## 初回配布
+
+[配布方針と検証手順](RELEASE.md) · [受け入れ記録](https://github.com/AkitoTsukahara/stacklens/issues/41) · [公開後の確認](https://github.com/AkitoTsukahara/stacklens/issues/42) · [導入ガイド](../README.ja.md)
+
+v0.1.0 は macOS 15・26 の Apple Silicon と Intel が対象。GitHub Releases で配布するターミナル起動版とし、開発用と利用者用の保存先を分離する。
