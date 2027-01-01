@@ -6,6 +6,9 @@ export async function checkProjects({cwd, post, dashboard, db, cache}) {
   const a = join(cwd,'first'), b = join(cwd,'second')
   mkdirSync(join(a,'.git/refs/heads'),{recursive:true})
   mkdirSync(b)
+  writeFileSync(join(a,'.tool-versions'),'nodejs 20.0.0 system # private-value')
+  writeFileSync(join(a,'.nvmrc'),'lts/*')
+  writeFileSync(join(a,'mise.toml'),'[tools]\nphp = "8.4.1"\n[env]\nKEY="private-value"')
   const sha='a'.repeat(40)
   writeFileSync(join(a,'.git/HEAD'),'ref: refs/heads/main')
   writeFileSync(join(a,'.git/refs/heads/main'),sha)
@@ -29,6 +32,7 @@ export async function checkProjects({cwd, post, dashboard, db, cache}) {
   await update('scan')
   const [one,two]=(await dashboard()).projects
   assert.equal(one.latest.head,sha)
+  assert.deepEqual(one.latest.tools.map(t=>t.requested),['8.4.1','20.0.0',null,null])
   assert.equal(two.latest.head,null)
   assert.match(two.latest.locks[0].state,/unsafe/)
   assert.equal(two.latest.locks[1].state,'Missing')

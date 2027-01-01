@@ -1,5 +1,6 @@
 use rustix::fs::{CWD, Mode, OFlags, openat};
 mod locks;
+pub(crate) mod tools;
 use stacklens_app::projects::{Lock, Snapshot, WorkingTree};
 use std::{fs::File, io::Read, path::Path};
 
@@ -97,6 +98,7 @@ impl WorkingTree for Local {
             at,
             head: context(root),
             locks: locks.into(),
+            selections: tools::collect(root),
         }
     }
 }

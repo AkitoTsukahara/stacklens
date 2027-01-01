@@ -6,6 +6,7 @@ pub mod decision;
 pub mod diff;
 pub mod packages;
 pub mod priority;
+pub mod selectors;
 pub mod support;
 pub mod updates;
 pub mod verification;
