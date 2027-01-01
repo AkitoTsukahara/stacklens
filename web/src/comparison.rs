@@ -45,7 +45,7 @@ pub(super) fn props(view: Comparison) -> Value {
                     Change::Removed(asset) => ("Removed",None,asset),
                     Change::Updated{before,after} => ("Updated", Some(json!({"path":before.path,"version":before.version})),after),
                 };
-                json!({"kind":kind,"previous":previous,"origin":super::origin(asset.installation),
+                json!({"name":asset.name,"kind":kind,"previous":previous,"origin":super::origin(asset.installation),
                     "path":asset.path,"version":asset.version})
             }).collect();
             let mut warnings: Vec<_> = diff

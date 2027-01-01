@@ -32,7 +32,7 @@ pub struct Diff {
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum Key {
-    Homebrew(String, String),
+    Homebrew(String, String, String),
     Manual(String),
 }
 
@@ -40,7 +40,7 @@ impl Key {
     fn of(asset: &Asset) -> Self {
         match &asset.installation {
             Installation::Homebrew { prefix, formula } => {
-                Self::Homebrew(prefix.clone(), formula.clone())
+                Self::Homebrew(prefix.clone(), formula.clone(), asset.name.clone())
             }
             Installation::Manual => Self::Manual(asset.path.clone()),
         }
@@ -49,20 +49,27 @@ impl Key {
     fn absence_confirmable(&self, snapshot: &Snapshot) -> bool {
         match self {
             Self::Manual(path) => snapshot.manual_absences.contains(path),
-            Self::Homebrew(prefix, _) => {
+            Self::Homebrew(prefix, formula, product) => {
+                let cellar = format!("{prefix}/Cellar");
+                let rack = format!("{cellar}/{}", formula.rsplit('/').next().unwrap_or(formula));
                 snapshot.homebrew_checked
-                    && !snapshot.homebrew_gaps.iter().any(|path| {
-                        path == prefix
-                            || path
-                                .strip_prefix(prefix)
-                                .is_some_and(|tail| tail.starts_with('/'))
+                    && !snapshot.homebrew_gaps.iter().any(|p| {
+                        if p == prefix || p == &cellar || p == &rack {
+                            return true;
+                        }
+                        let Some(rest) = p.strip_prefix(&rack).and_then(|s| s.strip_prefix('/'))
+                        else {
+                            return false;
+                        };
+                        // A broken npm manifest does not invalidate the enclosing Node receipt.
+                        !rest.contains('/') || product == "npm"
                     })
             }
         }
     }
 }
 
-/// Compare a single product. Multiple kegs at one prefix have no unique upgrade path.
+/// Compare one collection scope. Multiple kegs at one prefix have no unique upgrade path.
 pub fn compare(mut before: Snapshot, mut after: Snapshot) -> Diff {
     let mut groups = BTreeMap::<Key, (Vec<Asset>, Vec<Asset>)>::new();
     for asset in before.assets.drain(..) {
@@ -216,6 +223,38 @@ mod tests {
         let diff = compare(scanned(vec![brew("/brew", "1")]), after);
         assert!(diff.changes.is_empty());
         assert!(matches!(&diff.uncertain[..], [Uncertain::Ambiguous(_)]));
+    }
+
+    #[test]
+    fn bundled_npm_and_node_are_separate_even_in_one_keg() {
+        let node = |v: &str| Asset {
+            name: "Node.js".into(),
+            installation: Installation::Homebrew {
+                prefix: "/brew".into(),
+                formula: "node@22".into(),
+            },
+            path: format!("/brew/Cellar/node@22/{v}"),
+            ..brew("/brew", v)
+        };
+        let npm = Asset {
+            name: "npm".into(),
+            path: "/brew/Cellar/node@22/1/lib/node_modules/npm".into(),
+            ..node("1")
+        };
+        let mut after = scanned(vec![node("2")]);
+        after.homebrew_gaps = vec![
+            "/brew/Cellar/php/1".into(),
+            "/brew/Cellar/node@22/2/lib/node_modules/npm/package.json".into(),
+        ];
+        let diff = compare(scanned(vec![node("1"), npm.clone()]), after);
+        assert_eq!(
+            diff.changes,
+            [Change::Updated {
+                before: node("1"),
+                after: node("2")
+            }]
+        );
+        assert_eq!(diff.uncertain, [Uncertain::NotChecked(npm.path)]);
     }
 
     #[test]

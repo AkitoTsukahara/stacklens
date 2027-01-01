@@ -2,6 +2,7 @@
   import { router } from '@inertiajs/svelte'
 
   type Copy = {
+    name: string
     origin: string
     version: string | null
     path: string
@@ -17,6 +18,7 @@
         before: string
         after: string
         changes: {
+          name: string
           kind: 'Added' | 'Removed' | 'Updated'
           origin: string
           previous: { version: string, path: string } | null
@@ -25,7 +27,9 @@
         }[]
         warnings: { message: string, paths: string[] }[]
       }
+  type Inventory = { copies: Copy[], gaps: { path: string, reason: string }[] }
   type Props = {
+    groups: { title: string, inventory: Inventory }[]
     comparison: Comparison | null
     status: 'empty' | 'observed' | 'unsupported' | 'failed' | 'invalid' | 'unreadable'
     saveFailed: boolean
@@ -33,9 +37,16 @@
     observedAt: number | null
     version: string | null
     build: string | null
-    composer: { copies: Copy[], gaps: { path: string, reason: string }[] } | null
+    composer: Inventory | null
   }
-  let { status, saveFailed, attemptedAt, observedAt, version, build, composer, comparison }: Props = $props()
+  let { status, saveFailed, attemptedAt, observedAt, version, build, composer, comparison, groups }: Props = $props()
+  let filter = $state('')
+  const query = $derived(filter.trim().toLowerCase())
+  const visibleGroups = $derived(groups.map(group => ({
+    ...group,
+    matches: group.inventory.copies.filter(c =>
+      [c.name, c.version, c.origin, c.path].join(' ').toLowerCase().includes(query)),
+  })))
   let scanning = $state(false)
   const formatTime = (seconds: number) => new Date(seconds * 1000).toLocaleString()
 
@@ -131,9 +142,38 @@
         {/if}
       {/if}
     </section>
+    {#if groups.length}
+      <section>
+        <h2>Installed packages</h2>
+        <input type="search" aria-label="Filter installed packages" placeholder="Filter by package, version or location" bind:value={filter} />
+        {#each visibleGroups as group}
+          <details class="collection" open={!!query}>
+            <summary>{group.title} · {group.matches.length}</summary>
+            {#each group.matches as copy}
+              <details class="package">
+                <summary>{copy.name} <span>{copy.version ?? 'Version unknown'}</span></summary>
+                <p>{copy.origin}</p>
+                <code>{copy.path}</code>
+                <small>{copy.evidence}</small>
+              </details>
+            {:else}
+              <small>{query ? 'No matches.' : 'No packages confirmed.'}</small>
+            {/each}
+          </details>
+          {#if group.inventory.gaps.length}
+            <div class="gaps">
+              <strong>Could not verify · {group.title}</strong>
+              {#each group.inventory.gaps as gap}
+                <p>{gap.reason}</p><code>{gap.path}</code>
+              {/each}
+            </div>
+          {/if}
+        {/each}
+      </section>
+    {/if}
     {#if comparison}
       <section>
-        <h2>Composer changes</h2>
+        <h2>Package changes</h2>
         {#if comparison.state === 'first'}
           <p>No earlier scan to compare. Scan again to see changes.</p>
         {:else if comparison.state === 'invalid'}
@@ -168,7 +208,7 @@
           </p>
           {#each comparison.changes as change}
             <article>
-              <strong>{change.kind}</strong> · {change.origin}
+              <strong>{change.kind} · {change.name}</strong> · {change.origin}
               {#if change.previous}
                 <p>{change.previous.version} → {change.version}</p>
                 {#if change.previous.path !== change.path}
@@ -214,6 +254,11 @@
   code { display: block; font-size: .875rem; color: #405564; overflow-wrap: anywhere; margin-top: .2rem; }
   details { margin-top: .65rem; font-size: .9rem; }
   summary { cursor: pointer; color: #006859; width: fit-content; }
+  input { width: 100%; margin-top: 1rem; border-radius: .5rem; padding: .68rem; border: 1px solid #98a9b5; font: inherit; }
+  .collection { border-top: 1px solid #e3e8ed; padding-top: .65rem; overflow-wrap: anywhere; }
+  .collection > summary { font-size: 1rem; font-weight: 600; }
+  .package { margin-left: 1rem; }
+  .package span { color: #405564; padding-left: .5rem; }
   .badge { background: #dcf5ea; color: #00564b; padding: .15rem .55rem; font-size: .78rem; border-radius: .3rem; font-weight: 600; }
   .gaps, [role=alert] { padding: 1rem; color: #7c370d; background: #fff4e2; border-radius: .5rem; margin-block: 1rem; }
   form { display: flex; flex-wrap: wrap; gap: .7rem; align-items: end; margin: 1rem 0; }
