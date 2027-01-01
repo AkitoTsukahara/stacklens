@@ -35,6 +35,34 @@ impl Asset {
     }
 }
 
+/// Group observations of the same canonical file, preserving distinct installations
+/// even when both have the same name and version.
+pub fn distinct_installations(assets: impl IntoIterator<Item = Asset>) -> Vec<Asset> {
+    let mut copies = std::collections::BTreeMap::<String, Asset>::new();
+    for mut candidate in assets {
+        if let Some(known) = copies.get_mut(&candidate.path) {
+            if matches!(candidate.installation, Installation::Homebrew { .. })
+                && matches!(known.installation, Installation::Manual)
+            {
+                std::mem::swap(known, &mut candidate);
+            }
+            known.preferred |= candidate.preferred;
+            known.aliases.extend(candidate.aliases);
+        } else {
+            copies.insert(candidate.path.clone(), candidate);
+        }
+    }
+    copies
+        .into_values()
+        .map(|mut asset| {
+            asset.aliases.retain(|alias| alias != &asset.path);
+            asset.aliases.sort();
+            asset.aliases.dedup();
+            asset
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -59,5 +87,40 @@ mod tests {
             invalid.version = Some(field.into());
             assert!(!invalid.is_complete());
         }
+    }
+
+    #[test]
+    fn a_link_and_two_copies_are_two_installations_even_at_the_same_version() {
+        let manual = Asset {
+            name: "composer".into(),
+            installation: Installation::Manual,
+            path: "/manual/composer.phar".into(),
+            aliases: vec![],
+            preferred: false,
+            version: Some("2.8.1".into()),
+            evidence: "PHAR".into(),
+        };
+        let brew = Asset {
+            installation: Installation::Homebrew {
+                prefix: "/brew".into(),
+                formula: "composer".into(),
+            },
+            path: "/brew/composer".into(),
+            aliases: vec!["/bin/composer".into()],
+            evidence: "receipt".into(),
+            ..manual.clone()
+        };
+        let link = Asset {
+            path: brew.path.clone(),
+            preferred: true,
+            aliases: vec!["/bin/composer".into(), "/tools/composer".into()],
+            ..manual.clone()
+        };
+        let copies = distinct_installations([link, manual, brew]);
+        assert_eq!(copies.len(), 2);
+        assert_eq!(copies[0].aliases, ["/bin/composer", "/tools/composer"]);
+        assert_eq!(copies[0].evidence, "receipt");
+        assert!(copies[0].preferred);
+        assert!(!copies[1].preferred);
     }
 }

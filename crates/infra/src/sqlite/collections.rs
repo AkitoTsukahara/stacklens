@@ -62,6 +62,9 @@ pub(super) fn load(db: &Connection, scan: i64) -> Result<Vec<Collection>> {
     let tx = db.unchecked_transaction()?;
     // A previous OS-only scan has no collections. An unknown ID is a lookup failure.
     tx.query_row("SELECT 1 FROM os_scans WHERE id = ?", [scan], |_| Ok(()))?;
+    if !tx.table_exists(None, "collections")? {
+        return Ok(vec![]);
+    }
     let mut sources =
         tx.prepare("SELECT id, source FROM collections WHERE scan_id = ? ORDER BY id")?;
     sources

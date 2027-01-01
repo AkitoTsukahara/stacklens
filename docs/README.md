@@ -110,7 +110,7 @@ cargo run --locked
 
 [手動配置の PHAR](../crates/infra/src/phar.rs) は起動プロセスの PATH の絶対ディレクトリにある `composer` と `composer.phar` が対象。別の場所は `web/` で `STACKLENS_COMPOSER_PATHS="$HOME/tools/composer.phar" cargo run --locked` のように、起動時の環境変数に絶対ファイルパスを指定する。複数指定はコロンで区切る。明示した場所を先に調べ、最大 256 候補、1 ファイル 16 MiB までとする。
 
-[PHP の PHAR 形式](https://www.php.net/manual/en/phar.fileformat.phar.php)と [Composer のビルド処理](https://github.com/composer/composer/blob/main/src/Composer/Compiler.php) に基づき、アーカイブの別名、CLI、クラスのエントリを確認し、非圧縮のクラス内で版を特定できた場合のみ記録する。ファイルの真正性は保証しない。実体ごとの画面表示は [#7](https://github.com/AkitoTsukahara/stacklens/issues/7) で追加する。
+[PHP の PHAR 形式](https://www.php.net/manual/en/phar.fileformat.phar.php)と [Composer のビルド処理](https://github.com/composer/composer/blob/main/src/Composer/Compiler.php) に基づき、アーカイブの別名、CLI、クラスのエントリを確認し、非圧縮のクラス内で版を特定できた場合のみ記録する。ファイルの真正性は保証しない。画面では実体ごとに版、導入元、パスを示す。「Evidence and aliases」で検出根拠と別名を確認できる。「First on PATH」はスキャン時の PATH で最初に見つかった実行ビット付きの候補を示す。シェル固有の設定や利用実績は判定しない。
 
 HTTP の回帰テストは `web/` で `npm run build`、`cargo build --locked`、`node --test tests/dashboard.mjs` の順に実行する。専用の一時ディレクトリとポートでサーバーを起動し、リクエストの拒否、保存、再起動、障害時の表示用データを確認する。
 

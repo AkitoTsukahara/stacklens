@@ -24,7 +24,7 @@ impl SqliteLog {
     }
 
     /// GET must not initialize the database or apply migrations.
-    pub fn read(path: &Path) -> Result<Option<OsHistory>, HistoryError> {
+    pub fn open_read_only(path: &Path) -> Result<Option<Self>, HistoryError> {
         if !path.try_exists().map_err(|_| HistoryError)? {
             return Ok(None);
         }
@@ -36,7 +36,15 @@ impl SqliteLog {
         {
             return Ok(None);
         }
-        Self(db).history()
+        Ok(Some(Self(db)))
+    }
+
+    #[cfg(test)]
+    fn read(path: &Path) -> Result<Option<OsHistory>, HistoryError> {
+        match Self::open_read_only(path)? {
+            Some(log) => log.history(),
+            None => Ok(None),
+        }
     }
 }
 
