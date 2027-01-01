@@ -35,6 +35,14 @@ pub fn configure() -> ApplicationBuilder {
                 .web(|router| {
                     router.get("/", index);
                     router.post("/projects", projects::update);
+                    router.post(
+                        "/sync/packagist",
+                        checks::sync::<stacklens_infra::feeds::packages::Packagist>,
+                    );
+                    router.post(
+                        "/sync/npm",
+                        checks::sync::<stacklens_infra::feeds::packages::Npm>,
+                    );
                     router.post("/scans", scan);
                     router.post("/decisions", decisions::save);
                     router.post(

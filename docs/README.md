@@ -227,3 +227,9 @@ Homebrew の公式 Formula で確認した安定版が対象。端末の時計�
 Infra に rustix と sha2 を追加。標準のパス検査と open を分けると途中のリンク差し替えが起き得るため、ディレクトリ記述子を起点に openat と NOFOLLOW で各要素を開く。標準の Hash は永続化用の安定したファイル識別値を保証しないため、sha2 を使う。
 
 同じ読み取りで [Composer](https://getcomposer.org/doc/01-basic-usage.md) の packages / packages-dev と [npm](https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json/) lockfileVersion 2・3 の packages を解析する。固定版は数字3要素（Composer の先頭 v を許容）。別名、開発ブランチ、プレリリース、ローカル参照などは版未確認。npm は node_modules 配下の位置を保持し、ワークスペースの任意パスや配布 URL は取り込まない。ロック内容はインストール済みの証明には使わない。
+
+## パッケージ照合
+
+Public data の Packagist / npm で [OSV のエコシステム別 ZIP](https://google.github.io/osv.dev/data/) を個別に同期する。大容量のため手動のみ。上限は順に 64 / 384 MiB、180 秒。標準ライブラリと flate2 には ZIP コンテナの解析がないため、Infra に zip の Deflate 対応のみ追加。ディスクに展開せず 50 万項目、GHSA 1 件 1 MiB、展開合計 128 MiB、抽出後 4 MiB を上限とする。
+
+対象は撤回されていない GHSA の [OSV ranges](https://ossf.github.io/osv-schema/) の SEMVER / ECOSYSTEM。導入版と last_affected は含み fixed は含まない。エコシステム・名前の完全一致と安定版の3要素で判定する。比較不能、列挙版のみ、データなしは未確認。MAL 等の他の ID は対象外。該当なしはこの範囲での結果。端末スキャンのグローバル環境とプロジェクトごとの直近の観測を、保存済みの公開情報でオフライン照合する。過去の入力はスキャン履歴・同期世代ごとの抽出データに保持。再同期失敗は前回成功分を維持する。

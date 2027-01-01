@@ -3,6 +3,9 @@ use rusqlite::{OptionalExtension, params};
 use stacklens_app::catalog::{CatalogStore, Edition, State, StoreError, SyncError};
 
 pub(super) const SCHEMA:&str="
+CREATE TABLE IF NOT EXISTS package_editions (
+ source TEXT NOT NULL, generation INTEGER NOT NULL, synced_at INTEGER NOT NULL,origin TEXT NOT NULL,payload BLOB NOT NULL,PRIMARY KEY(source,generation)
+) STRICT;
 CREATE TABLE IF NOT EXISTS catalogs (
  id TEXT PRIMARY KEY, attempted_at INTEGER NOT NULL,
  error TEXT CHECK (error IN ('transport','too_large','invalid')),
@@ -27,6 +30,9 @@ impl CatalogStore for SqliteLog {
         let tx = self.0.transaction().map_err(|_| StoreError)?;
         if id == "composer" && result.is_ok() {
             super::checkpoints::seal(&tx).map_err(|_| StoreError)?;
+        }
+        if matches!(id, "packagist" | "npm") && result.is_ok() {
+            tx.execute("INSERT INTO package_editions SELECT id,generation,synced_at,origin,payload FROM catalogs WHERE id=? AND generation>0",[id]).map_err(|_|StoreError)?;
         }
         match result {
             Ok(bytes) => tx.execute(

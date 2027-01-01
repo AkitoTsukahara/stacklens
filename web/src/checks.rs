@@ -150,6 +150,16 @@ fn task(item: priority::Task) -> Value {
 }
 
 pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64) -> Value {
+    use stacklens_app::{collection::Manager, packages};
+    use stacklens_infra::feeds::packages::{Npm, Packagist};
+    let php_packages = snapshot::<Packagist>(log, now);
+    let npm_packages = snapshot::<Npm>(log, now);
+    let packages=log.map(|db|packages::targets(db,history)).transpose().ok().map(|targets|targets.unwrap_or_default().into_iter().map(|p|{
+    let feed=match p.manager{Manager::Composer=>&php_packages,Manager::Npm=>&npm_packages};
+    let check=p.check(feed);
+    let hits=check.hits.iter().map(|a|&a.id).collect::<Vec<_>>();
+    json!({"source":feed.id,"scope":p.scope,"observed":p.observed,"revision":p.revision,"inactive":p.inactive,"position":p.position,"name":p.name,"version":p.version,"complete":check.complete,"hits":hits})
+    }).collect::<Vec<_>>());
     let advisories = snapshot::<ComposerFeed>(log, now);
     let rechecks = crate::verification::props(log, history.map(|h| h.os.latest.id), &advisories);
     let brew = snapshot::<BrewFeed>(log, now);
@@ -181,7 +191,10 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
     json!({
         "rechecks": rechecks,
         "decisions": crate::decisions::props(log,now),
+        "packages":packages,
         "sources": [
+            source(&php_packages,"Packagist · OSV / GHSA"),
+            source(&npm_packages,"npm · OSV / GHSA · large download (200+ MB)"),
             source(&advisories,"Composer advisories · GitHub"),
             source(&epss,"EPSS · FIRST"),
             source(&kev,"Known exploited vulnerabilities · CISA"),
