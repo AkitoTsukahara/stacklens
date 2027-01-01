@@ -11,6 +11,8 @@ stacklens-app = { path = "../app" }
 rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
 serde_json = "1"
 flate2 = "1"
+rustix = { version = "1", features = ["fs"] }
+sha2 = "0.10"
 
 [dev-dependencies]
 stacklens-app = { path = "../app", features = ["test-support"] }

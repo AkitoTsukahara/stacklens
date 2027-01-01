@@ -3,6 +3,7 @@
 mod checks;
 mod comparison;
 mod decisions;
+mod projects;
 mod sbom;
 mod verification;
 
@@ -33,6 +34,7 @@ pub fn configure() -> ApplicationBuilder {
             routing
                 .web(|router| {
                     router.get("/", index);
+                    router.post("/projects", projects::update);
                     router.post("/scans", scan);
                     router.post("/decisions", decisions::save);
                     router.post(
@@ -216,7 +218,12 @@ async fn index(request: Request) -> laravel::Result<Page> {
     let pair = request.query::<comparison::Pair>().await?.ids()?;
     let result = tokio::task::spawn_blocking(move || {
         let Some(log) = SqliteLog::open_read_only(&path?)? else {
-            return Ok::<_, HistoryError>((None, None, checks::props(None, None, now()?)));
+            return Ok::<_, HistoryError>((
+                None,
+                None,
+                checks::props(None, None, now()?),
+                Some(vec![]),
+            ));
         };
         let current = latest_inventory(&log)?;
         let comparison = current.as_ref().map(|history| {
@@ -225,13 +232,15 @@ async fn index(request: Request) -> laravel::Result<Page> {
                 .unwrap_or_else(|_| json!({"state":"unreadable"}))
         });
         let checks = checks::props(Some(&log), current.as_ref(), now()?);
-        Ok((current, comparison, checks))
+        Ok((current, comparison, checks, projects::props(&log).ok()))
     })
     .await
     .map_err(|_| laravel::abort(500))?;
-    let (history, comparison, checks) = match result {
-        Ok((history, comparison, checks)) => (Ok(history), comparison, Some(checks)),
-        Err(e) => (Err(e), None, None),
+    let (history, comparison, checks, projects) = match result {
+        Ok((history, comparison, checks, projects)) => {
+            (Ok(history), comparison, Some(checks), projects)
+        }
+        Err(e) => (Err(e), None, None, None),
     };
     let status = status(&history);
     let (os, composer, groups) = match history.ok().flatten() {
@@ -255,6 +264,8 @@ async fn index(request: Request) -> laravel::Result<Page> {
         "Dashboard",
         props! {
             status => status,
+            projects => projects,
+            projectError => request.session()?.get::<bool>("project_error").unwrap_or(false),
             checks => checks,
             decisionMessage => request.session()?.get::<String>("decision_message"),
             syncFailed => request.session()?.get::<bool>("sync_failed").unwrap_or(false),

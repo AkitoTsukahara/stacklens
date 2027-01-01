@@ -1,3 +1,4 @@
+import { checkProjects } from './projects.mjs'
 import { checkDecisions } from './decisions.mjs'
 import { gzipSync } from 'node:zlib'
 import assert from 'node:assert/strict'
@@ -343,6 +344,7 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.equal((await dashboard()).saveFailed, true)
     assert.equal((await dashboard()).saveFailed, false)
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM os_scans').get().n, 7)
+    await checkProjects({cwd, post, dashboard, db})
   } finally {
     db.close()
   }

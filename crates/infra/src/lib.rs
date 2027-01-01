@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod projects;
 
 pub mod feeds;
 pub mod global;
