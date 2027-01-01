@@ -94,6 +94,11 @@ test('only a local, session-protected POST records a scan', async t => {
   }))
   options.env.COMPOSER_HOME = composerHome
   options.env.HOME = cwd
+  const npmRoot = join(cwd, 'npm')
+  const cli = join(npmRoot, 'lib/node_modules/@fixture/cli')
+  mkdirSync(cli, { recursive: true })
+  writeFileSync(join(cli, 'package.json'), JSON.stringify({ name: '@fixture/cli', version: '1.0.0' }))
+  options.env.STACKLENS_NPM_PREFIXES = npmRoot
   await start()
   assert.equal((await dashboard()).status, 'empty')
   assert.equal((await send('/', { host: 'example.org' })).status, 403)
@@ -115,6 +120,8 @@ test('only a local, session-protected POST records a scan', async t => {
   if (process.platform === 'darwin') {
     const global = saved.groups.find(g => g.title === 'Composer global packages')
     assert.equal(global.inventory.copies[0].name, 'fixture/tool')
+    const npm = saved.groups.find(g => g.title === 'npm global packages')
+    assert.ok(npm.inventory.copies.some(c => c.name === '@fixture/cli'))
   }
   await stop()
   await start()
@@ -123,7 +130,7 @@ test('only a local, session-protected POST records a scan', async t => {
   try {
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM os_scans').get().n, 1)
     const sources = db.prepare('SELECT source FROM collections ORDER BY id').all().map(row => row.source)
-    assert.deepEqual(sources, process.platform === 'darwin' ? ['homebrew/composer', 'manual/composer', 'homebrew/formulae', 'global/composer'] : [])
+    assert.deepEqual(sources, process.platform === 'darwin' ? ['homebrew/composer', 'manual/composer', 'homebrew/formulae', 'global/composer', 'global/npm'] : [])
     db.exec(`INSERT INTO os_scans(source, unix_seconds, outcome, version, build)
       VALUES ('fixture', 100, 'observed', '15.1', '24B83'), ('fixture', 200, 'invalid_output', NULL, NULL)`)
     const failed = await dashboard()

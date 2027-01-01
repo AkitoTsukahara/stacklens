@@ -1,7 +1,9 @@
 //! Only inspect package metadata under known global roots. Never load user configuration.
 mod composer;
+mod npm;
 use crate::metadata::{directory, gap};
 pub use composer::ComposerGlobals;
+pub use npm::NpmGlobals;
 use stacklens_app::collection::{Failure, Observations};
 use std::collections::BTreeSet;
 use std::env;
