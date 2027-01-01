@@ -32,6 +32,9 @@ pub struct Collection {
     pub observations: Observations,
 }
 
+pub const FORMULAE: &str = "homebrew/formulae";
+pub const ADDITIONAL_SOURCES: &[&str] = &[FORMULAE];
+
 pub trait Collector {
     fn source(&self) -> &str;
     fn collect(&self) -> Observations;

@@ -134,7 +134,7 @@ pub struct Formulae;
 
 impl Collector for Formulae {
     fn source(&self) -> &str {
-        "homebrew/formulae"
+        stacklens_app::collection::FORMULAE
     }
 
     fn collect(&self) -> Observations {

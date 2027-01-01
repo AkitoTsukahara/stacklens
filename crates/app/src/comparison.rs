@@ -1,5 +1,5 @@
 //! Compare only saved observations. Never rescan a path to fill in a historical gap.
-use crate::collection::{Collection, Gap, composer_inventory};
+use crate::collection::{ADDITIONAL_SOURCES, Collection, Gap, composer_inventory};
 use crate::history::{HistoryError, ScanLog, ScanTime};
 pub use stacklens_domain::diff::{Change, Uncertain};
 use stacklens_domain::diff::{Diff, Snapshot, compare};
@@ -60,8 +60,42 @@ fn snapshot(scan: i64, collections: Vec<Collection>, gaps: &mut Vec<ScanGap>) ->
     snapshot
 }
 
+fn group_snapshot(
+    scan: i64,
+    source: &'static str,
+    data: Option<Collection>,
+    gaps: &mut Vec<ScanGap>,
+) -> Snapshot {
+    let Some(collection) = data else {
+        gaps.push(ScanGap {
+            scan,
+            source,
+            gap: None,
+        });
+        return Snapshot::default();
+    };
+    let data = collection.observations;
+    let snapshot = Snapshot {
+        homebrew_checked: true,
+        homebrew_gaps: data.gaps.iter().map(|g| g.path.clone()).collect(),
+        assets: data.assets,
+        ..Default::default()
+    };
+    gaps.extend(data.gaps.into_iter().map(|gap| ScanGap {
+        scan,
+        source,
+        gap: Some(gap),
+    }));
+    snapshot
+}
+
+fn take_group(collections: &mut Vec<Collection>, source: &str) -> Option<Collection> {
+    let index = collections.iter().position(|c| c.source == source)?;
+    Some(collections.remove(index))
+}
+
 /// Default to the last two scans. IDs define chronology even when clocks move backwards.
-pub fn compare_composer(
+pub fn compare_inventory(
     log: &impl ScanLog,
     latest: i64,
     selected: Option<(i64, i64)>,
@@ -76,12 +110,32 @@ pub fn compare_composer(
                 && scans.iter().any(|s| s.id == after) =>
         {
             let mut gaps = Vec::new();
-            let old = snapshot(before, log.collections(before)?, &mut gaps);
-            let new = snapshot(after, log.collections(after)?, &mut gaps);
+            let mut old = log.collections(before)?;
+            let mut new = log.collections(after)?;
+            let mut diff = Diff::default();
+            for &source in ADDITIONAL_SOURCES {
+                let a = take_group(&mut old, source);
+                let b = take_group(&mut new, source);
+                if a.is_none() && b.is_none() {
+                    continue;
+                }
+                let group = compare(
+                    group_snapshot(before, source, a, &mut gaps),
+                    group_snapshot(after, source, b, &mut gaps),
+                );
+                diff.changes.extend(group.changes);
+                diff.uncertain.extend(group.uncertain);
+            }
+            let composer = compare(
+                snapshot(before, old, &mut gaps),
+                snapshot(after, new, &mut gaps),
+            );
+            diff.changes.extend(composer.changes);
+            diff.uncertain.extend(composer.uncertain);
             Selection::Compared {
                 before,
                 after,
-                diff: compare(old, new),
+                diff,
                 gaps,
             }
         }

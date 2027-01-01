@@ -49,6 +49,7 @@ pub trait ScanLog {
 pub struct DeviceHistory {
     pub os: OsHistory,
     pub composer: Option<Observations>,
+    pub groups: Vec<Collection>,
 }
 
 /// Use the saved attempt ID for every collection, even if another scan finishes during the read.
@@ -56,8 +57,16 @@ pub fn latest_inventory(log: &impl ScanLog) -> Result<Option<DeviceHistory>, His
     let Some(os) = log.history()? else {
         return Ok(None);
     };
-    let composer = composer_inventory(log.collections(os.latest.id)?);
-    Ok(Some(DeviceHistory { os, composer }))
+    let (groups, other) = log
+        .collections(os.latest.id)?
+        .into_iter()
+        .partition(|c| crate::collection::ADDITIONAL_SOURCES.contains(&c.source.as_str()));
+    let composer = composer_inventory(other);
+    Ok(Some(DeviceHistory {
+        os,
+        composer,
+        groups,
+    }))
 }
 
 pub fn scan_os<S: ReleaseSource>(
@@ -327,7 +336,7 @@ pub mod contract {
 
     pub fn check_comparison(log: &mut impl ScanLog) {
         use crate::collection::{Failure, Gap};
-        use crate::comparison::{Selection, Uncertain, compare_composer};
+        use crate::comparison::{Selection, Uncertain, compare_inventory};
         use stacklens_domain::asset::{Asset, Installation};
 
         let mut sources = [
@@ -353,7 +362,7 @@ pub mod contract {
             .append("fixture", 200, Inventory::Unsupported, &sources)
             .unwrap();
         assert!(matches!(
-            compare_composer(log, first, None).unwrap().result,
+            compare_inventory(log, first, None).unwrap().result,
             Selection::FirstScan
         ));
         let second = log
@@ -367,7 +376,7 @@ pub mod contract {
         let third = log
             .append("fixture", 100, Inventory::Unsupported, &sources)
             .unwrap();
-        let same = compare_composer(log, second, None).unwrap();
+        let same = compare_inventory(log, second, None).unwrap();
         assert_eq!(
             same.scans,
             [
@@ -384,7 +393,7 @@ pub mod contract {
         assert!(
             matches!(same.result,Selection::Compared{diff,gaps,..} if diff == Default::default() && gaps.is_empty())
         );
-        let selected = compare_composer(log, third, Some((first, third))).unwrap();
+        let selected = compare_inventory(log, third, Some((first, third))).unwrap();
         let Selection::Compared {
             before,
             after,
@@ -405,7 +414,7 @@ pub mod contract {
         assert_eq!(gaps[0].gap.as_ref().unwrap().reason, Failure::Unreadable);
         for invalid in [(first, third + 1), (second, first), (first, first)] {
             assert!(matches!(
-                compare_composer(log, third, Some(invalid)).unwrap().result,
+                compare_inventory(log, third, Some(invalid)).unwrap().result,
                 Selection::Invalid
             ));
         }

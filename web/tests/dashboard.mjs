@@ -112,7 +112,7 @@ test('only a local, session-protected POST records a scan', async t => {
   try {
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM os_scans').get().n, 1)
     const sources = db.prepare('SELECT source FROM collections ORDER BY id').all().map(row => row.source)
-    assert.deepEqual(sources, process.platform === 'darwin' ? ['homebrew/composer', 'manual/composer'] : [])
+    assert.deepEqual(sources, process.platform === 'darwin' ? ['homebrew/composer', 'manual/composer', 'homebrew/formulae'] : [])
     db.exec(`INSERT INTO os_scans(source, unix_seconds, outcome, version, build)
       VALUES ('fixture', 100, 'observed', '15.1', '24B83'), ('fixture', 200, 'invalid_output', NULL, NULL)`)
     const failed = await dashboard()
@@ -155,7 +155,7 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.deepEqual(latest.warnings, [])
     const earlier = (await dashboard('/?before=3&after=5')).comparison
     assert.deepEqual(earlier.changes, [{
-      kind: 'Updated', origin: 'Homebrew · /brew', path: '/brew/new/composer', version: '2.8.2',
+      name: 'composer', kind: 'Updated', origin: 'Homebrew · composer · /brew', path: '/brew/new/composer', version: '2.8.2',
       previous: { path: '/brew/composer', version: '2.8.1' },
     }])
     assert.deepEqual(earlier.warnings[0].paths, ['/broken'])
@@ -165,6 +165,18 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.equal((await dashboard('/?before=3&after=99')).comparison.state, 'invalid')
     assert.equal((await send('/?before=x&after=4')).status, 400)
     assert.equal((await send('/?before=3')).status, 400)
+    db.exec(`INSERT INTO collections(id, scan_id, source) VALUES
+          (907, 4, 'homebrew/formulae'), (908, 5, 'homebrew/formulae');
+        INSERT INTO assets(collection_id, name, path, version, evidence, installation, prefix, formula)
+          VALUES (907,'PHP','/brew/Cellar/php@8.3/8.3.1','8.3.1','receipt','homebrew','/brew','php@8.3'),
+                 (908,'PHP','/brew/Cellar/php@8.3/8.3.2','8.3.2','receipt','homebrew','/brew','php@8.3');`)
+    const withPhp = await dashboard()
+    assert.equal(withPhp.groups[0].inventory.copies[0].name, 'PHP')
+    assert.equal(withPhp.composer.copies.length, 2)
+    assert.deepEqual(withPhp.comparison.changes.map(c => [c.name, c.kind]), [['PHP', 'Updated']])
+    const legacy = (await dashboard('/?before=3&after=5')).comparison
+    assert.equal(legacy.changes.length, 1)
+    assert.ok(legacy.warnings.some(w => w.message.includes('Source not scanned')))
     db.exec("CREATE TRIGGER refuse BEFORE INSERT ON os_scans BEGIN SELECT RAISE(ABORT, 'full'); END")
     assert.equal((await post()).status, 303)
     assert.equal((await dashboard()).saveFailed, true)

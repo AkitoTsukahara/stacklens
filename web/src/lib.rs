@@ -12,7 +12,7 @@ use stacklens_app::collection::{Failure, Installation, Observations};
 use stacklens_app::history::{DeviceHistory, HistoryError, latest_inventory, scan_device};
 use stacklens_app::{Inventory, ReadError};
 use stacklens_infra::SystemRelease;
-use stacklens_infra::homebrew::HomebrewComposer;
+use stacklens_infra::homebrew::{Formulae, HomebrewComposer};
 use stacklens_infra::phar::ComposerPhars;
 use stacklens_infra::sqlite::SqliteLog;
 use std::path::PathBuf;
@@ -84,7 +84,7 @@ async fn scan(request: Request) -> laravel::Result<Redirect> {
                 .as_secs();
             let collectors: &[&dyn stacklens_app::collection::Collector] =
                 if cfg!(target_os = "macos") {
-                    &[&HomebrewComposer, &ComposerPhars]
+                    &[&HomebrewComposer, &ComposerPhars, &Formulae]
                 } else {
                     &[]
                 };
@@ -115,7 +115,7 @@ fn status(history: &Result<Option<DeviceHistory>, HistoryError>) -> &'static str
 fn origin(installation: Installation) -> String {
     match installation {
         Installation::Manual => "Manual PHAR".to_string(),
-        Installation::Homebrew { prefix, .. } => format!("Homebrew · {prefix}"),
+        Installation::Homebrew { prefix, formula } => format!("Homebrew · {formula} · {prefix}"),
     }
 }
 
@@ -129,14 +129,14 @@ fn failure(reason: Failure) -> &'static str {
     }
 }
 
-fn composer_props(observations: Observations) -> Value {
+fn inventory_props(observations: Observations) -> Value {
     let copies: Vec<_> = observations
         .assets
         .into_iter()
         .map(|asset| {
             let origin = origin(asset.installation);
             json!({
-                "origin": origin, "path": asset.path, "version": asset.version,
+                "name":asset.name,"origin": origin, "path": asset.path, "version": asset.version,
                 "aliases": asset.aliases, "preferred": asset.preferred, "evidence": asset.evidence,
             })
         })
@@ -161,7 +161,7 @@ async fn index(request: Request) -> laravel::Result<Page> {
         };
         let current = latest_inventory(&log)?;
         let comparison = current.as_ref().map(|history| {
-            stacklens_app::comparison::compare_composer(&log, history.os.latest.id, pair)
+            stacklens_app::comparison::compare_inventory(&log, history.os.latest.id, pair)
                 .map(comparison::props)
                 .unwrap_or_else(|_| json!({"state":"unreadable"}))
         });
@@ -174,19 +174,33 @@ async fn index(request: Request) -> laravel::Result<Page> {
         Err(e) => (Err(e), None),
     };
     let status = status(&history);
-    let current = history.ok().flatten();
-    let success = current.as_ref().and_then(|h| h.os.last_success.as_ref());
+    let (os, composer, groups) = match history.ok().flatten() {
+        Some(h) => (Some(h.os), h.composer, h.groups),
+        None => (None, None, vec![]),
+    };
+    let success = os.as_ref().and_then(|h| h.last_success.as_ref());
+    let groups: Vec<_> = groups
+        .into_iter()
+        .map(|c| {
+            let title = match c.source.as_str() {
+                stacklens_app::collection::FORMULAE => "Homebrew formulae & bundled tools",
+                _ => &c.source,
+            };
+            json!({"title":title,"inventory":inventory_props(c.observations)})
+        })
+        .collect();
     Ok(inertia::render(
         "Dashboard",
         props! {
             status => status,
             saveFailed => request.session()?.get::<bool>("save_failed").unwrap_or(false),
-            attemptedAt => current.as_ref().map(|h| h.os.latest.unix_seconds),
+            attemptedAt => os.as_ref().map(|h| h.latest.unix_seconds),
             observedAt => success.map(|s| s.unix_seconds),
             version => success.map(|s| s.result.version()),
             build => success.map(|s| s.result.build()),
             comparison => comparison,
-            composer => current.and_then(|h| h.composer).map(composer_props),
+            groups => groups,
+            composer => composer.map(inventory_props),
         },
     ))
 }
