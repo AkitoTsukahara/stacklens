@@ -1,0 +1,65 @@
+#!/bin/sh
+# Use system tools only. Preserve the user's PATH for inventory, never for launching helpers.
+set -eu
+umask 077
+unset CDPATH
+fail() { printf 'StackLens: %s\n' "$1" >&2; exit 1; }
+app=$(cd -P "$(/usr/bin/dirname "$0")" && pwd -P)
+case "$#:${1-}" in
+    1:--version) exec /bin/cat "$app/VERSION" ;;
+    0:) ;;
+    *) fail 'Usage: ./stacklens [--version]' ;;
+esac
+case "$HOME" in /*) ;; *) fail 'An absolute HOME is required.' ;; esac
+[ "$(/usr/bin/id -u)" != 0 ] || fail 'Run as your normal user, without sudo.'
+case "$(/usr/bin/sw_vers -productVersion)" in
+    15.*|26.*) ;;
+    *) fail 'Use macOS 15 or 26.' ;;
+esac
+[ -x "$app/bin/server" ] && [ -f "$app/public/build/manifest.json" ] &&
+    [ -f "$app/resources/views/app.html" ] || fail 'Extract the entire archive again.'
+/usr/bin/codesign --verify --strict "$app/bin/server" || fail 'Server integrity check failed. Verify and extract a fresh archive.'
+
+state="$HOME/Library/Application Support/StackLens"
+private_dir() {
+    [ ! -L "$1" ] && /bin/mkdir -p "$1" && [ -O "$1" ] &&
+        /bin/chmod -N "$1" && /bin/chmod 700 "$1" || fail 'Check ownership and permissions of the StackLens data directory.'
+}
+private_dir "$state"
+cd "$state" || fail 'Cannot open the StackLens data directory.'
+/usr/bin/shlock -p "$$" -f server.pid || fail 'Another instance may be running. Stop it with Ctrl+C before restarting.'
+private_dir storage
+for file in .env storage/stacklens.sqlite storage/stacklens.sqlite-journal storage/stacklens.sqlite-wal storage/stacklens.sqlite-shm; do
+    [ ! -L "$file" ] || fail 'Unexpected link in the data directory. Restore a trusted backup.'
+    if [ -e "$file" ]; then
+        [ -f "$file" ] && [ -O "$file" ] && [ "$(/usr/bin/stat -f %l "$file")" = 1 ] &&
+            /bin/chmod -N "$file" && /bin/chmod 600 "$file" || fail 'Check private file ownership and permissions.'
+    fi
+done
+if [ ! -e .env ]; then
+    [ ! -s storage/stacklens.sqlite ] || fail 'Missing application key. Restore the data directory from backup.'
+    key=$(/usr/bin/openssl rand -base64 32) || fail 'Could not create an application key.'
+    tmp=$(/usr/bin/mktemp .key.XXXXXXXX)
+    printf 'APP_KEY=base64:%s\n' "$key" > "$tmp"
+    unset key
+    /bin/mv "$tmp" .env
+fi
+/usr/bin/awk 'NR!=1 || length!=59 || $0 !~ /^APP_KEY=base64:[A-Za-z0-9+\/]+=$/ {bad=1} END {exit (bad || NR!=1)}' .env ||
+    fail 'Invalid application key. Restore the data directory from backup.'
+[ -e storage/stacklens.sqlite ] || : > storage/stacklens.sqlite
+for name in resources public; do
+    if [ -L "$name" ]; then /bin/rm "$name"; fi
+    [ ! -e "$name" ] || fail 'Unexpected directory in application data. Back up and check the installation.'
+    /bin/ln -s "$app/$name" "$name"
+done
+printf 'StackLens · http://127.0.0.1:8000/ · Ctrl+C to stop\nIf startup fails, check port 8000 and file permissions.\n'
+exec /usr/bin/env -i HOME="$HOME" PATH="$PATH" \
+    COMPOSER_HOME="${COMPOSER_HOME:-$HOME/.composer}" XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}" \
+    NPM_CONFIG_PREFIX="${NPM_CONFIG_PREFIX:-/usr/local}" npm_config_prefix="${npm_config_prefix:-/usr/local}" \
+    STACKLENS_COMPOSER_PATHS="${STACKLENS_COMPOSER_PATHS-}" STACKLENS_COMPOSER_HOMES="${STACKLENS_COMPOSER_HOMES-}" \
+    STACKLENS_NPM_PREFIXES="${STACKLENS_NPM_PREFIXES-}" \
+    APP_NAME=StackLens APP_ENV=production APP_DEBUG=false APP_URL=http://127.0.0.1:8000 \
+    SERVER_HOST=127.0.0.1 SERVER_PORT=8000 DB_CONNECTION=sqlite \
+    DATABASE_URL='sqlite://storage/stacklens.sqlite?mode=rwc' \
+    SESSION_DRIVER=memory CACHE_STORE=memory QUEUE_CONNECTION=sync \
+    INERTIA_SSR=false OTEL_SDK_DISABLED=true "$app/bin/server"
