@@ -258,6 +258,7 @@ pub mod contract {
                     version: Some("2".into()),
                     evidence: "receipt".into(),
                 }],
+                absent: Default::default(),
                 gaps: vec![],
             },
         });
@@ -273,6 +274,7 @@ pub mod contract {
                     version: None,
                     evidence: "PHAR manifest".into(),
                 }],
+                absent: ["/fixture/missing".into()].into(),
                 gaps: vec![Gap {
                     path: "/fixture/private".into(),
                     reason: Failure::Unreadable,
