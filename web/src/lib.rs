@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod comparison;
+
 use laravel::config::database::Source;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::{Next, Response, middleware};
@@ -110,15 +112,29 @@ fn status(history: &Result<Option<DeviceHistory>, HistoryError>) -> &'static str
     }
 }
 
+fn origin(installation: Installation) -> String {
+    match installation {
+        Installation::Manual => "Manual PHAR".to_string(),
+        Installation::Homebrew { prefix, .. } => format!("Homebrew · {prefix}"),
+    }
+}
+
+fn failure(reason: Failure) -> &'static str {
+    match reason {
+        Failure::Unreadable => "Could not read file or directory",
+        Failure::BrokenLink => "Could not resolve link",
+        Failure::InvalidMetadata => "Invalid metadata",
+        Failure::LimitExceeded => "Scan limit reached",
+        Failure::UnsupportedFormat => "Unsupported format or location",
+    }
+}
+
 fn composer_props(observations: Observations) -> Value {
     let copies: Vec<_> = observations
         .assets
         .into_iter()
         .map(|asset| {
-            let origin = match asset.installation {
-                Installation::Manual => "Manual PHAR".to_string(),
-                Installation::Homebrew { prefix, .. } => format!("Homebrew · {prefix}"),
-            };
+            let origin = origin(asset.installation);
             json!({
                 "origin": origin, "path": asset.path, "version": asset.version,
                 "aliases": asset.aliases, "preferred": asset.preferred, "evidence": asset.evidence,
@@ -129,13 +145,7 @@ fn composer_props(observations: Observations) -> Value {
         .gaps
         .into_iter()
         .map(|gap| {
-            let reason = match gap.reason {
-                Failure::Unreadable => "Could not read file or directory",
-                Failure::BrokenLink => "Could not resolve link",
-                Failure::InvalidMetadata => "Invalid metadata",
-                Failure::LimitExceeded => "Scan limit reached",
-                Failure::UnsupportedFormat => "Unsupported format or location",
-            };
+            let reason = failure(gap.reason);
             json!({ "path": gap.path, "reason": reason })
         })
         .collect();
@@ -144,12 +154,25 @@ fn composer_props(observations: Observations) -> Value {
 
 async fn index(request: Request) -> laravel::Result<Page> {
     let path = database_path();
-    let history = tokio::task::spawn_blocking(move || match SqliteLog::open_read_only(&path?)? {
-        Some(log) => latest_inventory(&log),
-        None => Ok(None),
+    let pair = request.query::<comparison::Pair>().await?.ids()?;
+    let result = tokio::task::spawn_blocking(move || {
+        let Some(log) = SqliteLog::open_read_only(&path?)? else {
+            return Ok::<_, HistoryError>((None, None));
+        };
+        let current = latest_inventory(&log)?;
+        let comparison = current.as_ref().map(|history| {
+            stacklens_app::comparison::compare_composer(&log, history.os.latest.id, pair)
+                .map(comparison::props)
+                .unwrap_or_else(|_| json!({"state":"unreadable"}))
+        });
+        Ok((current, comparison))
     })
     .await
     .map_err(|_| laravel::abort(500))?;
+    let (history, comparison) = match result {
+        Ok((history, comparison)) => (Ok(history), comparison),
+        Err(e) => (Err(e), None),
+    };
     let status = status(&history);
     let current = history.ok().flatten();
     let success = current.as_ref().and_then(|h| h.os.last_success.as_ref());
@@ -162,6 +185,7 @@ async fn index(request: Request) -> laravel::Result<Page> {
             observedAt => success.map(|s| s.unix_seconds),
             version => success.map(|s| s.result.version()),
             build => success.map(|s| s.result.build()),
+            comparison => comparison,
             composer => current.and_then(|h| h.composer).map(composer_props),
         },
     ))

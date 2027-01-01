@@ -9,7 +9,24 @@
     preferred: boolean
     evidence: string
   }
+  type Comparison =
+    | { state: 'first' | 'invalid' | 'unreadable' }
+    | {
+        state: 'compared'
+        scans: { id: string, at: number }[]
+        before: string
+        after: string
+        changes: {
+          kind: 'Added' | 'Removed' | 'Updated'
+          origin: string
+          previous: { version: string, path: string } | null
+          version: string | null
+          path: string
+        }[]
+        warnings: { message: string, paths: string[] }[]
+      }
   type Props = {
+    comparison: Comparison | null
     status: 'empty' | 'observed' | 'unsupported' | 'failed' | 'invalid' | 'unreadable'
     saveFailed: boolean
     attemptedAt: number | null
@@ -18,7 +35,7 @@
     build: string | null
     composer: { copies: Copy[], gaps: { path: string, reason: string }[] } | null
   }
-  let { status, saveFailed, attemptedAt, observedAt, version, build, composer }: Props = $props()
+  let { status, saveFailed, attemptedAt, observedAt, version, build, composer, comparison }: Props = $props()
   let scanning = $state(false)
   const formatTime = (seconds: number) => new Date(seconds * 1000).toLocaleString()
 
@@ -114,6 +131,67 @@
         {/if}
       {/if}
     </section>
+    {#if comparison}
+      <section>
+        <h2>Composer changes</h2>
+        {#if comparison.state === 'first'}
+          <p>No earlier scan to compare. Scan again to see changes.</p>
+        {:else if comparison.state === 'invalid'}
+          <p role="alert">Choose two saved scans in order. <a href="/">Show latest scans</a></p>
+        {:else if comparison.state === 'unreadable'}
+          <p role="alert">Could not load the selected scans.</p>
+        {:else if comparison.state === 'compared'}
+          <form method="get" action="/">
+            <label>From
+              <select name="before">
+                {#each comparison.scans as scan, i}
+                  <option value={scan.id} selected={scan.id === comparison.before} disabled={i === 0}>
+                    #{scan.id} · {formatTime(scan.at)}
+                  </option>
+                {/each}
+              </select>
+            </label>
+            <label>To
+              <select name="after">
+                {#each comparison.scans as scan, i}
+                  <option value={scan.id} selected={scan.id === comparison.after} disabled={i === comparison.scans.length - 1}>
+                    #{scan.id} · {formatTime(scan.at)}
+                  </option>
+                {/each}
+              </select>
+            </label>
+            <button type="submit">Compare</button>
+          </form>
+          <p>
+            <strong>{comparison.changes.length} confirmed {comparison.changes.length === 1 ? 'change' : 'changes'}</strong>
+            · #{comparison.before} → #{comparison.after}
+          </p>
+          {#each comparison.changes as change}
+            <article>
+              <strong>{change.kind}</strong> · {change.origin}
+              {#if change.previous}
+                <p>{change.previous.version} → {change.version}</p>
+                {#if change.previous.path !== change.path}
+                  <code>From {change.previous.path}</code>
+                {/if}
+              {:else}
+                <p>{change.version ?? 'Version unknown'}</p>
+              {/if}
+              <code>{change.path}</code>
+            </article>
+          {/each}
+          {#if comparison.warnings.length}
+            <div class="gaps">
+              <strong>Incomplete comparison</strong>
+              {#each comparison.warnings as warning}
+                <p>{warning.message}</p>
+                {#each warning.paths as path}<code>{path}</code>{/each}
+              {/each}
+            </div>
+          {/if}
+        {/if}
+      </section>
+    {/if}
   </div>
   <footer>Stored locally · Vulnerability and update checks have not run.</footer>
 </main>
@@ -138,6 +216,10 @@
   summary { cursor: pointer; color: #006859; width: fit-content; }
   .badge { background: #dcf5ea; color: #00564b; padding: .15rem .55rem; font-size: .78rem; border-radius: .3rem; font-weight: 600; }
   .gaps, [role=alert] { padding: 1rem; color: #7c370d; background: #fff4e2; border-radius: .5rem; margin-block: 1rem; }
+  form { display: flex; flex-wrap: wrap; gap: .7rem; align-items: end; margin: 1rem 0; }
+  label { flex: 1 1 14rem; min-width: 0; color: #405564; font-size: .9rem; }
+  select { display: block; font: inherit; color: #162a38; background: white; width: 100%; margin-top: .3rem; padding: .75rem .4rem; border: 1px solid #98a9b5; border-radius: .5rem; }
+  a { color: inherit; }
   button { font: inherit; font-weight: 600; background: #006859; color: white; border: 0; border-radius: .5rem; padding: .65rem 1rem; cursor: pointer; }
   button:hover { background: #004d41; }
   button:disabled { cursor: wait; opacity: .7; }

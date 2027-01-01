@@ -75,8 +75,8 @@ test('only a local, session-protected POST records a scan', async t => {
     }
     assert.fail('dashboard did not start')
   }
-  async function dashboard() {
-    const page = await send('/', { 'X-Inertia': 'true', 'X-Inertia-Version': version })
+  async function dashboard(path = '/') {
+    const page = await send(path, { 'X-Inertia': 'true', 'X-Inertia-Version': version })
     assert.equal(page.status, 200)
     return JSON.parse(page.body).props
   }
@@ -104,6 +104,7 @@ test('only a local, session-protected POST records a scan', async t => {
   assert.equal(saved.status, process.platform === 'darwin' ? 'observed' : 'unsupported')
   assert.ok(saved.attemptedAt > 0)
   assert.equal(saved.saveFailed, false)
+  assert.equal(saved.comparison.state, 'first')
   await stop()
   await start()
   assert.equal((await dashboard()).attemptedAt, saved.attemptedAt)
@@ -137,11 +138,38 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.equal(copies[1].preferred, false)
     assert.equal(copies[1].origin, 'Manual PHAR')
     assert.equal(gaps[0].path, '/broken')
+    db.exec(`INSERT INTO os_scans(source, unix_seconds, outcome) VALUES
+        ('fixture', 300, 'unsupported'), ('fixture', 400, 'unsupported');
+      INSERT INTO collections(id, scan_id, source) VALUES
+        (903, 4, 'homebrew/composer'), (904, 4, 'manual/composer'),
+        (905, 5, 'homebrew/composer'), (906, 5, 'manual/composer');
+      INSERT INTO assets(collection_id, name, path, version, evidence, installation, prefix, formula)
+        SELECT 903, name, '/brew/new/composer', '2.8.2', evidence, installation, prefix, formula FROM assets WHERE id=901
+        UNION ALL SELECT 904, name, path, version, evidence, installation, prefix, formula FROM assets WHERE id=902
+        UNION ALL SELECT 905, name, '/brew/new/composer', '2.8.2', evidence, installation, prefix, formula FROM assets WHERE id=901
+        UNION ALL SELECT 906, name, path, version, evidence, installation, prefix, formula FROM assets WHERE id=902;`)
+    const latest = (await dashboard()).comparison
+    assert.equal(latest.state, 'compared')
+    assert.deepEqual([latest.before, latest.after], ['4', '5'])
+    assert.deepEqual(latest.changes, [])
+    assert.deepEqual(latest.warnings, [])
+    const earlier = (await dashboard('/?before=3&after=5')).comparison
+    assert.deepEqual(earlier.changes, [{
+      kind: 'Updated', origin: 'Homebrew · /brew', path: '/brew/new/composer', version: '2.8.2',
+      previous: { path: '/brew/composer', version: '2.8.1' },
+    }])
+    assert.deepEqual(earlier.warnings[0].paths, ['/broken'])
+    assert.match(earlier.warnings[0].message, /Scan #3/)
+    assert.equal((await dashboard('/?before=2&after=4')).comparison.changes.length, 0)
+    assert.equal((await dashboard('/?before=5&after=3')).comparison.state, 'invalid')
+    assert.equal((await dashboard('/?before=3&after=99')).comparison.state, 'invalid')
+    assert.equal((await send('/?before=x&after=4')).status, 400)
+    assert.equal((await send('/?before=3')).status, 400)
     db.exec("CREATE TRIGGER refuse BEFORE INSERT ON os_scans BEGIN SELECT RAISE(ABORT, 'full'); END")
     assert.equal((await post()).status, 303)
     assert.equal((await dashboard()).saveFailed, true)
     assert.equal((await dashboard()).saveFailed, false)
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM os_scans').get().n, 3)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM os_scans').get().n, 5)
   } finally {
     db.close()
   }
