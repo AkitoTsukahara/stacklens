@@ -8,3 +8,8 @@ publish.workspace = true
 [dependencies]
 stacklens-domain = { path = "../domain" }
 stacklens-app = { path = "../app" }
+rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
+
+[dev-dependencies]
+stacklens-app = { path = "../app", features = ["test-support"] }
+tempfile = "3"

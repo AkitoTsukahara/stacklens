@@ -3078,6 +3078,7 @@ version = "0.1.0"
 name = "stacklens-infra"
 version = "0.1.0"
 dependencies = [
+ "rusqlite",
  "stacklens-app",
  "stacklens-domain",
 ]
