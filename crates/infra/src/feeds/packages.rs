@@ -1,0 +1,231 @@
+//! Extract only GHSA package ranges. No disk extraction or requests per package.
+use serde_json::Value;
+use stacklens_app::catalog::{
+    Feed,
+    SyncError::{self, Invalid, TooLarge},
+};
+use stacklens_domain::{
+    asset::Manager,
+    packages::{Index, Notice, Range, stable},
+};
+use std::io::{Cursor, Read};
+pub struct Packagist;
+pub struct Npm;
+macro_rules! ecosystem {
+    ($ty:ty,$manager:expr,$id:literal,$ecosystem:literal,$mb:literal) => {
+        impl Feed for $ty {
+            type Data = Index;
+            const ID: &'static str = $id;
+            const URL: &'static str = concat!(
+                "https://osv-vulnerabilities.storage.googleapis.com/",
+                $ecosystem,
+                "/all.zip"
+            );
+            const DOWNLOAD_LIMIT: usize = $mb * 1024 * 1024;
+            fn prepare(bytes: Vec<u8>) -> Result<Vec<u8>, SyncError> {
+                extract(bytes, $ecosystem)
+            }
+            fn decode(bytes: &[u8]) -> Result<Index, SyncError> {
+                decode(bytes, $manager)
+            }
+        }
+    };
+}
+ecosystem!(Packagist, Manager::Composer, "packagist", "Packagist", 64);
+ecosystem!(Npm, Manager::Npm, "npm", "npm", 384);
+
+// Keep the cache small and independently decodable from the archive format.
+type Events = Vec<(String, String)>;
+type Row = (String, String, Vec<String>, Vec<Events>);
+fn extract(bytes: Vec<u8>, ecosystem: &str) -> Result<Vec<u8>, SyncError> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| Invalid)?;
+    if archive.len() > 500_000 {
+        return Err(TooLarge);
+    }
+    let mut rows = Vec::<Row>::new();
+    let mut total = 0;
+    for i in 0..archive.len() {
+        let file = archive.by_index(i).map_err(|_| Invalid)?;
+        if !file.name().map_err(|_| Invalid)?.starts_with("GHSA-")
+            || !file.name().map_err(|_| Invalid)?.ends_with(".json")
+        {
+            continue;
+        }
+        let filename = file.name().map_err(|_| Invalid)?.into_owned();
+        let mut data = vec![];
+        file.take(1024 * 1024 + 1)
+            .read_to_end(&mut data)
+            .map_err(|_| Invalid)?;
+        total += data.len();
+        if data.len() > 1024 * 1024 || total > 128 * 1024 * 1024 {
+            return Err(TooLarge);
+        }
+        let doc: Value = serde_json::from_slice(&data).map_err(|_| Invalid)?;
+        if !doc["withdrawn"].is_null() {
+            continue;
+        }
+        let id = doc["id"].as_str().ok_or(Invalid)?;
+        if filename != format!("{id}.json") {
+            return Err(Invalid);
+        }
+        let aliases: Vec<String> = doc["aliases"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|s| s.starts_with("CVE-") || s.starts_with("GHSA-"))
+            .map(str::to_owned)
+            .collect();
+        for item in doc["affected"].as_array().ok_or(Invalid)? {
+            if item["package"]["ecosystem"] != ecosystem {
+                continue;
+            }
+            let name = item["package"]["name"].as_str().ok_or(Invalid)?;
+            let mut ranges = vec![];
+            for r in item["ranges"].as_array().into_iter().flatten() {
+                let mut events = vec![];
+                if matches!(r["type"].as_str(), Some("SEMVER" | "ECOSYSTEM")) {
+                    for event in r["events"].as_array().ok_or(Invalid)? {
+                        let o = event.as_object().filter(|v| v.len() == 1).ok_or(Invalid)?;
+                        let (key, val) = o.iter().next().ok_or(Invalid)?;
+                        events.push((key.clone(), val.as_str().ok_or(Invalid)?.into()));
+                    }
+                }
+                ranges.push(events);
+            }
+            rows.push((name.into(), id.into(), aliases.clone(), ranges));
+        }
+    }
+    serde_json::to_vec(&rows).map_err(|_| Invalid)
+}
+fn decode(bytes: &[u8], manager: Manager) -> Result<Index, SyncError> {
+    let rows: Vec<Row> = serde_json::from_slice(bytes).map_err(|_| Invalid)?;
+    let mut index = Index {
+        manager,
+        packages: Default::default(),
+    };
+    for (name, id, aliases, events) in rows {
+        if !manager.valid_name(&name) {
+            continue;
+        }
+        if !id.starts_with("GHSA-")
+            || !std::iter::once(&id)
+                .chain(&aliases)
+                .all(|s| s.len() <= 80 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+        {
+            return Err(Invalid);
+        }
+        let mut notice = Notice {
+            id,
+            aliases,
+            ranges: vec![],
+            incomplete: events.is_empty(),
+        };
+        for group in events {
+            if let Some(ranges) = intervals(manager, group) {
+                notice.ranges.extend(ranges)
+            } else {
+                notice.incomplete = true
+            }
+        }
+        index.packages.entry(name).or_default().push(notice);
+    }
+    if index.packages.is_empty() {
+        return Err(Invalid);
+    }
+    Ok(index)
+}
+fn intervals(manager: Manager, events: Events) -> Option<Vec<Range>> {
+    let mut start = None;
+    let mut out = vec![];
+    for (event, value) in events {
+        match event.as_str() {
+            "introduced" if start.is_none() => {
+                start = Some(if value == "0" {
+                    None
+                } else {
+                    Some(stable(manager, &value)?)
+                })
+            }
+            "fixed" | "last_affected" => {
+                let start = start.take()?;
+                let end = stable(manager, &value)?;
+                if start.is_some_and(|s| s > end) {
+                    return None;
+                }
+                out.push(Range {
+                    start,
+                    end: Some(end),
+                    inclusive: event == "last_affected",
+                });
+            }
+            _ => return None,
+        }
+    }
+    if let Some(start) = start {
+        out.push(Range {
+            start,
+            end: None,
+            inclusive: false,
+        })
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sqlite::SqliteLog;
+    use stacklens_app::catalog::{Download, offline, refresh};
+    use std::io::Write;
+    struct Fixture;
+    impl Download for Fixture {
+        fn get(&self, url: &'static str, limit: usize) -> Result<Vec<u8>, SyncError> {
+            assert_eq!(
+                url,
+                "https://osv-vulnerabilities.storage.googleapis.com/Packagist/all.zip"
+            );
+            assert_eq!(limit, Packagist::DOWNLOAD_LIMIT);
+            let mut z = zip::ZipWriter::new(Cursor::new(vec![]));
+            z.start_file("GHSA-test.json", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            z.write_all(br#"{"id":"GHSA-test","aliases":["CVE-2020-1234"],"affected":[{"package":{"ecosystem":"Packagist","name":"a/b"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.0.0"}]}]},{"package":{"ecosystem":"npm","name":"other"}}]}"#).unwrap();
+            Ok(z.finish().unwrap().into_inner())
+        }
+    }
+    #[test]
+    fn offline_cache_respects_ecosystem_and_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("db");
+        let mut log = SqliteLog::open(&path).unwrap();
+        for t in [20, 21] {
+            refresh::<Packagist>(&Fixture, &mut log, t).unwrap()
+        }
+        drop(log);
+        let db = SqliteLog::open_read_only(&path).unwrap().unwrap();
+        let index = offline::<Packagist>(&db).unwrap().current.unwrap().data;
+        assert_eq!(index.packages.len(), 1);
+        let check = |v| index.assess(Manager::Composer, "a/b", Some(v));
+        assert_eq!(check("v1.0.0").hits[0].aliases[0], "CVE-2020-1234");
+        assert!(check("2.0.0").hits.is_empty());
+        assert!(!check("dev-main").complete);
+        assert!(Npm::prepare(vec![1, 2]).is_err());
+    }
+    #[test]
+    #[ignore = "optional local copies of public OSV archives"]
+    fn archive_smoke() {
+        for (file, eco, m) in [
+            ("Packagist.zip", "Packagist", Manager::Composer),
+            ("npm.zip", "npm", Manager::Npm),
+        ] {
+            let bytes = std::fs::read(
+                std::path::Path::new(&std::env::var_os("OSV_FIXTURES").unwrap()).join(file),
+            )
+            .unwrap();
+            let cache = extract(bytes, eco).unwrap();
+            eprintln!("{eco} {} bytes", cache.len());
+            assert!(cache.len() < stacklens_app::catalog::LIMIT);
+            assert!(decode(&cache, m).unwrap().packages.len() > 100)
+        }
+    }
+}

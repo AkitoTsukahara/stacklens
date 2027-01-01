@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Packages, {type PackageCheck} from './Packages.svelte'
   import Projects, { type Project } from './Projects.svelte'
   import Rechecks, { type Recheck } from './Rechecks.svelte'
   import Decision, { labels, type Entry } from './Decision.svelte'
@@ -34,6 +35,7 @@
   type Inventory = { copies: Copy[], gaps: { path: string, reason: string }[] }
   type Release = { version: string, builds: string[] }
   type Checks = {
+    packages: PackageCheck[] | null
     os: { reason: string, sameSeries: Release | null, migration: Release | null } | null
     epssDate: string | null
     kevDate: string | null
@@ -210,6 +212,7 @@
       {/if}
     </section>
     <Projects {projects} {projectError} />
+    {#if checks}<Packages packages={checks.packages} />{/if}
     {#if syncFailed}
       <p role="alert">Could not save the sync attempt. Check database access.</p>
     {/if}

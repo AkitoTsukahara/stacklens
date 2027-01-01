@@ -15,6 +15,10 @@ pub trait Feed {
     type Data;
     const ID: &'static str;
     const URL: &'static str;
+    const DOWNLOAD_LIMIT: usize = LIMIT;
+    fn prepare(bytes: Vec<u8>) -> Result<Vec<u8>, SyncError> {
+        Ok(bytes)
+    }
     fn decode(bytes: &[u8]) -> Result<Self::Data, SyncError>;
 }
 
@@ -64,7 +68,11 @@ pub fn refresh<F: Feed>(
     store: &mut impl CatalogStore,
     at: i64,
 ) -> Result<(), StoreError> {
-    let result = download.get(F::URL, LIMIT).and_then(|bytes| {
+    let result = download.get(F::URL, F::DOWNLOAD_LIMIT).and_then(|bytes| {
+        if bytes.len() > F::DOWNLOAD_LIMIT {
+            return Err(SyncError::TooLarge);
+        }
+        let bytes = F::prepare(bytes)?;
         if bytes.len() > LIMIT {
             return Err(SyncError::TooLarge);
         }

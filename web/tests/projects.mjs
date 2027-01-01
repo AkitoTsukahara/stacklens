@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync, existsSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
-export async function checkProjects({cwd, post, dashboard, db}) {
+export async function checkProjects({cwd, post, dashboard, db, cache}) {
   const a = join(cwd,'first'), b = join(cwd,'second')
   mkdirSync(join(a,'.git/refs/heads'),{recursive:true})
   mkdirSync(b)
@@ -36,6 +36,12 @@ export async function checkProjects({cwd, post, dashboard, db}) {
   assert.equal(one.latest.locks[0].packages[0].version,'1.0.1')
   assert.ok(!JSON.stringify(one).includes('private-value'))
   assert.ok(!JSON.stringify(db.prepare('SELECT * FROM project_packages').all()).includes('private-value'))
+  const events = [[['introduced','0'],['fixed','2.0.0']]]
+  cache('packagist',[['org/package','GHSA-a',['CVE-2026-1001'],events]])
+  cache('npm',[['@org/lib','GHSA-b',[],events]])
+  const checks=(await dashboard()).checks.packages
+  assert.deepEqual(checks.filter(p=>p.hits.length).map(p=>p.name),['org/package','@org/lib'])
+  assert.equal(checks.find(p=>p.version==='2.0.0').hits.length,0)
   await update('remove',two.id)
   writeFileSync(join(a,'composer.lock'),'{"packages":[]}')
   await update('scan')

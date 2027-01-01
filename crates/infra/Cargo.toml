@@ -13,6 +13,7 @@ serde_json = "1"
 flate2 = "1"
 rustix = { version = "1", features = ["fs"] }
 sha2 = "0.10"
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
 stacklens-app = { path = "../app", features = ["test-support"] }

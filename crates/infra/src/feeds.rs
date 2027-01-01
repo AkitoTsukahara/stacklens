@@ -3,6 +3,7 @@ pub mod composer;
 pub mod distribution;
 pub mod evidence;
 pub mod macos;
+pub mod packages;
 pub mod runtime;
 
 use stacklens_app::catalog::{Download, Feed, SyncError};
@@ -37,7 +38,11 @@ fn request(
             "--connect-timeout",
             "8",
             "--max-time",
-            "25",
+            if limit > stacklens_app::catalog::LIMIT {
+                "180"
+            } else {
+                "25"
+            },
             "--user-agent",
             "StackLens/0.1",
             "--write-out",

@@ -4,6 +4,7 @@ pub mod advisory;
 pub mod asset;
 pub mod decision;
 pub mod diff;
+pub mod packages;
 pub mod priority;
 pub mod support;
 pub mod updates;
