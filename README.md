@@ -4,7 +4,7 @@ StackLens is a planned local-first security dashboard for developers. Its goal i
 
 [日本語](README.ja.md) · [Product design (Japanese)](docs/README.md)
 
-> **Early prototype** · The dashboard records the macOS version and build locally and lists Homebrew and manually installed copies of Composer. Vulnerability checks and GitHub integration are planned. No installable release is available.
+> **Early prototype** · The dashboard records the macOS version and build locally and compares Homebrew and manually installed copies of Composer across two saved scans. Vulnerability checks and GitHub integration are planned. No installable release is available.
 
 ## What needs an update?
 
