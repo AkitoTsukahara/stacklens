@@ -35,13 +35,5 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run check && npm run build
       - run: cargo test --locked
-      - name: Check the local dashboard
-        run: |
-          cp .env.example .env
-          cargo run --locked -- key:generate
-          cargo run --locked &
-          pid=$!
-          trap 'kill "$pid" || true' EXIT
-          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/ -o /tmp/page
-          grep -q Dashboard /tmp/page
-          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.org' http://127.0.0.1:8000/)" = 403
+      - run: cargo build --locked
+      - run: node --test tests/dashboard.mjs

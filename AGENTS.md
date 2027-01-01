@@ -5,7 +5,7 @@
 ## 作業を始めるとき
 
 1. [設計方針](docs/README.md)で判断の単位とデータの扱いを、[ロードマップ](docs/ROADMAP.md)で対象と完了条件を確認する。計画中の機能を実装済みと仮定しない。
-2. 変更するユースケースを呼び出し元からポート、実装、テストまでたどる。最初の例は `GET /` → `inspect_os` → `ReleaseSource::read`。実行時の呼び出し順と下表の依存方向を区別する。
+2. 変更するユースケースを呼び出し元からポート、実装、テストまでたどる。最初の例は `POST /scans` → `scan_os` → `inspect_os` → `ReleaseSource::read`。実行時の呼び出し順と下表の依存方向を区別する。
 3. 今回観測できる振る舞い、失敗時に残す情報、対象外の作業を決める。変更はその振る舞いを検証できる範囲に絞る。
 
 ## 依存方向とテストの置き場所
@@ -50,6 +50,8 @@ npm ci --no-audit --no-fund
 npm run check
 npm run build
 cargo test --locked
+cargo build --locked
+node --test tests/dashboard.mjs
 ```
 
 HTTP 経路を変えたら [起動手順](docs/README.md#webの起動) に従い、正常な表示と不正な Host・Origin の拒否も確認する。文書のみの変更ではリンク、コマンド、現状との整合を確認する。

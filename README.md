@@ -4,7 +4,7 @@ StackLens is a planned local-first security dashboard for developers. Its goal i
 
 [日本語](README.ja.md) · [Product design (Japanese)](docs/README.md)
 
-> **Early prototype** · The first inventory check reads the macOS version and build. Vulnerability checks, history, and GitHub integration are planned. No installable release is available.
+> **Early prototype** · The dashboard records macOS versions and builds locally and shows the latest scan and last successful observation. Vulnerability checks and GitHub integration are planned. No installable release is available.
 
 ## What needs an update?
 
