@@ -1,0 +1,37 @@
+-- A missing source was never scanned. A source with no child rows was checked and empty.
+CREATE TABLE IF NOT EXISTS collections (
+    id INTEGER PRIMARY KEY,
+    scan_id INTEGER NOT NULL REFERENCES os_scans(id) ON DELETE CASCADE,
+    source TEXT NOT NULL CHECK (length(source) > 0)
+) STRICT;
+CREATE INDEX IF NOT EXISTS collections_by_scan ON collections(scan_id);
+
+CREATE TABLE IF NOT EXISTS assets (
+    id INTEGER PRIMARY KEY,
+    collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    path TEXT NOT NULL,
+    version TEXT,
+    evidence TEXT NOT NULL,
+    installation TEXT NOT NULL,
+    prefix TEXT,
+    formula TEXT,
+    CHECK ((installation = 'manual' AND prefix IS NULL AND formula IS NULL)
+        OR (installation = 'homebrew' AND prefix IS NOT NULL AND formula IS NOT NULL))
+) STRICT;
+CREATE INDEX IF NOT EXISTS assets_by_collection ON assets(collection_id);
+
+CREATE TABLE IF NOT EXISTS asset_aliases (
+    id INTEGER PRIMARY KEY,
+    asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+    path TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS aliases_by_asset ON asset_aliases(asset_id);
+
+CREATE TABLE IF NOT EXISTS collection_gaps (
+    id INTEGER PRIMARY KEY,
+    collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    reason TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS gaps_by_collection ON collection_gaps(collection_id);
