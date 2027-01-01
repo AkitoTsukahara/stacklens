@@ -39,6 +39,9 @@ pub trait ScanLog {
 
     fn collections(&self, id: i64) -> Result<Vec<Collection>, HistoryError>;
 
+    /// A missing ID is distinct from an existing scan with no confirmed assets.
+    fn outcome(&self, id: i64) -> Result<Option<Inventory>, HistoryError>;
+
     /// Newest first, up to the latest ID displayed by this reader.
     fn scans_through(&self, latest: i64) -> Result<Vec<ScanTime>, HistoryError>;
 
@@ -122,6 +125,17 @@ mod tests {
             Ok(id)
         }
 
+        fn outcome(&self, id: i64) -> Result<Option<Inventory>, HistoryError> {
+            if self.unavailable {
+                return Err(HistoryError);
+            }
+            Ok(self
+                .attempts
+                .iter()
+                .find(|a| a.id == id)
+                .map(|a| a.result.clone()))
+        }
+
         fn collections(&self, id: i64) -> Result<Vec<Collection>, HistoryError> {
             self.collections.get(&id).cloned().ok_or(HistoryError)
         }
@@ -192,6 +206,7 @@ mod tests {
         log.unavailable = true;
         assert_eq!(scan_os(&Unavailable, &mut log, 200), Err(HistoryError));
         assert_eq!(log.history(), Err(HistoryError));
+        assert_eq!(crate::export::components(&log, 1), Err(HistoryError));
         log.unavailable = false;
         assert_eq!(log.history().unwrap(), before);
     }
@@ -236,6 +251,14 @@ pub mod contract {
 
         let second = scan_os(&Source(Err(ReadError::InvalidOutput)), log, 200).unwrap();
         assert!(second > first);
+        let original = crate::export::components(log, first).unwrap().unwrap();
+        assert_eq!(original.len(), 1);
+        assert_eq!(original[0].version.as_deref(), Some("15.1"));
+        assert_eq!(
+            crate::export::components(log, second).unwrap(),
+            Some(vec![])
+        );
+        assert_eq!(crate::export::components(log, second + 1).unwrap(), None);
         let expected = OsHistory {
             latest: Attempt {
                 id: second,

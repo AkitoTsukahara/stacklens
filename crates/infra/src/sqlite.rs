@@ -1,5 +1,5 @@
 mod collections;
-use rusqlite::{Connection, OpenFlags, Row, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
 use stacklens_app::collection::Collection;
 use stacklens_app::history::{Attempt, HistoryError, OsHistory, ScanLog, ScanTime};
 use stacklens_app::{Inventory, ReadError};
@@ -94,6 +94,11 @@ impl ScanLog for SqliteLog {
         collections::insert(&tx, id, collections).map_err(|_| HistoryError)?;
         tx.commit().map_err(|_| HistoryError)?;
         Ok(id)
+    }
+
+    fn outcome(&self, id: i64) -> Result<Option<Inventory>, HistoryError> {
+        self.0.query_row("SELECT id, source, unix_seconds, outcome, version, build FROM os_scans WHERE id = ?",[id],decode)
+            .optional().map(|a|a.map(|attempt|attempt.result)).map_err(|_|HistoryError)
     }
 
     fn collections(&self, id: i64) -> Result<Vec<Collection>, HistoryError> {
