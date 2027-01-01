@@ -2,6 +2,7 @@
 pub mod assessment;
 pub mod catalog;
 pub mod evidence;
+pub mod github;
 pub mod packages;
 pub mod projects;
 
