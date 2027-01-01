@@ -1,0 +1,39 @@
+name: Check StackLens
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update
+      - run: node scripts/check-layers.mjs
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --locked --all-targets -- -D warnings
+      - run: cargo test --workspace --locked
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: rustup update stable --no-self-update
+      - run: cargo fmt --check
+      - run: npm install --no-audit --no-fund
+      - run: npm run check && npm run build
+      - run: cargo test
+      - name: Check the local dashboard
+        run: |
+          cp .env.example .env
+          cargo run -- key:generate
+          cargo run &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/ -o /tmp/page
+          grep -q Dashboard /tmp/page
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.org' http://127.0.0.1:8000/)" = 403

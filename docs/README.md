@@ -2,7 +2,7 @@
 
 [English overview](../README.md) · [日本語の概要](../README.ja.md)
 
-StackLensは、個人の開発者が「何を使っているか」「何から更新するか」「更新で解消したか」を自分の端末で確認するためのツールを目指す。本書は実装前の設計方針をまとめたもの。
+StackLensは、個人の開発者が「何を使っているか」「何から更新するか」「更新で解消したか」を自分の端末で確認するためのツールを目指す。現時点ではmacOSのバージョンとビルド番号を読み取る最初のユースケースを実装した。以下の製品機能は、[実装済みの範囲](#開発環境)を除き計画段階にある。
 
 ## 判断の単位
 
@@ -33,7 +33,65 @@ StackLensは、個人の開発者が「何を使っているか」「何から�
 - **保存**　資産、検出根拠、対応履歴をローカルのSQLiteに保存する。テレメトリーは送信しない。SBOMの出力時はローカルパスや認証情報の混入を防ぐ。
 - **表示**　Webサーバーはループバックアドレスだけで待ち受け、HostとOriginを検証する。更新コマンドは導入元を確認できた場合に提示し、自動実行しない。
 
-技術構成の第一候補はGoのCLI兼Webサーバー、SvelteKitの静的フロントエンド、SQLite。Web画面をバイナリに同梱し、単一ファイルでの配布を目指す。
+## クリーンアーキテクチャ
+
+Laravel Rust 0.7、Inertia、Svelte 5、TypeScriptを採用する。永続化先はSQLiteとし、現時点では接続設定のみを用意した。スキャン処理とWebは同じRustプロセス内で動作する。
+
+次の矢印はコンパイル時の依存方向を表す。
+
+```mermaid
+flowchart TD
+  Web["Web · Laravel Rust"] --> App["App"]
+  Web --> Infra["Infra"]
+  Infra --> App
+  Infra --> Domain["Domain"]
+  App --> Domain
+```
+
+| 層 | 実装 | 責務と制約 |
+| --- | --- | --- |
+| Domain | [stacklens-domain](../crates/domain/src/lib.rs) | バージョンとビルド番号の組を検証する。外部crateへの依存を持たない。 |
+| App | [stacklens-app](../crates/app/src/lib.rs) | 取得用のポート `ReleaseSource` とユースケース `inspect_os` を定義する。Domainだけに依存する。 |
+| Infra | [stacklens-infra](../crates/infra/src/lib.rs) | ポートを実装し、固定パスの `sw_vers` の出力と実行エラーを変換する。 |
+| Web | [stacklens](../web/src/lib.rs) | エントリーポイントで実装を組み合わせる。HTTPの検証、ブロッキング処理の切り離し、Inertiaの表示用データへの変換を担う。 |
+
+Appが必要な操作をtraitで宣言し、実装を外から渡す。新しい保存処理を追加する場合も、Appが必要な読み書きの契約を決め、SQLiteの実装はInfraに置く。Laravelの型やDBの行をDomainに持ち込まない。
+
+### 依存方向を守る仕組み
+
+層ごとにcrateを分けるため、未宣言の依存はコンパイルできない。[依存検査](../scripts/check-layers.mjs)はCargoのメタデータから、開発用・ビルド用・条件付きの依存を含め、許可していない依存の追加を検出する。外部ライブラリを追加するときは許可リストの差分もレビューする。標準ライブラリのI/Oや業務ロジックの置き場所はこの検査の対象外なのでレビューで確認する。
+
+## 開発環境
+
+Rust 1.99以上、rustfmt、Clippy、Node.js 24、npmを使用する。Webを独立したCargoパッケージにしているため、ルートでのテストにLaravelやフロントエンドの取得は不要。
+
+```sh
+node scripts/check-layers.mjs
+cargo fmt --all --check
+cargo clippy --workspace --locked --all-targets -- -D warnings
+cargo test --workspace --locked
+```
+
+Domainは正常値と不正値、Appはフェイクを使って成功・対象外・取得失敗を検証する。Infraではコマンド出力の変換と実機での読み取りを検証する。macOS以外では対象外になることを確認する。
+
+### Webの起動
+
+初回はリポジトリのルートから次を実行する。既存の `.env` とアプリケーションキーは再作成しない。
+
+```sh
+cd web
+if [ ! -f .env ]; then
+  cp .env.example .env
+  cargo run -- key:generate
+fi
+npm install
+npm run check
+npm run build
+cargo test
+cargo run
+```
+
+2回目以降は `web/` で `cargo run` を実行し、[ローカル画面](http://127.0.0.1:8000/)を開く。HostとOriginはこのアドレスを前提とする。画面を更新するとOS情報を読み直す。現時点では結果を保存せず、脆弱性の有無も判定しない。フロントエンドを変更したら `npm run build` で再生成する。
 
 ## 個人のGitHub連携
 

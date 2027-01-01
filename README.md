@@ -4,7 +4,7 @@ StackLens is a planned local-first security dashboard for developers. Its goal i
 
 [日本語](README.ja.md) · [Product design (Japanese)](docs/README.md)
 
-> **Status** · This repository contains the design only. There is no scanner or installable release yet.
+> **Early prototype** · The first inventory check reads the macOS version and build. Vulnerability checks, history, and GitHub integration are planned. No installable release is available.
 
 ## What needs an update?
 

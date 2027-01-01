@@ -1,0 +1,18 @@
+[package]
+name = "stacklens"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[lib]
+name = "app"
+
+[dependencies]
+laravel-rust = { version = "0.7", features = ["database-sqlite"] }
+stacklens-app = { path = "../crates/app" }
+stacklens-infra = { path = "../crates/infra" }
+tokio = { version = "1", features = ["rt"] }
+
+[profile.dev]
+debug = 0
