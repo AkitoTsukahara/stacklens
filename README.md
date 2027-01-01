@@ -1,2 +1,24 @@
-# stacklens
-A local-first security dashboard for developers to track software, vulnerabilities, and updates across macOS and personal GitHub repositories.
+# StackLens
+
+StackLens is a planned local-first security dashboard for developers. Its goal is to help you decide what to update first across your Mac and the personal GitHub repositories you choose to connect.
+
+[日本語](README.ja.md) · [Product design (Japanese)](docs/README.md)
+
+> **Status** · This repository contains the design only. There is no scanner or installable release yet.
+
+## What needs an update?
+
+Your project's dependencies may be up to date while the Composer executable on your Mac is several releases behind. You might also have a second copy that your shell never selects. StackLens aims to show which copy needs attention, where it came from, and how to update it.
+
+| Question | What StackLens will show |
+| --- | --- |
+| Which tools are installed? | Versions, paths, and installation sources for runtimes, package managers, and global packages. |
+| What should I fix first? | Known exploitation, security support deadlines, available fixes, and the evidence behind each recommendation. |
+| Which projects are affected? | Local installations and matching dependencies in selected GitHub repositories, with the source of each finding. |
+| Did the update work? | A comparison with the previous scan, including checks that failed or could not run. |
+
+## Privacy and control
+
+The design keeps inventory and scan history on your Mac. A local web dashboard will use downloaded advisory data for offline checks. GitHub access will be optional and read-only. StackLens will suggest updates and leave installation to you.
+
+A scan can only cover software it recognizes and advisories it has received. The dashboard will show coverage gaps and the last successful data refresh alongside findings.
