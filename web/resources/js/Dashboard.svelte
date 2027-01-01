@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Projects, { type Project } from './Projects.svelte'
   import Rechecks, { type Recheck } from './Rechecks.svelte'
   import Decision, { labels, type Entry } from './Decision.svelte'
   import { router } from '@inertiajs/svelte'
@@ -64,6 +65,8 @@
     }[]
   }
   type Props = {
+    projects: Project[] | null
+    projectError: boolean
     checks: Checks | null
     syncFailed: boolean
     groups: { title: string, inventory: Inventory }[]
@@ -76,7 +79,7 @@
     build: string | null
     composer: Inventory | null
   }
-  let { status, checks, syncFailed, saveFailed, attemptedAt, observedAt, version, build, composer, comparison, groups }: Props = $props()
+  let { projects, projectError, status, checks, syncFailed, saveFailed, attemptedAt, observedAt, version, build, composer, comparison, groups }: Props = $props()
   let filter = $state('')
   const query = $derived(filter.trim().toLowerCase())
   const visibleGroups = $derived(groups.map(group => ({
@@ -206,6 +209,7 @@
         {/if}
       {/if}
     </section>
+    <Projects {projects} {projectError} />
     {#if syncFailed}
       <p role="alert">Could not save the sync attempt. Check database access.</p>
     {/if}

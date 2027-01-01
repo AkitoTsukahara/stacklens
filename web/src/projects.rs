@@ -1,0 +1,63 @@
+use crate::{database_path, now};
+use laravel::prelude::*;
+use serde_json::{Value, json};
+use stacklens_app::{
+    history::HistoryError,
+    projects::{self, Projects},
+};
+use stacklens_infra::{
+    projects::{Local, resolve},
+    sqlite::SqliteLog,
+};
+#[laravel::input]
+struct Input {
+    action: String,
+    value: Option<String>,
+}
+pub async fn update(request: Request) -> laravel::Result<Redirect> {
+    let input = request.parse::<Input>()?;
+    let path = database_path();
+    let result = tokio::task::spawn_blocking(move || {
+        let value = input.value.unwrap_or_default();
+        match input.action.as_str() {
+            "add" => {
+                let root = resolve(&value).ok_or(HistoryError)?;
+                SqliteLog::open(&path?)?.select(&root)
+            }
+            "remove" => {
+                let id = value
+                    .parse::<i64>()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or(HistoryError)?;
+                SqliteLog::open(&path?)?.deselect(id)
+            }
+            "scan" if value.is_empty() => {
+                projects::scan(&mut SqliteLog::open(&path?)?, &Local, now()?)
+            }
+            _ => Err(HistoryError),
+        }
+    })
+    .await
+    .map_err(|_| laravel::abort(500))?;
+    if result.is_err() {
+        request.session()?.flash("project_error", true);
+    }
+    Ok(Redirect::to("/").status(303))
+}
+pub fn props(log: &SqliteLog) -> projects::Result<Vec<Value>> {
+    log.projects()?
+        .into_iter()
+        .map(|p| {
+            let latest = log.latest(p.id)?.map(|s| {
+                let locks = s
+                    .locks
+                    .into_iter()
+                    .map(|l| json!({"name":l.name,"digest":l.digest,"state":l.state}))
+                    .collect::<Vec<_>>();
+                json!({"at":s.at,"head":s.head,"locks":locks})
+            });
+            Ok(json!({"id":p.id.to_string(),"root":p.root,"active":p.active,"latest":latest}))
+        })
+        .collect()
+}

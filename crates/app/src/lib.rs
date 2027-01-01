@@ -2,6 +2,7 @@
 pub mod assessment;
 pub mod catalog;
 pub mod evidence;
+pub mod projects;
 
 pub mod collection;
 pub mod comparison;
