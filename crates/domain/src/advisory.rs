@@ -38,6 +38,9 @@ impl Interval {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Advisory {
+    /// Upstream base score in tenths. Absence is distinct from 0.0.
+    pub cvss: Option<u8>,
+    pub updated: Option<String>,
     pub id: String,
     pub aliases: Vec<String>,
     pub reference: String,

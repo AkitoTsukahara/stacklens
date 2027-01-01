@@ -48,6 +48,14 @@ pub fn configure() -> ApplicationBuilder {
                         "/sync/macos",
                         checks::sync::<stacklens_infra::feeds::macos::MacFeed>,
                     );
+                    router.post(
+                        "/sync/epss",
+                        checks::sync::<stacklens_infra::feeds::evidence::EpssFeed>,
+                    );
+                    router.post(
+                        "/sync/kev",
+                        checks::sync::<stacklens_infra::feeds::evidence::KevFeed>,
+                    );
                     router.get("/sbom", sbom::download);
                 })
                 .health("/up");

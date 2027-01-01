@@ -100,7 +100,20 @@ fn parse(items: &[Value]) -> Option<Vec<Advisory>> {
         {
             return None;
         }
+        let cvss = match &item["cvss"]["score"] {
+            Value::Null => None,
+            score => {
+                let tenths = score.as_f64()? * 10.;
+                if !(0.0..=100.).contains(&tenths) || tenths.fract() != 0. {
+                    return None;
+                }
+                Some(tenths as u8)
+            }
+        };
+        let updated = item["updated_at"].as_str().and_then(super::evidence::date);
         let record = Advisory {
+            cvss,
+            updated,
             id: id.into(),
             reference,
             aliases: aliases.into_iter().collect(),

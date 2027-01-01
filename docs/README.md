@@ -150,7 +150,7 @@ HTTP の回帰テストは `web/` で `npm run build`、`cargo build --locked`�
 
 - Composer 本体は [GitHub のリポジトリ別公開アドバイザリ API](https://docs.github.com/en/rest/security-advisories/repository-advisories#list-repository-security-advisories) から `composer/composer` の公開分を匿名で一括取得する。[GitHub API の利用条件](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#h-api-terms) とレート制限に従う。公開元の更新を手動同期時に取り込む。網羅性や掲載までの時間は保証しない。
 - 取り下げを除き、同じ GHSA の重複をまとめる。内容の衝突、解釈できない範囲、有効な対象がゼロ、続きがあり得る 100 件以上の応答は同期失敗とする。修正版が明記されていなければ不明とする。
-- 固定 URL に対し `/usr/bin/curl` で HTTPS GET を行う。設定ファイル・環境変数・認証・リダイレクトを使わず、上限は 25 秒、4 MiB。接続先には IP アドレスや取得対象の製品名が伝わる。端末の資産情報は送らない。失敗時は SQLite の前回成功分を維持する。
+- 固定 URL に対し `/usr/bin/curl` で HTTPS GET を行う。設定ファイル・環境変数・認証・自動転送を使わず、要求ごとの上限は 25 秒、4 MiB。接続先には IP アドレスや取得対象の製品名が伝わる。端末の資産情報は送らない。失敗時は SQLite の前回成功分を維持する。
 - 自動テストは固定データを使う。実際の公開元との互換性を確認するときのみ、ルートで `cargo test --locked -p stacklens-infra check_live_feeds -- --ignored --nocapture` を実行する。
 
 ## ランタイムのサポート期限
@@ -165,6 +165,16 @@ Homebrew の公式 Formula で確認した安定版が対象。端末の時計�
 [SOFA v2](https://sofa.macadmins.io/feed/) の macOS データで、最新のスキャン結果を `Latest` と `SecurityReleases` の版・`AllBuilds` の組に照合する。スキャン失敗時に以前のビルドを流用しない。既知の組で同じメジャーに新しい版があれば更新候補とし、上位メジャーの最新版を移行候補として別に示す。ビルド番号の大小では新旧を判定しない。古いリリースなどでビルド情報がない場合は判定できない。
 
 対象機種や個別の提供状況は未確認。実際の適用可否は Mac のソフトウェアアップデートと [Apple の公開情報](https://support.apple.com/en-us/100100) で確認する。StackLens は更新を実行しない。
+
+## Composer の判断材料
+
+「Public data」で GitHub・EPSS・CISA KEV を個別に同期し、各コピーの「Upstream matches」を開く。各情報源の取得時刻と、次の基準日を区別する。欠損は不明のまま保持する。
+
+- CVSS は GitHub のアドバイザリに記載された技術的深刻度。基準はアドバイザリの更新日。
+- [FIRST EPSS](https://www.first.org/epss/data.html) はスコア基準日から 30 日以内の悪用確率の予測。日次の全件 CSV を取得する。配布元の 302 だけは同一ホストの日付付きファイルに限定して 1 回追跡する。標準ライブラリにない gzip 展開のため Infra に限って `flate2` を追加し、展開後は 24 MiB に制限する。
+- [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) は悪用の確認実績。カタログの公開日と各 CVE の掲載日を表示する。未掲載から悪用の有無は判断できない。
+
+外部への CVE 別問い合わせは行わない。保存済みの全件データから CVE ID の完全一致で取得し、複数の別名は個別に表示する。CVE がない場合も CVSS は独立して表示する。
 
 ## 判定と優先順位
 

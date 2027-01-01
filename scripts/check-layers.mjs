@@ -5,7 +5,7 @@ import { realpathSync } from 'node:fs'
 const allowed = {
   'stacklens-domain': [],
   'stacklens-app': ['stacklens-domain'],
-  'stacklens-infra': ['stacklens-app', 'stacklens-domain', 'rusqlite', 'serde_json', 'tempfile'],
+  'stacklens-infra': ['stacklens-app', 'stacklens-domain', 'rusqlite', 'flate2', 'serde_json', 'tempfile'],
   stacklens: ['stacklens-app', 'stacklens-infra', 'laravel-rust', 'tokio', 'serde_json'],
 }
 const seen = new Map()

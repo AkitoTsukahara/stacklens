@@ -3,10 +3,12 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 use stacklens_app::assessment::{Reason, Status};
 use stacklens_app::catalog::{Feed, SyncError, refresh};
+use stacklens_app::evidence::Sources;
 use stacklens_app::history::{DeviceHistory, HistoryError};
 use stacklens_app::report::{self, Snapshot, snapshot};
 use stacklens_app::runtime::{self, Phase, RuntimeCheck};
 use stacklens_app::updates::{self, Release, Update};
+use stacklens_infra::feeds::evidence::{EpssFeed, KevFeed};
 use stacklens_infra::feeds::macos::MacFeed;
 use stacklens_infra::feeds::runtime::{NodeFeed, PhpFeed};
 use stacklens_infra::feeds::{PublicDownload, composer::ComposerFeed};
@@ -36,7 +38,7 @@ fn source<T>(s: &Snapshot<T>, title: &str) -> Value {
         "attemptedAt":s.attempted_at,"syncedAt":s.synced_at,"stale":s.stale,"error":error})
 }
 
-fn copy_check(check: report::CopyCheck<'_>) -> Value {
+fn copy_check(check: report::CopyCheck<'_>, sources: Sources<'_>) -> Value {
     let result = check.assessment;
     let status = match result.status {
         Status::Affected => "Affected",
@@ -60,7 +62,10 @@ fn copy_check(check: report::CopyCheck<'_>) -> Value {
         .iter()
         .map(|f| {
             let a = f.advisory;
-            json!({"id":a.id,"aliases":a.aliases,"url":a.reference,
+            let evidence:Vec<_>=sources.for_advisory(a).iter().map(|e|json!({
+                "cve":e.cve,"epss":e.probability,"listedOn":e.listed_on,
+            })).collect();
+            json!({"cvss":a.cvss.map(|v|v as f64/10.),"updated":a.updated,"evidence":evidence,"id":a.id,"aliases":a.aliases,"url":a.reference,
                 "start":f.range.start.map(|v|v.to_string()),
                 "end":f.range.end_exclusive.map(|v|v.to_string()),
                 "fixed":f.range.fixed.map(|v|v.to_string())})
@@ -106,9 +111,15 @@ fn mac_check(update: Update<'_>) -> Value {
 
 pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64) -> Value {
     let advisories = snapshot::<ComposerFeed>(log, now);
+    let epss = snapshot::<EpssFeed>(log, now);
+    let kev = snapshot::<KevFeed>(log, now);
+    let sources = Sources {
+        epss: epss.data.as_deref(),
+        kev: kev.data.as_ref(),
+    };
     let composer: Vec<_> = report::composer(history, &advisories)
         .into_iter()
-        .map(copy_check)
+        .map(|c| copy_check(c, sources))
         .collect();
     let php = snapshot::<PhpFeed>(log, now);
     let node = snapshot::<NodeFeed>(log, now);
@@ -119,7 +130,8 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
     let mac = snapshot::<MacFeed>(log, now);
     let os = updates::check(history, &mac).map(mac_check);
     json!({"sources":[source(&advisories,"Composer advisories · GitHub"),
+        source(&epss,"EPSS · FIRST"),source(&kev,"Known exploited vulnerabilities · CISA"),
         source(&php,"PHP support · endoflife.date"),source(&node,"Node.js release schedule"),source(&mac,"macOS releases · SOFA")],
-        "os":os,
+        "os":os,"epssDate":sources.epss.map(|e|&e.date),"kevDate":sources.kev.map(|k|&k.date),
         "composer":composer,"runtimes":runtimes,"checkedAt":now})
 }
