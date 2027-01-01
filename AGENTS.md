@@ -46,10 +46,10 @@ cargo test --workspace --locked
 ```sh
 cd web
 cargo fmt --check
-npm install --no-audit --no-fund
+npm ci --no-audit --no-fund
 npm run check
 npm run build
-cargo test
+cargo test --locked
 ```
 
 HTTP 経路を変えたら [起動手順](docs/README.md#webの起動) に従い、正常な表示と不正な Host・Origin の拒否も確認する。文書のみの変更ではリンク、コマンド、現状との整合を確認する。
