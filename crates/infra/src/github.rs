@@ -1,3 +1,4 @@
+mod data;
 use serde_json::Value;
 use stacklens_app::github::{Access, Failure, Result, Slug};
 use std::io::{Read, Write};
@@ -19,6 +20,7 @@ impl GitHub {
     }
 }
 struct Response {
+    next: Option<String>,
     body: Value,
 }
 trait ReadApi {
@@ -89,8 +91,17 @@ fn parse_response(bytes: &[u8]) -> Result<Response> {
     let body = &bytes[end + 4..];
     match headers.split_ascii_whitespace().nth(1) {
         Some("200") => Ok(Response {
+            next: data::next(headers)?,
             body: serde_json::from_slice(body).map_err(|_| Failure::Invalid)?,
         }),
+        Some("403" | "404")
+            if serde_json::from_slice::<Value>(body)
+                .ok()
+                .and_then(|v| v["message"].as_str().map(str::to_ascii_lowercase))
+                .is_some_and(|s| s.contains("disabled") || s.contains("not enabled")) =>
+        {
+            Err(Failure::Disabled)
+        }
         Some("401") => Err(Failure::Authentication),
         Some("403")
             if !headers

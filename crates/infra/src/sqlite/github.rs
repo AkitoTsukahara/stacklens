@@ -1,7 +1,11 @@
 use super::SqliteLog;
 use stacklens_app::github::*;
 pub const SCHEMA:&str="
-CREATE TABLE IF NOT EXISTS repositories(id INTEGER PRIMARY KEY,slug TEXT UNIQUE NOT NULL,active INTEGER NOT NULL);";
+CREATE TABLE IF NOT EXISTS repositories(id INTEGER PRIMARY KEY,slug TEXT UNIQUE NOT NULL,active INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS github_history(
+ id INTEGER PRIMARY KEY, repo INTEGER NOT NULL REFERENCES repositories, source TEXT NOT NULL, at INTEGER NOT NULL,
+ failure TEXT, payload TEXT,CHECK((failure IS NULL)!=(payload IS NULL)));
+CREATE INDEX IF NOT EXISTS github_attempts ON github_history(repo,source,id);";
 impl Repositories for SqliteLog {
     fn repositories(&self) -> Result<Vec<Repository>> {
         if !self
@@ -36,5 +40,127 @@ impl Repositories for SqliteLog {
             .filter(|n| *n == 1)
             .map(|_| ())
             .ok_or(Failure::Inactive)
+    }
+}
+
+use data::*;
+use rusqlite::{OptionalExtension, params};
+use serde_json::{Value, json};
+fn serialize(data: &Data) -> String {
+    let rows: Vec<Value> = match data {
+        Data::Sbom(items) => items
+            .iter()
+            .map(|p| json!([p.key, p.ecosystem, p.name, p.version]))
+            .collect(),
+        Data::Alerts(items) => items
+            .iter()
+            .map(|a| json!([a.number, a.manifest, a.ecosystem, a.name, a.ids, a.state]))
+            .collect(),
+    };
+    Value::Array(rows).to_string()
+}
+fn deserialize(source: Source, raw: &str) -> Result<Data> {
+    type PackageRow = (String, String, String, Option<String>);
+    type AlertRow = (i64, String, String, String, Vec<String>, String);
+    Ok(match source {
+        Source::Sbom => Data::Sbom(
+            serde_json::from_str::<Vec<PackageRow>>(raw)
+                .map_err(|_| Failure::Storage)?
+                .into_iter()
+                .map(|(key, ecosystem, name, version)| Component {
+                    key,
+                    ecosystem,
+                    name,
+                    version,
+                })
+                .collect(),
+        ),
+        Source::Alerts => Data::Alerts(
+            serde_json::from_str::<Vec<AlertRow>>(raw)
+                .map_err(|_| Failure::Storage)?
+                .into_iter()
+                .map(|(number, manifest, ecosystem, name, ids, state)| Alert {
+                    number,
+                    manifest,
+                    ecosystem,
+                    name,
+                    ids,
+                    state,
+                })
+                .collect(),
+        ),
+    })
+}
+fn code(error: Failure) -> &'static str {
+    match error {
+        Failure::Authentication => "auth",
+        Failure::Permission => "permission",
+        Failure::Disabled => "disabled",
+        Failure::Unavailable => "unavailable",
+        Failure::Limit => "limit",
+        Failure::Invalid => "invalid",
+        Failure::Transport => "transport",
+        Failure::Inactive => "inactive",
+        Failure::Storage => "storage",
+    }
+}
+fn failure(s: &str) -> Failure {
+    [
+        Failure::Authentication,
+        Failure::Permission,
+        Failure::Disabled,
+        Failure::Unavailable,
+        Failure::Limit,
+        Failure::Invalid,
+        Failure::Transport,
+        Failure::Inactive,
+    ]
+    .into_iter()
+    .find(|e| code(*e) == s)
+    .unwrap_or(Failure::Storage)
+}
+impl HistoryStore for SqliteLog {
+    fn record(&mut self, id: i64, source: Source, at: i64, response: &Result<Data>) -> Result<()> {
+        let (failure, payload) = match response {
+            Ok(d) => (None, Some(serialize(d))),
+            Err(e) => (Some(code(*e)), None),
+        };
+        let count = self
+            .0
+            .execute(
+                "INSERT INTO github_history(repo,source,at,failure,payload)
+ SELECT id,?,?,?,? FROM repositories WHERE id=? AND active=1",
+                params![source.key(), at, failure, payload, id],
+            )
+            .map_err(|_| Failure::Storage)?;
+        if count == 1 {
+            Ok(())
+        } else {
+            Err(Failure::Inactive)
+        }
+    }
+    fn history(&self, id: i64, source: Source) -> Result<History> {
+        if !self
+            .0
+            .table_exists(None, "github_history")
+            .map_err(|_| Failure::Storage)?
+        {
+            return Ok(History::default());
+        }
+        let row=self.0.query_row("SELECT attempt.at,attempt.failure,success.at,success.payload FROM github_history attempt
+ LEFT JOIN github_history success ON success.id=(SELECT MAX(id) FROM github_history WHERE repo=?1 AND source=?2 AND failure IS NULL)
+ WHERE attempt.repo=?1 AND attempt.source=?2 ORDER BY attempt.id DESC LIMIT 1",params![id,source.key()],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,Option<String>>(1)?,r.get::<_,Option<i64>>(2)?,r.get::<_,Option<String>>(3)?))).optional().map_err(|_|Failure::Storage)?;
+        let Some((at, error, success, data)) = row else {
+            return Ok(History::default());
+        };
+        let last = match success.zip(data) {
+            Some((at, raw)) => Some((at, deserialize(source, &raw)?)),
+            None => None,
+        };
+        Ok(History {
+            attempted: Some(at),
+            failure: error.as_deref().map(failure),
+            last,
+        })
     }
 }

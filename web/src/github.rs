@@ -1,6 +1,7 @@
 use crate::database_path;
 use laravel::prelude::*;
 use serde_json::{Value, json};
+use stacklens_app::github::data::{self, Data, History, HistoryStore, Source};
 use stacklens_app::github::{self, Failure, Repositories, Slug};
 use stacklens_infra::{github::GitHub, sqlite::SqliteLog};
 
@@ -51,6 +52,18 @@ pub async fn update(request: Request) -> laravel::Result<Redirect> {
                 SqliteLog::open(&path?)?.disable(id)?;
                 Ok("Access disabled. Saved results retained.")
             }
+            "sbom" | "alerts" => {
+                let client = GitHub::new(token)?;
+                let source = if action == "sbom" {
+                    Source::Sbom
+                } else {
+                    Source::Alerts
+                };
+                let id = id()?;
+                let mut db = SqliteLog::open(&path?)?;
+                data::sync(&mut db, &client, id, source, crate::now()?)?;
+                Ok("Saved GitHub snapshot.")
+            }
             "verify" => {
                 let remote = GitHub::new(token)?;
                 let db = SqliteLog::open_read_only(&path?)?.ok_or(Failure::Inactive)?;
@@ -68,9 +81,17 @@ pub async fn update(request: Request) -> laravel::Result<Redirect> {
     Ok(Redirect::to("/").status(303))
 }
 pub fn props(log: &SqliteLog) -> github::Result<Vec<Value>> {
-    Ok(log
-        .repositories()?
-        .into_iter()
-        .map(|r| json!({"id":r.id.to_string(),"name":r.slug.name(),"active":r.active}))
-        .collect())
+    log.repositories()?.into_iter().map(|r|{
+        let sbom=history(log.history(r.id,Source::Sbom)?);
+        let alerts=history(log.history(r.id,Source::Alerts)?);
+        Ok(json!({"id":r.id.to_string(),"name":r.slug.name(),"active":r.active,"sbom":sbom,"alerts":alerts}))
+    }).collect()
+}
+fn history(h: History) -> Value {
+    let success = h.last.as_ref().map(|(at, _)| at);
+    let rows=h.last.as_ref().map(|(_,data)|match data{
+        Data::Sbom(items)=>items.iter().map(|p|json!({"key":p.key,"ecosystem":p.ecosystem,"name":p.name,"version":p.version})).collect::<Vec<_>>(),
+        Data::Alerts(items)=>items.iter().map(|a|json!({"number":a.number,"manifest":a.manifest,"ecosystem":a.ecosystem,"name":a.name,"ids":a.ids,"state":a.state})).collect(),
+    });
+    json!({"attempted":h.attempted,"error":h.failure.map(message),"success":success,"rows":rows})
 }
