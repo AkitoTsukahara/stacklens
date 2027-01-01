@@ -4,7 +4,7 @@
 
 [開発ロードマップと完了条件](ROADMAP.md) · [実装・テストの指針](../AGENTS.md)
 
-StackLensは、個人の開発者が「何を使っているか」「何から更新するか」「更新で解消したか」を自分の端末で確認するためのツールを目指す。現時点ではmacOSのバージョンとビルド番号を読み取る最初のユースケースを実装した。以下の製品機能は、[実装済みの範囲](#開発環境)を除き計画段階にある。
+StackLensは、個人の開発者が「何を使っているか」「何から更新するか」「更新で解消したか」を自分の端末で確認するためのツールを目指す。現時点ではmacOSのバージョンとビルド番号を読み取り、最新の試行と直近の成功を表示できる。以下の製品機能は、[実装済みの範囲](#開発環境)を除き計画段階にある。
 
 ## 判断の単位
 
@@ -37,7 +37,7 @@ StackLensは、個人の開発者が「何を使っているか」「何から�
 
 ## クリーンアーキテクチャ
 
-Laravel Rust 0.7、Inertia、Svelte 5、TypeScriptを採用する。永続化先はSQLiteとし、現時点では接続設定のみを用意した。スキャン処理とWebは同じRustプロセス内で動作する。
+Laravel Rust 0.7、Inertia、Svelte 5、TypeScriptを採用する。スキャンの試行はSQLiteに保存する。スキャン処理とWebは同じRustプロセス内で動作する。
 
 次の矢印はコンパイル時の依存方向を表す。
 
@@ -53,8 +53,8 @@ flowchart TD
 | 層 | 実装 | 責務と制約 |
 | --- | --- | --- |
 | Domain | [stacklens-domain](../crates/domain/src/lib.rs) | バージョンとビルド番号の組を検証する。外部crateへの依存を持たない。 |
-| App | [stacklens-app](../crates/app/src/lib.rs) | 取得用のポート `ReleaseSource` とユースケース `inspect_os` を定義する。Domainだけに依存する。 |
-| Infra | [stacklens-infra](../crates/infra/src/lib.rs) | ポートを実装し、固定パスの `sw_vers` の出力と実行エラーを変換する。 |
+| App | [stacklens-app](../crates/app/src/lib.rs) | 取得用の `ReleaseSource` と[履歴の保存・参照](../crates/app/src/history.rs)の契約を定義する。Domainだけに依存する。 |
+| Infra | [stacklens-infra](../crates/infra/src/lib.rs) | ポートを実装し、固定パスの `sw_vers` の出力と実行エラーを変換する。[SQLite](../crates/infra/src/sqlite.rs) に試行を保存する。 |
 | Web | [stacklens](../web/src/lib.rs) | エントリーポイントで実装を組み合わせる。HTTPの検証、ブロッキング処理の切り離し、Inertiaの表示用データへの変換を担う。 |
 
 Appが必要な操作をtraitで宣言し、実装を外から渡す。新しい保存処理を追加する場合も、Appが必要な読み書きの契約を決め、SQLiteの実装はInfraに置く。Laravelの型やDBの行をDomainに持ち込まない。
@@ -102,7 +102,11 @@ cargo test --locked
 cargo run --locked
 ```
 
-2回目以降は `web/` で `cargo run --locked` を実行し、[ローカル画面](http://127.0.0.1:8000/)を開く。HostとOriginはこのアドレスを前提とする。画面を更新するとOS情報を読み直す。現時点では結果を保存せず、脆弱性の有無も判定しない。フロントエンドを変更したら `npm run build` で再生成する。
+2回目以降は `web/` で `cargo run --locked` を実行し、[ローカル画面](http://127.0.0.1:8000/)を開く。HostとOriginはこのアドレスを前提とする。「Scan this Mac」を押すと OS 情報を読み取り、試行を SQLite に記録する。再読み込みでは保存済みの履歴だけを参照する。取得できなかった場合も直近の成功値と時刻を確認できる。脆弱性の有無はまだ判定しない。フロントエンドを変更したら `npm run build` で再生成する。
+
+保存先は `web/.env` の `DATABASE_URL` で指定する。既定値は `sqlite://storage/stacklens.sqlite?mode=rwc` で、相対パスはアプリケーションのベースディレクトリから解決する。初回スキャン時にテーブルを作成する。
+
+HTTP の回帰テストは `web/` で `npm run build`、`cargo build --locked`、`node --test tests/dashboard.mjs` の順に実行する。専用の一時ディレクトリとポートでサーバーを起動し、リクエストの拒否、保存、再起動、障害時の表示用データを確認する。
 
 ## 個人のGitHub連携
 
