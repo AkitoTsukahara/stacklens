@@ -25,3 +25,16 @@ Web の Cargo.toml の SemVer を採用し、初回は v0.1.0。タグは検証�
 - Developer ID 署名・公証を行う場合は [Apple Developer Program](https://developer.apple.com/programs/enroll/)（通常年額 99 米ドル相当、地域差あり）、Developer ID Application 証明書と秘密鍵、公証用資格情報が必要。今回は購入・登録・秘密鍵の持ち出しを行わない。公開リポジトリの GitHub Actions で短期 OIDC と [ビルド証明](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) を使う。公開にはリポジトリへの書き込み権限が必要。利用者の GitHub 認証は任意の連携時のみ。
 - リリース担当者はチェックサムに加え gh attestation verify でリポジトリ、ワークフロー、ソースコミットを確認する。ハッシュだけでは配布元を証明できない。公開後にも再取得して同じ検査と起動を行う。
 - CI、依存監査と利用条件、情報漏えい対策、全対象の受け入れ、署名・ビルド証明、版・コミット・ハッシュのどれかが未確認、または公開を妨げる問題があれば公開しない。修正は再ビルドし全対象で再検証。公開後の重大な問題は公開を取り下げ、影響と復旧方法を Issue に告知し、新しい版で再配布する。公開済みタグや添付ファイルを同名で上書きしない。
+
+## ビルドと起動確認
+
+macOS 15 の各ネイティブ環境で Rust stable（rust-docs を含む）、Xcode Command Line Tools、Node.js 24 と npm を用意する。開発用の .env や DB を含めないよう、[ビルド](../scripts/release/build.sh) は HEAD の git archive を一時ディレクトリに展開する。Cargo と npm のロックファイルを使い、ファイルパスを置換し、必要なファイルのみを別ディレクトリに収集する。
+
+```sh
+scripts/release/build.sh
+scripts/release/smoke.sh "dist/stacklens-0.1.0-macos-$(uname -m).tar.gz" "$(git rev-parse HEAD)"
+```
+
+[起動スクリプト](../scripts/release/stacklens) はシステムツールを絶対パスで実行する。起動のたびにサーバーの署名整合性を確認する。設定は初回生成の鍵に限定し、Laravel のデバッグ・テレメトリー・外部向け待ち受け設定を呼び出し元から引き継がない。初回スキャンなどの保存操作で組み込みスキーマを適用する。
+
+[配布検証](../.github/workflows/release.yml) は main の承認済みの版で手動実行する。ビルドジョブは読み取り専用、証明ジョブはビルド済み成果物だけを読み込む。成果物は 14 日以内に保存する。再ビルドで同一ハッシュになるとは限らないので、公開用に再ビルドしない。リリースノートに対象コミットと実行 URL を記載する。

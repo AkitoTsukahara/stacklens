@@ -1,0 +1,40 @@
+#!/bin/bash
+# Clean, isolated install without development tools on the server PATH.
+set -euo pipefail
+archive=$1
+sha=$2
+work=$(mktemp -d)
+pid=
+cleanup() {
+  if [[ -n $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+tar -xzf "$archive" -C "$work"
+cd "$work"
+app="$PWD/$(basename "$archive" .tar.gz)"
+export HOME="$PWD/fresh home"
+mkdir "$HOME"
+state="$HOME/Library/Application Support/StackLens"
+test "$("$app/stacklens" --version)" = "StackLens 0.1.0 $(uname -m) $sha"
+sw_vers
+"$app/stacklens" --version
+codesign --verify --strict "$app/bin/server"
+for attempt in 1 2; do
+  env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin "$app/stacklens" >server.log 2>&1 &
+  pid=$!
+  for i in {1..100}; do
+    kill -0 "$pid" 2>/dev/null || { cat server.log; exit 1; }
+    if curl -q --noproxy '*' -fs http://127.0.0.1:8000/ -o index.html; then break; fi
+    sleep .1
+  done
+  grep -q 'Dashboard' index.html
+  test "$(stat -f %Lp "$state")" = 700
+  test "$(stat -f %Lp "$state/.env")" = 600
+  test "$(stat -f %Lp "$state/storage/stacklens.sqlite")" = 600
+  if [[ $attempt == 1 ]]; then cp "$state/.env" first; else cmp first "$state/.env"; fi
+  kill -TERM "$pid"
+  wait "$pid" || test "$?" = 143
+  pid=
+done
+echo 'Startup and key persistence passed'
