@@ -1,6 +1,7 @@
 //! A failed path does not invalidate observations from other paths.
 
-use stacklens_domain::asset::Asset;
+pub use stacklens_domain::asset::Installation;
+use stacklens_domain::asset::{Asset, distinct_installations};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
@@ -58,6 +59,24 @@ pub fn collect_assets(sources: &[&dyn Collector]) -> Vec<Collection> {
             }
         })
         .collect()
+}
+
+/// None means this snapshot predates Composer collection.
+pub fn composer_inventory(collections: Vec<Collection>) -> Option<Observations> {
+    let mut inventory = Observations::default();
+    let mut checked = false;
+    for collection in collections {
+        if matches!(
+            collection.source.as_str(),
+            "homebrew/composer" | "manual/composer"
+        ) {
+            checked = true;
+            inventory.assets.extend(collection.observations.assets);
+            inventory.gaps.extend(collection.observations.gaps);
+        }
+    }
+    inventory.assets = distinct_installations(inventory.assets);
+    checked.then_some(inventory)
 }
 
 #[cfg(test)]

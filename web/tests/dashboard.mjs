@@ -120,6 +120,23 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.equal(failed.observedAt, 100)
     assert.equal(failed.version, '15.1')
     assert.equal(failed.build, '24B83')
+    assert.equal(failed.composer, null)
+    db.exec(`INSERT INTO collections(id, scan_id, source) VALUES
+        (901, 3, 'homebrew/composer'), (902, 3, 'manual/composer');
+      INSERT INTO assets(id, collection_id, name, path, version, evidence, installation, prefix, formula)
+        VALUES (901, 901, 'composer', '/brew/composer', '2.8.1', 'receipt', 'homebrew', '/brew', 'composer'),
+               (902, 902, 'composer', '/manual/composer', '2.8.1', 'PHAR', 'manual', NULL, NULL);
+      INSERT INTO asset_aliases(asset_id, path) VALUES (901, '/bin/composer');
+      INSERT INTO path_choices(asset_id) VALUES (901);
+      INSERT INTO collection_gaps(collection_id, path, reason) VALUES (902, '/broken', 'broken_link');`)
+    const { copies, gaps } = (await dashboard()).composer
+    assert.equal(copies.length, 2)
+    assert.deepEqual(copies[0].aliases, ['/bin/composer'])
+    assert.equal(copies[0].preferred, true)
+    assert.equal(copies[0].evidence, 'receipt')
+    assert.equal(copies[1].preferred, false)
+    assert.equal(copies[1].origin, 'Manual PHAR')
+    assert.equal(gaps[0].path, '/broken')
     db.exec("CREATE TRIGGER refuse BEFORE INSERT ON os_scans BEGIN SELECT RAISE(ABORT, 'full'); END")
     assert.equal((await post()).status, 303)
     assert.equal((await dashboard()).saveFailed, true)

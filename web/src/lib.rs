@@ -5,7 +5,9 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::http::{Next, Response, middleware};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use stacklens_app::history::{HistoryError, OsHistory, scan_device};
+use serde_json::{Value, json};
+use stacklens_app::collection::{Failure, Installation, Observations};
+use stacklens_app::history::{DeviceHistory, HistoryError, latest_inventory, scan_device};
 use stacklens_app::{Inventory, ReadError};
 use stacklens_infra::SystemRelease;
 use stacklens_infra::homebrew::HomebrewComposer;
@@ -95,11 +97,11 @@ async fn scan(request: Request) -> laravel::Result<Redirect> {
     Ok(Redirect::to("/").status(303))
 }
 
-fn status(history: &Result<Option<OsHistory>, HistoryError>) -> &'static str {
+fn status(history: &Result<Option<DeviceHistory>, HistoryError>) -> &'static str {
     match history {
         Err(_) => "unreadable",
         Ok(None) => "empty",
-        Ok(Some(history)) => match history.latest.result {
+        Ok(Some(history)) => match history.os.latest.result {
             Inventory::Observed(_) => "observed",
             Inventory::Unsupported => "unsupported",
             Inventory::Failed(ReadError::InvalidOutput) => "invalid",
@@ -108,22 +110,59 @@ fn status(history: &Result<Option<OsHistory>, HistoryError>) -> &'static str {
     }
 }
 
+fn composer_props(observations: Observations) -> Value {
+    let copies: Vec<_> = observations
+        .assets
+        .into_iter()
+        .map(|asset| {
+            let origin = match asset.installation {
+                Installation::Manual => "Manual PHAR".to_string(),
+                Installation::Homebrew { prefix, .. } => format!("Homebrew · {prefix}"),
+            };
+            json!({
+                "origin": origin, "path": asset.path, "version": asset.version,
+                "aliases": asset.aliases, "preferred": asset.preferred, "evidence": asset.evidence,
+            })
+        })
+        .collect();
+    let gaps: Vec<_> = observations
+        .gaps
+        .into_iter()
+        .map(|gap| {
+            let reason = match gap.reason {
+                Failure::Unreadable => "Could not read file or directory",
+                Failure::BrokenLink => "Could not resolve link",
+                Failure::InvalidMetadata => "Invalid metadata",
+                Failure::LimitExceeded => "Scan limit reached",
+                Failure::UnsupportedFormat => "Unsupported format or location",
+            };
+            json!({ "path": gap.path, "reason": reason })
+        })
+        .collect();
+    json!({ "copies": copies, "gaps": gaps })
+}
+
 async fn index(request: Request) -> laravel::Result<Page> {
     let path = database_path();
-    let history = tokio::task::spawn_blocking(move || SqliteLog::read(&path?))
-        .await
-        .map_err(|_| laravel::abort(500))?;
-    let current = history.as_ref().ok().and_then(Option::as_ref);
-    let success = current.and_then(|h| h.last_success.as_ref());
+    let history = tokio::task::spawn_blocking(move || match SqliteLog::open_read_only(&path?)? {
+        Some(log) => latest_inventory(&log),
+        None => Ok(None),
+    })
+    .await
+    .map_err(|_| laravel::abort(500))?;
+    let status = status(&history);
+    let current = history.ok().flatten();
+    let success = current.as_ref().and_then(|h| h.os.last_success.as_ref());
     Ok(inertia::render(
         "Dashboard",
         props! {
-            status => status(&history),
+            status => status,
             saveFailed => request.session()?.get::<bool>("save_failed").unwrap_or(false),
-            attemptedAt => current.map(|h| h.latest.unix_seconds),
+            attemptedAt => current.as_ref().map(|h| h.os.latest.unix_seconds),
             observedAt => success.map(|s| s.unix_seconds),
             version => success.map(|s| s.result.version()),
             build => success.map(|s| s.result.build()),
+            composer => current.and_then(|h| h.composer).map(composer_props),
         },
     ))
 }

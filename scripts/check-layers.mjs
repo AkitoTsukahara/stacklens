@@ -6,7 +6,7 @@ const allowed = {
   'stacklens-domain': [],
   'stacklens-app': ['stacklens-domain'],
   'stacklens-infra': ['stacklens-app', 'stacklens-domain', 'rusqlite', 'serde_json', 'tempfile'],
-  stacklens: ['stacklens-app', 'stacklens-infra', 'laravel-rust', 'tokio'],
+  stacklens: ['stacklens-app', 'stacklens-infra', 'laravel-rust', 'tokio', 'serde_json'],
 }
 const seen = new Map()
 for (const manifest of ['Cargo.toml', 'web/Cargo.toml']) {

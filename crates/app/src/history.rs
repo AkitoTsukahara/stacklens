@@ -1,6 +1,6 @@
 //! Record one macOS observation, or read a consistent view of the saved history.
 
-use crate::collection::{Collection, Collector, collect_assets};
+use crate::collection::{Collection, Collector, Observations, collect_assets, composer_inventory};
 use crate::{Inventory, ReleaseSource, inspect_os};
 use stacklens_domain::MacOsRelease;
 
@@ -35,6 +35,20 @@ pub trait ScanLog {
 
     /// Read both results from the same snapshot. Only an empty log returns Ok(None).
     fn history(&self) -> Result<Option<OsHistory>, HistoryError>;
+}
+
+pub struct DeviceHistory {
+    pub os: OsHistory,
+    pub composer: Option<Observations>,
+}
+
+/// Use the saved attempt ID for every collection, even if another scan finishes during the read.
+pub fn latest_inventory(log: &impl ScanLog) -> Result<Option<DeviceHistory>, HistoryError> {
+    let Some(os) = log.history()? else {
+        return Ok(None);
+    };
+    let composer = composer_inventory(log.collections(os.latest.id)?);
+    Ok(Some(DeviceHistory { os, composer }))
 }
 
 pub fn scan_os<S: ReleaseSource>(
@@ -230,7 +244,7 @@ pub mod contract {
             }
         }
         let brew = Fixed(Collection {
-            source: "brew".into(),
+            source: "homebrew/composer".into(),
             observations: Observations {
                 assets: vec![Asset {
                     name: "composer".into(),
@@ -248,7 +262,7 @@ pub mod contract {
             },
         });
         let manual = Fixed(Collection {
-            source: "manual".into(),
+            source: "manual/composer".into(),
             observations: Observations {
                 assets: vec![Asset {
                     name: "composer".into(),
@@ -271,7 +285,13 @@ pub mod contract {
         });
         let os = Source(Err(ReadError::CommandFailed));
         let id = scan_device(&os, &[&brew, &manual, &empty], log, 300).unwrap();
+        let inventory = latest_inventory(log).unwrap().unwrap();
+        assert_eq!(inventory.os.latest.id, id);
+        let composer = inventory.composer.unwrap();
+        assert_eq!(composer.assets.len(), 2);
+        assert_eq!(composer.gaps.len(), 1);
         let next = scan_os(&os, log, 301).unwrap();
+        assert!(latest_inventory(log).unwrap().unwrap().composer.is_none());
         assert!(log.collections(next).unwrap().is_empty());
         assert_eq!(
             log.collections(id).unwrap(),
