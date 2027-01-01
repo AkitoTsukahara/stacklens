@@ -5,7 +5,7 @@ import { realpathSync } from 'node:fs'
 const allowed = {
   'stacklens-domain': [],
   'stacklens-app': ['stacklens-domain'],
-  'stacklens-infra': ['stacklens-app', 'stacklens-domain'],
+  'stacklens-infra': ['stacklens-app', 'stacklens-domain', 'rusqlite', 'tempfile'],
   stacklens: ['stacklens-app', 'stacklens-infra', 'laravel-rust', 'tokio'],
 }
 const seen = new Map()
@@ -19,6 +19,7 @@ for (const manifest of ['Cargo.toml', 'web/Cargo.toml']) {
     // Include optional, target-specific, build, and test dependencies.
     for (const dep of pkg.dependencies) {
       assert(allowed[pkg.name].includes(dep.name), pkg.name + ' -> ' + dep.name)
+      if (dep.name === 'tempfile') assert.equal(dep.kind, 'dev')
       if (dep.name.startsWith('stacklens-')) {
         assert.equal(realpathSync(dep.path + '/Cargo.toml'), seen.get(dep.name) ??
           realpathSync('crates/' + dep.name.slice('stacklens-'.length) + '/Cargo.toml'))

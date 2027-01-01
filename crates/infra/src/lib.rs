@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod sqlite;
 use stacklens_app::{ReadError, ReleaseSource};
 use stacklens_domain::MacOsRelease;
 
