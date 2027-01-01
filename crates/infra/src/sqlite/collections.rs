@@ -90,7 +90,12 @@ pub(super) fn load_filtered(
     scan: i64,
     composer_only: bool,
 ) -> Result<Vec<Collection>> {
-    let tx = db.unchecked_transaction()?;
+    // Dashboard reads already hold a snapshot across all panels.
+    let _guard = db
+        .is_autocommit()
+        .then(|| db.unchecked_transaction())
+        .transpose()?;
+    let tx = db;
     // A previous OS-only scan has no collections. An unknown ID is a lookup failure.
     tx.query_row("SELECT 1 FROM os_scans WHERE id = ?", [scan], |_| Ok(()))?;
     if !tx.table_exists(None, "collections")? {
@@ -104,8 +109,8 @@ pub(super) fn load_filtered(
             Ok(Collection {
                 source: row.get(1)?,
                 observations: Observations {
-                    assets: assets(&tx, id)?,
-                    gaps: gaps(&tx, id)?,
+                    assets: assets(tx, id)?,
+                    gaps: gaps(tx, id)?,
                     checked_environments: if tx.table_exists(None, "checked_environments")? {
                         tx.prepare("SELECT path FROM checked_environments WHERE collection_id = ?")?
                             .query_map([id], |row| row.get::<_, String>(0))?

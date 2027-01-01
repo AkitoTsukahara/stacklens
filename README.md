@@ -1,10 +1,10 @@
 # StackLens
 
-StackLens is a planned local-first security dashboard for developers. Its goal is to help you decide what to update first across your Mac and the personal GitHub repositories you choose to connect.
+StackLens is a local-first security dashboard for developers. Its goal is to help you decide what to update first across your Mac and the personal GitHub repositories you choose to connect.
 
 [日本語](README.ja.md) · [Product design (Japanese)](docs/README.md)
 
-> **Early prototype** · The dashboard records macOS, Homebrew formulae, Composer installations and global Composer and npm packages locally. Compare two scans or export a saved inventory as CycloneDX JSON. Sync Composer advisories manually to check each installation offline. Review PHP and Node.js support dates and macOS update candidates. Review ranked findings, record decisions per copy and rescan to verify fixes. GitHub account integration is planned. No installable release is available.
+> **Early prototype** · The dashboard records macOS, Homebrew formulae, Composer installations and global Composer and npm packages locally. Compare two scans or export a saved inventory as CycloneDX JSON. Sync Composer advisories manually to check each installation offline. Review PHP and Node.js support dates and macOS update candidates. Review ranked findings, record decisions per copy and rescan to verify fixes. Scan selected Composer and npm lockfiles and compare mise, asdf and nvm selectors with observed installations. [Check package versions offline](docs/README.md#パッケージ照合) and compare evidence with optional read-only GitHub SBOM and Dependabot snapshots. No installable release is available.
 
 ## What needs an update?
 
@@ -19,6 +19,6 @@ Your project's dependencies may be up to date while the Composer executable on y
 
 ## Privacy and control
 
-The design keeps inventory and scan history on your Mac. A local web dashboard will use downloaded advisory data for offline checks. GitHub access will be optional and read-only. StackLens will suggest updates and leave installation to you.
+The design keeps inventory and scan history on your Mac. The local web dashboard uses downloaded advisory data for offline checks. GitHub access is optional and read-only. StackLens suggests updates and leaves installation to you.
 
 A scan can only cover software it recognizes and advisories it has received. The dashboard will show coverage gaps and the last successful data refresh alongside findings.

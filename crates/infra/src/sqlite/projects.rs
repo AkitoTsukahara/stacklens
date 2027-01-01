@@ -46,7 +46,14 @@ impl Projects for SqliteLog {
     }
     fn append(&mut self, id: i64, s: Snapshot) -> Result<()> {
         let tx = self.0.transaction().map_err(|_| HistoryError)?;
-        let scan:i64=tx.query_row("INSERT INTO project_scans(project,at,head) SELECT id,?,? FROM projects WHERE id=? AND active=1 RETURNING id",params![s.at,s.head,id],|r|r.get(0)).map_err(|_|HistoryError)?;
+        let scan: i64 = tx
+            .query_row(
+                "INSERT INTO project_scans(project,at,head)
+              SELECT id,?,? FROM projects WHERE id=? AND active=1 RETURNING id",
+                params![s.at, s.head, id],
+                |r| r.get(0),
+            )
+            .map_err(|_| HistoryError)?;
         for tool in s.selections {
             tx.execute(
                 "INSERT INTO project_tools VALUES(?,?,?,?,?,?,?)",
@@ -80,23 +87,73 @@ impl Projects for SqliteLog {
         tx.commit().map_err(|_| HistoryError)
     }
     fn latest(&self, id: i64) -> Result<Option<Snapshot>> {
-        self.0.query_row("SELECT id,at,head FROM project_scans WHERE project=? ORDER BY id DESC LIMIT 1",[id],|r|{
-            let scan:i64=r.get(0)?;
-            let locks=self.0.prepare("SELECT name,digest,state FROM project_locks WHERE scan=? ORDER BY name")?.query_map([scan],|r|{
-                let name:String=r.get(0)?;
-                let packages=self.0.prepare("SELECT name,version,position,dev FROM project_packages WHERE scan=? AND lock=? ORDER BY rowid")?.query_map(params![scan,name],|p|Ok(Package{name:p.get(0)?,version:p.get(1)?,position:p.get(2)?,dev:p.get(3)?}))?.collect::<rusqlite::Result<_>>()?;
-                Ok(Lock{name,digest:r.get(1)?,state:r.get(2)?,packages})
-            })?.collect::<rusqlite::Result<_>>()?;
-            let selections=if self.0.table_exists(None,"project_tools")?{
-                self.0.prepare("SELECT file,manager,tool,requested,installed,incomplete FROM project_tools WHERE scan=? ORDER BY rowid")?.query_map([scan],|row|{
-                    let versions:String=row.get(4)?;
-                    Ok(Selection{
-                        file:row.get(0)?,manager:row.get(1)?,tool:row.get(2)?,requested:row.get(3)?,
-                        installed:serde_json::from_str(&versions).map_err(|_|rusqlite::Error::InvalidQuery)?,incomplete:row.get(5)?
-                    })
-                })?.collect::<rusqlite::Result<_>>()?
-            }else{vec![]};
-            Ok(Snapshot{at:r.get(1)?,head:r.get(2)?,locks,selections})
-        }).optional().map_err(|_|HistoryError)
+        let query = "SELECT id,at,head FROM project_scans WHERE project=? ORDER BY id DESC LIMIT 1";
+        self.0
+            .query_row(query, [id], |row| {
+                let scan: i64 = row.get(0)?;
+                Ok(Snapshot {
+                    at: row.get(1)?,
+                    head: row.get(2)?,
+                    locks: locks(&self.0, scan)?,
+                    selections: selections(&self.0, scan)?,
+                })
+            })
+            .optional()
+            .map_err(|_| HistoryError)
     }
+}
+
+fn locks(db: &rusqlite::Connection, scan: i64) -> rusqlite::Result<Vec<Lock>> {
+    let mut stmt =
+        db.prepare("SELECT name,digest,state FROM project_locks WHERE scan=? ORDER BY name")?;
+    stmt.query_map([scan], |r| {
+        let name: String = r.get(0)?;
+        let packages = if db.table_exists(None, "project_packages")? {
+            let mut stmt = db.prepare(
+                "SELECT name,version,position,dev FROM project_packages
+             WHERE scan=? AND lock=? ORDER BY rowid",
+            )?;
+            stmt.query_map(params![scan, name], |p| {
+                Ok(Package {
+                    name: p.get(0)?,
+                    version: p.get(1)?,
+                    position: p.get(2)?,
+                    dev: p.get(3)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?
+        } else {
+            vec![]
+        };
+        Ok(Lock {
+            name,
+            digest: r.get(1)?,
+            state: r.get(2)?,
+            packages,
+        })
+    })?
+    .collect()
+}
+
+fn selections(db: &rusqlite::Connection, scan: i64) -> rusqlite::Result<Vec<Selection>> {
+    if !db.table_exists(None, "project_tools")? {
+        return Ok(vec![]);
+    }
+    let mut stmt = db.prepare(
+        "SELECT file,manager,tool,requested,installed,incomplete FROM project_tools
+     WHERE scan=? ORDER BY rowid",
+    )?;
+    stmt.query_map([scan], |row| {
+        let versions: String = row.get(4)?;
+        Ok(Selection {
+            file: row.get(0)?,
+            manager: row.get(1)?,
+            tool: row.get(2)?,
+            requested: row.get(3)?,
+            installed: serde_json::from_str(&versions)
+                .map_err(|_| rusqlite::Error::InvalidQuery)?,
+            incomplete: row.get(5)?,
+        })
+    })?
+    .collect()
 }

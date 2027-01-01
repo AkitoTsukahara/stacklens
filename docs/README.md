@@ -136,7 +136,7 @@ HTTP の回帰テストは `web/` で `npm run build`、`cargo build --locked`�
 
 ## 個人のGitHub連携
 
-初期設定では無効とし、GitHubアカウントがなくても端末のスキャンを利用できるようにする。利用者が選んだリポジトリに限り、必要最小限の読み取り権限で依存関係、SBOM、Dependabotアラートを取得する。取得結果は端末内に保存し、ローカルの資産情報をGitHubへ送信しない。
+[権限と解除方法](#github-の権限と解除)を確認する。初期設定では無効とし、GitHubアカウントがなくても端末のスキャンを利用できるようにする。利用者が選んだリポジトリに限り、必要最小限の読み取り権限で依存関係、SBOM、Dependabotアラートを取得する。取得結果は端末内に保存し、ローカルの資産情報をGitHubへ送信しない。
 
 リポジトリの依存関係と端末で確認した実体は別々に保持する。同じアドバイザリから影響先を横断して参照できるようにし、取得日時と対象リビジョンを表示する。権限不足や機能の無効化で取得できない場合は未確認とする。IssueやPRの作成、アラートの変更は行わない。
 
@@ -150,7 +150,7 @@ HTTP の回帰テストは `web/` で `npm run build`、`cargo build --locked`�
 
 - Composer 本体は [GitHub のリポジトリ別公開アドバイザリ API](https://docs.github.com/en/rest/security-advisories/repository-advisories#list-repository-security-advisories) から `composer/composer` の公開分を匿名で一括取得する。[GitHub API の利用条件](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#h-api-terms) とレート制限に従う。公開元の更新を手動同期時に取り込む。網羅性や掲載までの時間は保証しない。
 - 取り下げを除き、同じ GHSA の重複をまとめる。内容の衝突、解釈できない範囲、有効な対象がゼロ、続きがあり得る 100 件以上の応答は同期失敗とする。修正版が明記されていなければ不明とする。
-- 固定 URL に対し `/usr/bin/curl` で HTTPS GET を行う。設定ファイル・環境変数・認証・自動転送を使わず、要求ごとの上限は 25 秒、4 MiB。接続先には IP アドレスや取得対象の製品名が伝わる。端末の資産情報は送らない。失敗時は SQLite の前回成功分を維持する。
+- 固定 URL に対し `/usr/bin/curl` で HTTPS GET を行う。設定ファイル・環境変数・認証・自動転送を使わず、[パッケージ照合](#パッケージ照合)の一括 ZIP を除き、要求ごとの上限は 25 秒、4 MiB。接続先には IP アドレスや取得対象の製品名が伝わる。端末の資産情報は送らない。失敗時は SQLite の前回成功分を維持する。
 - 自動テストは固定データを使う。実際の公開元との互換性を確認するときのみ、ルートで `cargo test --locked -p stacklens-infra check_live_feeds -- --ignored --nocapture` を実行する。
 
 ## ランタイムのサポート期限
@@ -242,7 +242,7 @@ Public data の Packagist / npm で [OSV のエコシステム別 ZIP](https://g
 - [asdf](https://asdf-vm.com/manage/configuration.html) と共有可能な .tool-versions の php・nodejs（node も許容）を記載順に ~/.asdf/installs/{php,nodejs} と比較する。ファイルから管理元を断定しない。
 - [nvm](https://github.com/nvm-sh/nvm#nvmrc) の .nvmrc と ~/.nvm/versions/node を比較。端末スキャンでは確認した Node.js の各 prefix を既存の npm グローバル収集にも渡す。
 
-### GitHub の権限と解除
+## GitHub の権限と解除
 
 「GitHub」で owner/repository を選択。初期は選択なし。選択・解除・通常のスキャン・画面表示では GitHub 連携の通信は行わない。公開フィードの匿名同期とは独立。個人用の [fine-grained PAT](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) を選択リポジトリ限定・短期で発行する。
 
@@ -255,3 +255,9 @@ Public data の Packagist / npm で [OSV のエコシステム別 ZIP](https://g
 必要な操作の権限だけを付ける。操作ごとに入力し、ローカルの Authorization ヘッダーから受け取り、固定ホスト api.github.com への GET でのみ使用する。curl の標準入力を使用し、引数・環境変数・DB・セッション・ログ・Inertia props・SBOM に残さない。リダイレクトは追わない。ブラウザーのパスワード保存は避ける。Disable で再取得を止め、過去の観測は残す。トークン自体の失効は GitHub の Developer settings で行う。401 は認証エラー、403 は権限や制限、404 は非公開・権限や機能の不明も含む。失敗時もローカルの操作を継続できる。
 
 Fetch SBOM は Dependency Graph の SPDX 2.x からパッケージ識別子・名前・版・エコシステムを取り込む。Fetch alerts は Dependabot の状態を限定せず、番号・マニフェスト・パッケージ・GHSA/CVE・状態から参照先を組み立てる。各応答 16 MiB、アラート 100 件 × 100 ページまで。次ページは Link の after カーソルだけを固定 URL に付ける。通信失敗・上限超過では部分結果を採用しない。無効化が明示された場合は区別し、権限など原因が不明なら未確認。情報源別に取得履歴と最後の成功を保持する。どちらも取得開始時刻を記録し、対象コミットは不明とする。GitHub の状態変更やローカルの判断の自動変更は行わない。
+
+## 影響先の比較
+
+「Impact by product」で製品を選び、GHSA・CVE を開く。[App](../crates/app/src/impact.rs) はエコシステムと製品名が一致するときだけ、別名の重なりをたどる。Composer 実行ファイルは composer/composer に対応。グローバル環境、ロック内の位置、GitHub の SPDX をそれぞれ照合し、Dependabot の状態と並べる。Other observations で同製品の未確認・該当なしの観測を参照できる。版・コミット・時点の一致は推定しない。
+
+画面には各対象の直近の記録を表示する。同期できないときは保存済みの結果とエラーを表示し、無効化済みの対象には Inactive と表示する。1 つの対象の修正・非該当・却下は他の対象の解消を意味しない。既存の対応記録と CycloneDX 出力の範囲は変更しない。

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Packages, {type PackageCheck} from './Packages.svelte'
   import GitHub, {type Repo} from './GitHub.svelte'
+  import ImpactView, {type Impact} from './Impact.svelte'
   import Projects, { type Project } from './Projects.svelte'
   import Rechecks, { type Recheck } from './Rechecks.svelte'
   import Decision, { labels, type Entry } from './Decision.svelte'
@@ -36,6 +37,7 @@
   type Inventory = { copies: Copy[], gaps: { path: string, reason: string }[] }
   type Release = { version: string, builds: string[] }
   type Checks = {
+    impact: Impact
     packages: PackageCheck[] | null
     os: { reason: string, sameSeries: Release | null, migration: Release | null } | null
     epssDate: string | null
@@ -214,9 +216,12 @@
         {/if}
       {/if}
     </section>
-    <Projects {projects} {projectError} />
-    <GitHub {repositories} {githubMessage} />
-    {#if checks}<Packages packages={checks.packages} />{/if}
+    <div class="projects">
+      {#if checks}<ImpactView impact={checks.impact} />{/if}
+      <Projects {projects} {projectError} />
+      <GitHub {repositories} {githubMessage} />
+      {#if checks}<Packages packages={checks.packages} />{/if}
+    </div>
     {#if syncFailed}
       <p role="alert">Could not save the sync attempt. Check database access.</p>
     {/if}
@@ -492,33 +497,35 @@
   ol { margin-bottom: 0; padding-left: 1.5rem; }
   li { overflow-wrap: anywhere; margin-top: .85rem; }
   li::marker { color: #006859; font-weight: 700; }
-  li small { display: block; }
+  li small, .projects :global(li small) { display: block; }
   .source { justify-content: space-between; }
   .warning { color: #913909; }
   .title { justify-content: space-between; margin: 1.6rem 0; gap: 1rem; }
-  h1, h2 { margin: 0; line-height: 1.3; }
+  h1, h2, .projects :global(h2) { margin: 0; line-height: 1.3; }
   h1 { font-size: 2rem; letter-spacing: -.04em; margin-bottom: .3rem; }
-  h2 { font-size: 1.1rem; }
-  section { background: white; padding: 1.4rem; border: 1px solid #d6dfe7; border-radius: .8rem; margin-bottom: 1rem; }
-  article { border-top: 1px solid #e3e8ed; margin-top: 1rem; padding: 1rem 0 .6rem; }
-  header span, small, footer { font-size: .875rem; color: #526574; }
-  p { margin: .45rem 0 0; overflow-wrap: anywhere; }
-  code { display: block; font-size: .875rem; color: #405564; overflow-wrap: anywhere; margin-top: .2rem; }
-  details { margin-top: .65rem; font-size: .9rem; }
-  summary { cursor: pointer; color: #006859; width: fit-content; }
+  h2, .projects :global(h2) { font-size: 1.1rem; }
+  section, .projects :global(section) { background: white; padding: 1.4rem; border: 1px solid #d6dfe7; border-radius: .8rem; margin-bottom: 1rem; }
+  article, .projects :global(article) { border-top: 1px solid #e3e8ed; margin-top: 1rem; padding: 1rem 0 .6rem; }
+  header span, small, footer, .projects :global(small) { font-size: .875rem; color: #526574; }
+  p, .projects :global(p) { margin: .45rem 0 0; overflow-wrap: anywhere; }
+  code, .projects :global(code) { display: block; font-size: .875rem; color: #405564; overflow-wrap: anywhere; margin-top: .2rem; }
+  details, .projects :global(details) { margin-top: .65rem; font-size: .9rem; }
+  summary, .projects :global(summary) { cursor: pointer; color: #006859; width: fit-content; }
   input { width: 100%; margin-top: 1rem; border-radius: .5rem; padding: .68rem; border: 1px solid #98a9b5; font: inherit; }
   .collection { border-top: 1px solid #e3e8ed; padding-top: .65rem; overflow-wrap: anywhere; }
   .collection > summary { font-size: 1rem; font-weight: 600; }
   .package { margin-left: 1rem; }
   .package span { color: #405564; padding-left: .5rem; }
   .badge { background: #dcf5ea; color: #00564b; padding: .15rem .55rem; font-size: .78rem; border-radius: .3rem; font-weight: 600; }
-  .gaps, [role=alert] { padding: 1rem; color: #7c370d; background: #fff4e2; border-radius: .5rem; margin-block: 1rem; }
-  form { display: flex; flex-wrap: wrap; gap: .7rem; align-items: end; margin: 1rem 0; }
-  label { flex: 1 1 14rem; min-width: 0; color: #405564; font-size: .9rem; }
+  .gaps, [role=alert], .projects :global([role=alert]) { padding: 1rem; color: #7c370d; background: #fff4e2; border-radius: .5rem; margin-block: 1rem; }
+  form, .projects :global(form) { display: flex; flex-wrap: wrap; gap: .7rem; align-items: end; margin: 1rem 0; }
+  label, .projects :global(label) { flex: 1 1 14rem; min-width: 0; color: #405564; font-size: .9rem; }
   select { display: block; font: inherit; color: #162a38; background: white; width: 100%; margin-top: .3rem; padding: .75rem .4rem; border: 1px solid #98a9b5; border-radius: .5rem; }
   a { color: inherit; }
-  button { font: inherit; font-weight: 600; background: #006859; color: white; border: 0; border-radius: .5rem; padding: .65rem 1rem; cursor: pointer; }
-  button:hover { background: #004d41; }
-  button:disabled { cursor: wait; opacity: .7; }
+  button, .projects :global(button) { font: inherit; font-weight: 600; background: #006859; color: white; border: 0; border-radius: .5rem; padding: .65rem 1rem; cursor: pointer; }
+  button:hover, .projects :global(button:hover) { background: #004d41; }
+  button:disabled, .projects :global(button:disabled) { cursor: wait; opacity: .7; }
+  .projects :global(input:not([type=checkbox])) { border: 1px solid #98a9b5; border-radius: .5rem; font: inherit; padding: .6rem; display: block; box-sizing: border-box; max-width: 100%; }
+  .projects :global(button) { font-size: .9rem; padding: .58rem .85rem; }
   footer { margin: 1.5rem 0 3rem; }
 </style>

@@ -4,6 +4,7 @@ mod checks;
 mod comparison;
 mod decisions;
 mod github;
+mod impact;
 mod projects;
 mod sbom;
 mod verification;
