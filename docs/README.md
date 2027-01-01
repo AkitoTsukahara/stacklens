@@ -2,6 +2,8 @@
 
 [English overview](../README.md) · [日本語の概要](../README.ja.md)
 
+[開発ロードマップと完了条件](ROADMAP.md) · [実装・テストの指針](../AGENTS.md)
+
 StackLensは、個人の開発者が「何を使っているか」「何から更新するか」「更新で解消したか」を自分の端末で確認するためのツールを目指す。現時点ではmacOSのバージョンとビルド番号を読み取る最初のユースケースを実装した。以下の製品機能は、[実装済みの範囲](#開発環境)を除き計画段階にある。
 
 ## 判断の単位
@@ -74,6 +76,15 @@ cargo test --workspace --locked
 
 Domainは正常値と不正値、Appはフェイクを使って成功・対象外・取得失敗を検証する。Infraではコマンド出力の変換と実機での読み取りを検証する。macOS以外では対象外になることを確認する。
 
+### 依存関係の更新
+
+ルートと `web/` の Cargo.lock、`web/package-lock.json` を管理する。CI は PR と main への push で実行し、使用した Rust、Cargo、Node.js、npm の版をログに残す。通常の検証には `--locked` と `npm ci` を使う。依存を変更するときだけ該当するロックファイルを更新し、共有 crate の変更は両方の Cargo プロジェクトで解決を確認する。
+
+依存を更新するときと配布前には以下を確認し、該当する問題、利用条件、対応の判断を PR に記録する。保留の場合は理由と再確認の時期も残す。
+
+- ルートと `web/` で `cargo audit`（要 cargo-audit）を実行し、`web/` では `npm audit` も確認する。これらは開発時に外部の公開情報やレジストリを利用する。
+- 直接・推移依存の追加と変更をロックファイルの差分から確認する。Rust は `cargo metadata --locked --format-version 1` の packages、npm は package-lock.json の packages からライセンスを確認し、条件が不明なら配布元の LICENSE を参照する。配布物に必要な表示や同梱物を確認する。
+
 ### Webの起動
 
 初回はリポジトリのルートから次を実行する。既存の `.env` とアプリケーションキーは再作成しない。
@@ -82,16 +93,16 @@ Domainは正常値と不正値、Appはフェイクを使って成功・対象�
 cd web
 if [ ! -f .env ]; then
   cp .env.example .env
-  cargo run -- key:generate
+  cargo run --locked -- key:generate
 fi
-npm install
+npm ci
 npm run check
 npm run build
-cargo test
-cargo run
+cargo test --locked
+cargo run --locked
 ```
 
-2回目以降は `web/` で `cargo run` を実行し、[ローカル画面](http://127.0.0.1:8000/)を開く。HostとOriginはこのアドレスを前提とする。画面を更新するとOS情報を読み直す。現時点では結果を保存せず、脆弱性の有無も判定しない。フロントエンドを変更したら `npm run build` で再生成する。
+2回目以降は `web/` で `cargo run --locked` を実行し、[ローカル画面](http://127.0.0.1:8000/)を開く。HostとOriginはこのアドレスを前提とする。画面を更新するとOS情報を読み直す。現時点では結果を保存せず、脆弱性の有無も判定しない。フロントエンドを変更したら `npm run build` で再生成する。
 
 ## 個人のGitHub連携
 
