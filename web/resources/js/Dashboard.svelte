@@ -29,7 +29,9 @@
         warnings: { message: string, paths: string[] }[]
       }
   type Inventory = { copies: Copy[], gaps: { path: string, reason: string }[] }
+  type Release = { version: string, builds: string[] }
   type Checks = {
+    os: { reason: string, sameSeries: Release | null, migration: Release | null } | null
     checkedAt: number
     runtimes: {
       name: string, version: string | null, path: string, series: string | null, status: string,
@@ -72,6 +74,7 @@
   const formatTime = (seconds: number) => new Date(seconds * 1000).toLocaleString()
 
   let syncing = $state<string | null>(null)
+  const feeds = $derived(new Map(checks?.sources.map(s => [s.id, s])))
   const copyChecks = $derived(new Map(checks?.composer.map(c => [c.path, c])))
 
   const checkedCopies = $derived(composer?.copies.map(copy => ({copy, check: copyChecks.get(copy.path)})) ?? [])
@@ -88,6 +91,12 @@
     router.post('/scans', {}, { onFinish: () => { scanning = false } })
   }
 </script>
+
+{#snippet sourceLink(id: string, title: string)}
+  <a href={'#source-' + id}>{title}</a>
+  {#if feeds.get(id)?.stale}<span class="warning"> · Stale data</span>{/if}
+  {#if feeds.get(id)?.error}<span class="warning"> · {feeds.get(id)?.error}</span>{/if}
+{/snippet}
 
 <header>
   <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
@@ -132,6 +141,19 @@
           <p>Last successful scan · {formatTime(observedAt)}</p>
         {/if}
         <p><strong>macOS {version}</strong> · Build {build}</p>
+        {#if checks?.os}
+          <p>{checks.os.reason}</p>
+          {#if checks.os.sameSeries}
+            <p><strong>Same-series update</strong> · macOS {checks.os.sameSeries.version} · {checks.os.sameSeries.builds.join(', ')}</p>
+          {/if}
+          {#if checks.os.migration}
+            <p><strong>Major upgrade</strong> · macOS {checks.os.migration.version} · {checks.os.migration.builds.join(', ')}</p>
+          {/if}
+          {#if checks.os.sameSeries || checks.os.migration}
+            <p class="warning">Candidates only. Check model compatibility and availability in Software Update.</p>
+          {/if}
+          <small>Checked {formatTime(checks.checkedAt)} · {@render sourceLink('macos', 'SOFA and last sync')}</small>
+        {/if}
       {/if}
     </section>
     {#if syncFailed}
@@ -178,11 +200,16 @@
             <code>{copy.path}</code>
             {#if check}
               <p class={{warning: check.status !== 'Checked · no matches'}}><strong>{check.status}</strong> · {check.reason}</p>
-              <small>Scan #{check.scan} · <a href="#source-composer">Composer advisories{check.generation ? ' · Generation ' + check.generation : ''}</a></small>
-              {#each check.findings as f}
-                <p><a href={f.url} target="_blank" rel="noreferrer">{f.id}</a> {f.aliases.join(', ')}</p>
-                <small>{f.start ? 'From ' + f.start : 'All earlier versions'}{f.end ? ' before ' + f.end : ' onward'} · Upstream fix {f.fixed ?? 'unknown'}</small>
-              {/each}
+              <small>Scan #{check.scan} · {@render sourceLink('composer', 'Composer advisories')}{check.generation ? ' · Generation ' + check.generation : ''}</small>
+              {#if check.findings.length}
+                <details open={check.findings.length <= 3}>
+                  <summary>Upstream matches · {check.findings.length}</summary>
+                  {#each check.findings as f}
+                    <p><a href={f.url} target="_blank" rel="noreferrer">{f.id}</a> {f.aliases.join(', ')}</p>
+                    <small>{f.start ? '≥ ' + f.start : ''}{f.start && f.end ? ' and ' : ''}{f.end ? '< ' + f.end : ''} · Upstream fix {f.fixed ?? 'unknown'}</small>
+                  {/each}
+                </details>
+              {/if}
             {/if}
             <details>
               <summary>Evidence and aliases</summary>
@@ -228,7 +255,7 @@
               <p>Maintenance from {runtime.transition ?? 'unknown'} · End of life {runtime.end ?? 'unknown'}</p>
             {/if}
             <small>{runtime.series ? 'Series ' + runtime.series : 'Series unknown'} ·
-              <a href={'#source-' + runtime.source}>Source and last sync</a></small>
+              {@render sourceLink(runtime.source, 'Source and last sync')}</small>
           </article>
         {/each}
       </section>

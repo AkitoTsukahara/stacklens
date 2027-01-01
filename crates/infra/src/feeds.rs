@@ -1,5 +1,6 @@
 //! Public feeds only. No redirects, local curl config, credentials, proxy env or shell.
 pub mod composer;
+pub mod macos;
 pub mod runtime;
 
 use stacklens_app::catalog::{Download, SyncError};
@@ -164,4 +165,5 @@ fn check_live_feeds() {
     check::<composer::ComposerFeed>();
     check::<runtime::PhpFeed>();
     check::<runtime::NodeFeed>();
+    check::<macos::MacFeed>();
 }

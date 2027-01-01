@@ -6,6 +6,8 @@ use stacklens_app::catalog::{Feed, SyncError, refresh};
 use stacklens_app::history::{DeviceHistory, HistoryError};
 use stacklens_app::report::{self, Snapshot, snapshot};
 use stacklens_app::runtime::{self, Phase, RuntimeCheck};
+use stacklens_app::updates::{self, Release, Update};
+use stacklens_infra::feeds::macos::MacFeed;
 use stacklens_infra::feeds::runtime::{NodeFeed, PhpFeed};
 use stacklens_infra::feeds::{PublicDownload, composer::ComposerFeed};
 use stacklens_infra::sqlite::SqliteLog;
@@ -84,6 +86,24 @@ fn runtime_check(c: RuntimeCheck<'_>) -> Value {
         "status":status,"transition":transition,"end":end})
 }
 
+fn release(r: &Release) -> Value {
+    json!({"version":r.label,"builds":r.builds})
+}
+
+fn mac_check(update: Update<'_>) -> Value {
+    use updates::Status::*;
+    let reason = match update.status {
+        Current => "This build matches the latest release in its series in the saved feed.",
+        Candidate => "The saved feed lists a newer release in this series.",
+        UnknownBuild => "Unknown version and build combination. Check Software Update on this Mac.",
+        UnknownSeries => "This macOS series is outside the saved feed.",
+        NoData => "Sync macOS releases to check for updates.",
+        Failed => "No usable macOS release data. Retry sync.",
+    };
+    json!({"reason":reason,"sameSeries":update.same_series.map(release),
+        "migration":update.migration.map(release)})
+}
+
 pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64) -> Value {
     let advisories = snapshot::<ComposerFeed>(log, now);
     let composer: Vec<_> = report::composer(history, &advisories)
@@ -96,7 +116,10 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
         .into_iter()
         .map(runtime_check)
         .collect();
+    let mac = snapshot::<MacFeed>(log, now);
+    let os = updates::check(history, &mac).map(mac_check);
     json!({"sources":[source(&advisories,"Composer advisories · GitHub"),
-        source(&php,"PHP support · endoflife.date"),source(&node,"Node.js release schedule")],
+        source(&php,"PHP support · endoflife.date"),source(&node,"Node.js release schedule"),source(&mac,"macOS releases · SOFA")],
+        "os":os,
         "composer":composer,"runtimes":runtimes,"checkedAt":now})
 }
