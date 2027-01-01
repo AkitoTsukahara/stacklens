@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod asset;
 /// Keep version and build together. A partial observation cannot identify a release.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MacOsRelease {

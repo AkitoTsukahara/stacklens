@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod collection;
 pub mod history;
 use stacklens_domain::MacOsRelease;
 
