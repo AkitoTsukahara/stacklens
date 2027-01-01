@@ -269,6 +269,28 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.equal(support.find(c => c.series === '18').status, 'End of life')
     assert.equal(support.find(c => c.series === '28').status, 'Unknown')
     db.exec('DELETE FROM assets WHERE id IN (-990,-991,-992)')
+    assert.equal(offline.os, null)
+    db.exec("UPDATE os_scans SET outcome='observed', version='15.1', build='24B83' WHERE id=5")
+    assert.match((await dashboard()).checks.os.reason, /Sync macOS/)
+    function release(ProductVersion, Build) {
+      return {ProductName:'macOS', ProductVersion, Build, AllBuilds:[Build], ReleaseType:'OS'}
+    }
+    cache('macos', {OSVersions:[
+      {OSVersion:'Sequoia 15', Latest:release('15.2','24C1'), SecurityReleases:[release('15.1','24B83')]},
+      {OSVersion:'Tahoe 26', Latest:release('26.0','25A1'), SecurityReleases:[]},
+    ]})
+    const mac = (await dashboard()).checks.os
+    assert.equal(mac.sameSeries.version, '15.2')
+    assert.deepEqual(mac.migration.builds, ['25A1'])
+    db.exec("UPDATE catalogs SET error='transport',attempted_at=800 WHERE id='macos'")
+    await stop()
+    await start()
+    const restarted = (await dashboard()).checks
+    assert.deepEqual(restarted.os, mac)
+    const sofa = restarted.sources.find(s => s.id === 'macos')
+    assert.deepEqual([sofa.stale, sofa.error, sofa.syncedAt], [true, 'Download failed', 700])
+    db.exec("UPDATE os_scans SET outcome='unsupported',version=NULL,build=NULL WHERE id=5")
+    assert.equal((await dashboard()).checks.os, null)
     await checkSbom(send, db)
     db.exec("CREATE TRIGGER refuse BEFORE INSERT ON os_scans BEGIN SELECT RAISE(ABORT, 'full'); END")
     assert.equal((await post()).status, 303)

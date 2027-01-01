@@ -44,6 +44,10 @@ pub fn configure() -> ApplicationBuilder {
                         "/sync/node",
                         checks::sync::<stacklens_infra::feeds::runtime::NodeFeed>,
                     );
+                    router.post(
+                        "/sync/macos",
+                        checks::sync::<stacklens_infra::feeds::macos::MacFeed>,
+                    );
                     router.get("/sbom", sbom::download);
                 })
                 .health("/up");

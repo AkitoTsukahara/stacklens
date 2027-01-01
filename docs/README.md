@@ -4,7 +4,7 @@
 
 [開発ロードマップと完了条件](ROADMAP.md) · [実装・テストの指針](../AGENTS.md)
 
-StackLensは、個人の開発者が「何を使っているか」「何から更新するか」「更新で解消したか」を自分の端末で確認するためのツールを目指す。macOS、Homebrew、Composer 本体、Composer と npm のグローバル環境を棚卸しし、保存した結果の比較と SBOM 出力ができる。以下の製品機能は、[実装済みの範囲](#開発環境)を除き計画段階にある。
+StackLensは、個人の開発者が「何を使っているか」「何から更新するか」「更新で解消したか」を自分の端末で確認するためのツールを目指す。macOS、Homebrew、Composer 本体、Composer と npm のグローバル環境を棚卸しし、保存した結果の比較と SBOM 出力ができる。公開情報を手動で同期すると、Composer 本体の脆弱性、ランタイムの期限、macOS の更新候補をオフラインでも確認できる。実装範囲は[ロードマップ](ROADMAP.md)の M3 まで。
 
 ## 判断の単位
 
@@ -52,9 +52,9 @@ flowchart TD
 
 | 層 | 実装 | 責務と制約 |
 | --- | --- | --- |
-| Domain | [stacklens-domain](../crates/domain/src/lib.rs) | バージョンとビルド番号の組を検証する。外部crateへの依存を持たない。 |
-| App | [stacklens-app](../crates/app/src/lib.rs) | 取得用の `ReleaseSource` と[履歴の保存・参照](../crates/app/src/history.rs)の契約を定義する。Domainだけに依存する。 |
-| Infra | [stacklens-infra](../crates/infra/src/lib.rs) | ポートを実装し、固定パスの `sw_vers` の出力と実行エラーを変換する。[SQLite](../crates/infra/src/sqlite.rs) に試行を保存する。 |
+| Domain | [stacklens-domain](../crates/domain/src/lib.rs) | [影響範囲](../crates/domain/src/advisory.rs)、[サポート期限](../crates/domain/src/support.rs)、[OS の更新候補](../crates/domain/src/updates.rs)を判定する。外部crateへの依存を持たない。 |
+| App | [stacklens-app](../crates/app/src/lib.rs) | [公開データの同期・参照](../crates/app/src/catalog.rs)の手順とポート、取得用の `ReleaseSource` と[履歴の保存・参照](../crates/app/src/history.rs)の契約を定義する。Domainだけに依存する。 |
+| Infra | [stacklens-infra](../crates/infra/src/lib.rs) | ポートを実装し、固定パスの `sw_vers` の出力と実行エラーを変換する。[公開データ](../crates/infra/src/feeds.rs)を取得・解析し、[SQLite](../crates/infra/src/sqlite.rs) に試行と成功した世代を保存する。 |
 | Web | [stacklens](../web/src/lib.rs) | エントリーポイントで実装を組み合わせる。HTTPの検証、ブロッキング処理の切り離し、Inertiaの表示用データへの変換を担う。 |
 
 Appが必要な操作をtraitで宣言し、実装を外から渡す。新しい保存処理を追加する場合も、Appが必要な読み書きの契約を決め、SQLiteの実装はInfraに置く。Laravelの型やDBの行をDomainに持ち込まない。
@@ -102,9 +102,9 @@ cargo test --locked
 cargo run --locked
 ```
 
-2回目以降は `web/` で `cargo run --locked` を実行し、[ローカル画面](http://127.0.0.1:8000/)を開く。HostとOriginはこのアドレスを前提とする。「Scan this Mac」を押すと OS 情報と対象パッケージの導入情報を読み取り、試行を SQLite に記録する。再読み込みでは保存済みの履歴だけを参照する。取得できなかった場合も直近の成功値と時刻を確認できる。脆弱性の有無はまだ判定しない。フロントエンドを変更したら `npm run build` で再生成する。
+2回目以降は `web/` で `cargo run --locked` を実行し、[ローカル画面](http://127.0.0.1:8000/)を開く。HostとOriginはこのアドレスを前提とする。「Scan this Mac」を押すと OS 情報と対象パッケージの導入情報を読み取り、試行を SQLite に記録する。再読み込みでは保存済みの履歴だけを参照する。取得できなかった場合も直近の成功値と時刻を確認できる。[公開データの同期](#公開データの同期)は情報源ごとに別操作で行う。フロントエンドを変更したら `npm run build` で再生成する。
 
-保存先は `web/.env` の `DATABASE_URL` で指定する。既定値は `sqlite://storage/stacklens.sqlite?mode=rwc` で、相対パスはアプリケーションのベースディレクトリから解決する。初回スキャン時にテーブルを作成する。
+保存先は `web/.env` の `DATABASE_URL` で指定する。既定値は `sqlite://storage/stacklens.sqlite?mode=rwc` で、相対パスはアプリケーションのベースディレクトリから解決する。初回スキャンまたは同期時にテーブルを作成する。
 
 [Homebrew の収集処理](../crates/infra/src/homebrew.rs) は macOS の `/opt/homebrew` と `/usr/local` にある `Cellar/composer` を調べる。対象は homebrew/core の安定版で、`INSTALL_RECEIPT.json` の版と配置先が一致し、実体を確認できたものに限る。独自の配置は探索しない。非対応の形式や読めない記録は未確認とし、brew・PHP・Composer は起動しない。
 
@@ -159,6 +159,12 @@ Homebrew の公式 Formula で確認した安定版が対象。端末の時計�
 
 - PHP 7 以降はメジャー・マイナーで照合する。[PHP 公式のサポート表](https://www.php.net/supported-versions.php) に対応する [endoflife.date の PHP データ](https://endoflife.date/php) を利用する。StackLens では通常サポートとセキュリティ修正の各期限を当日まで有効とし、翌日から状態を切り替える。
 - Node.js は v4 以降のメジャーごとに [公式スケジュール](https://github.com/nodejs/Release#release-schedule) を利用する。`maintenance` 当日からメンテナンス、`end` 当日から [EOL](https://nodejs.org/en/about/eol) として扱う。メンテナンス開始日が未定なら終了前のフェーズは不明とする。
+
+## macOS の更新候補
+
+[SOFA v2](https://sofa.macadmins.io/feed/) の macOS データで、最新のスキャン結果を `Latest` と `SecurityReleases` の版・`AllBuilds` の組に照合する。スキャン失敗時に以前のビルドを流用しない。既知の組で同じメジャーに新しい版があれば更新候補とし、上位メジャーの最新版を移行候補として別に示す。ビルド番号の大小では新旧を判定しない。古いリリースなどでビルド情報がない場合は判定できない。
+
+対象機種や個別の提供状況は未確認。実際の適用可否は Mac のソフトウェアアップデートと [Apple の公開情報](https://support.apple.com/en-us/100100) で確認する。StackLens は更新を実行しない。
 
 ## 判定と優先順位
 

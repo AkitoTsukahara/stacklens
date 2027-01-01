@@ -8,6 +8,7 @@ pub mod export;
 pub mod history;
 pub mod report;
 pub mod runtime;
+pub mod updates;
 use stacklens_domain::MacOsRelease;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

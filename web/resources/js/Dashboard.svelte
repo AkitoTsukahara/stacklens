@@ -29,7 +29,9 @@
         warnings: { message: string, paths: string[] }[]
       }
   type Inventory = { copies: Copy[], gaps: { path: string, reason: string }[] }
+  type Release = { version: string, builds: string[] }
   type Checks = {
+    os: { reason: string, sameSeries: Release | null, migration: Release | null } | null
     checkedAt: number
     runtimes: {
       name: string, version: string | null, path: string, series: string | null, status: string,
@@ -132,6 +134,19 @@
           <p>Last successful scan · {formatTime(observedAt)}</p>
         {/if}
         <p><strong>macOS {version}</strong> · Build {build}</p>
+        {#if checks?.os}
+          <p>{checks.os.reason}</p>
+          {#if checks.os.sameSeries}
+            <p><strong>Same-series update</strong> · macOS {checks.os.sameSeries.version} · {checks.os.sameSeries.builds.join(', ')}</p>
+          {/if}
+          {#if checks.os.migration}
+            <p><strong>Major upgrade</strong> · macOS {checks.os.migration.version} · {checks.os.migration.builds.join(', ')}</p>
+          {/if}
+          {#if checks.os.sameSeries || checks.os.migration}
+            <p class="warning">Candidates only. Check model compatibility and availability in Software Update.</p>
+          {/if}
+          <small>Checked {formatTime(checks.checkedAt)} · <a href="#source-macos">SOFA and last sync</a></small>
+        {/if}
       {/if}
     </section>
     {#if syncFailed}

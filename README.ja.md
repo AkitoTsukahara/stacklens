@@ -4,7 +4,7 @@ StackLensは、開発者が自分のMacと個人のGitHubリポジトリを見�
 
 [English](README.md) · [プロダクトの設計方針](docs/README.md)
 
-> **初期プロトタイプ**　macOS、HomebrewのFormula、Composer本体、Composerとnpmのグローバルパッケージをスキャンし、履歴を端末内に保存できます。2回分の差分表示と、選択した時点のCycloneDX JSON出力に対応しています。Composer 本体は公開情報を手動同期して実体ごとにオフライン照合できます。PHP と Node.js の系列別サポート期限も確認できます。GitHub アカウント連携は計画中です。配布版はまだありません。
+> **初期プロトタイプ**　macOS、HomebrewのFormula、Composer本体、Composerとnpmのグローバルパッケージをスキャンし、履歴を端末内に保存できます。2回分の差分表示と、選択した時点のCycloneDX JSON出力に対応しています。Composer 本体は公開情報を手動同期して実体ごとにオフライン照合できます。PHP と Node.js の系列別サポート期限、macOS の更新候補も確認できます。GitHub アカウント連携は計画中です。配布版はまだありません。
 
 ## どれから更新すればいい？
 
