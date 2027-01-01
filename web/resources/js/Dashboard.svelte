@@ -30,6 +30,11 @@
       }
   type Inventory = { copies: Copy[], gaps: { path: string, reason: string }[] }
   type Checks = {
+    checkedAt: number
+    runtimes: {
+      name: string, version: string | null, path: string, series: string | null, status: string,
+      source: 'php' | 'node', transition: string | null, end: string | null
+    }[]
     sources: {
       id: string, title: string, url: string, attemptedAt: number | null,
       syncedAt: number | null, stale: boolean, error: string | null, generation: string | null
@@ -206,6 +211,28 @@
         {/if}
       {/if}
     </section>
+    {#if checks?.runtimes.length}
+      <section>
+        <h2>Runtime support</h2>
+        <small>Upstream schedules · {new Date(checks.checkedAt * 1000).toISOString().slice(0, 10)} UTC</small>
+        {#each checks.runtimes as runtime}
+          <article>
+            <div class="summary">
+              <strong>{runtime.name} {runtime.version ?? 'Version unknown'}</strong>
+              <span class={{ warning: ['Unknown', 'End of life'].includes(runtime.status) }}>{runtime.status}</span>
+            </div>
+            <code>{runtime.path}</code>
+            {#if runtime.source === 'php'}
+              <p>Active through {runtime.transition ?? 'unknown'} · Security fixes through {runtime.end ?? 'unknown'}</p>
+            {:else}
+              <p>Maintenance from {runtime.transition ?? 'unknown'} · End of life {runtime.end ?? 'unknown'}</p>
+            {/if}
+            <small>{runtime.series ? 'Series ' + runtime.series : 'Series unknown'} ·
+              <a href={'#source-' + runtime.source}>Source and last sync</a></small>
+          </article>
+        {/each}
+      </section>
+    {/if}
     {#if groups.length}
       <section>
         <h2>Installed packages</h2>

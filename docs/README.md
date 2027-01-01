@@ -153,6 +153,13 @@ HTTP の回帰テストは `web/` で `npm run build`、`cargo build --locked`�
 - 固定 URL に対し `/usr/bin/curl` で HTTPS GET を行う。設定ファイル・環境変数・認証・リダイレクトを使わず、上限は 25 秒、4 MiB。接続先には IP アドレスや取得対象の製品名が伝わる。端末の資産情報は送らない。失敗時は SQLite の前回成功分を維持する。
 - 自動テストは固定データを使う。実際の公開元との互換性を確認するときのみ、ルートで `cargo test --locked -p stacklens-infra check_live_feeds -- --ignored --nocapture` を実行する。
 
+## ランタイムのサポート期限
+
+Homebrew の公式 Formula で確認した安定版が対象。端末の時計から UTC の基準日を渡し、閲覧時に保存済みの予定と比較する。期限や系列が不明、開始前、未同期の場合はサポート中と判定しない。個別の脆弱性や配布元の延長サポートは扱わない。
+
+- PHP 7 以降はメジャー・マイナーで照合する。[PHP 公式のサポート表](https://www.php.net/supported-versions.php) に対応する [endoflife.date の PHP データ](https://endoflife.date/php) を利用する。StackLens では通常サポートとセキュリティ修正の各期限を当日まで有効とし、翌日から状態を切り替える。
+- Node.js は v4 以降のメジャーごとに [公式スケジュール](https://github.com/nodejs/Release#release-schedule) を利用する。`maintenance` 当日からメンテナンス、`end` 当日から [EOL](https://nodejs.org/en/about/eol) として扱う。メンテナンス開始日が未定なら終了前のフェーズは不明とする。
+
 ## 判定と優先順位
 
 | 判断材料 | 用途 |

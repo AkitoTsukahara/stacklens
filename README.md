@@ -4,7 +4,7 @@ StackLens is a planned local-first security dashboard for developers. Its goal i
 
 [日本語](README.ja.md) · [Product design (Japanese)](docs/README.md)
 
-> **Early prototype** · The dashboard records macOS, Homebrew formulae, Composer installations and global Composer and npm packages locally. Compare two scans or export a saved inventory as CycloneDX JSON. Sync Composer advisories manually to check each installation offline. GitHub account integration is planned. No installable release is available.
+> **Early prototype** · The dashboard records macOS, Homebrew formulae, Composer installations and global Composer and npm packages locally. Compare two scans or export a saved inventory as CycloneDX JSON. Sync Composer advisories manually to check each installation offline. Check PHP and Node.js support dates by release line. GitHub account integration is planned. No installable release is available.
 
 ## What needs an update?
 
