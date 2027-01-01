@@ -1,7 +1,7 @@
 mod collections;
 use rusqlite::{Connection, OpenFlags, Row, params};
 use stacklens_app::collection::Collection;
-use stacklens_app::history::{Attempt, HistoryError, OsHistory, ScanLog};
+use stacklens_app::history::{Attempt, HistoryError, OsHistory, ScanLog, ScanTime};
 use stacklens_app::{Inventory, ReadError};
 use stacklens_domain::MacOsRelease;
 use std::path::Path;
@@ -100,6 +100,22 @@ impl ScanLog for SqliteLog {
         collections::load(&self.0, id).map_err(|_| HistoryError)
     }
 
+    fn scans_through(&self, latest: i64) -> Result<Vec<ScanTime>, HistoryError> {
+        self.0
+            .prepare("SELECT id, unix_seconds FROM os_scans WHERE id <= ? ORDER BY id DESC")
+            .and_then(|mut query| {
+                query
+                    .query_map([latest], |row| {
+                        Ok(ScanTime {
+                            id: row.get(0)?,
+                            unix_seconds: row.get(1)?,
+                        })
+                    })?
+                    .collect()
+            })
+            .map_err(|_| HistoryError)
+    }
+
     fn history(&self) -> Result<Option<OsHistory>, HistoryError> {
         // One statement gives both IDs a single snapshot, even during another scan.
         let mut stmt = self
@@ -142,6 +158,13 @@ impl ScanLog for SqliteLog {
 mod tests {
     use super::*;
     use stacklens_app::history::contract::check_history;
+
+    #[test]
+    fn compares_saved_scans() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let mut log = SqliteLog::open(file.path()).unwrap();
+        stacklens_app::history::contract::check_comparison(&mut log);
+    }
 
     #[test]
     fn read_only_view_does_not_create_files_or_hide_corruption() {

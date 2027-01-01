@@ -21,6 +21,12 @@ pub struct OsHistory {
 #[derive(Debug, PartialEq, Eq)]
 pub struct HistoryError;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScanTime {
+    pub id: i64,
+    pub unix_seconds: i64,
+}
+
 pub trait ScanLog {
     /// Append exactly one attempt. The assigned ID orders attempts even if the clock changes.
     fn append(
@@ -32,6 +38,9 @@ pub trait ScanLog {
     ) -> Result<i64, HistoryError>;
 
     fn collections(&self, id: i64) -> Result<Vec<Collection>, HistoryError>;
+
+    /// Newest first, up to the latest ID displayed by this reader.
+    fn scans_through(&self, latest: i64) -> Result<Vec<ScanTime>, HistoryError>;
 
     /// Read both results from the same snapshot. Only an empty log returns Ok(None).
     fn history(&self) -> Result<Option<OsHistory>, HistoryError>;
@@ -108,6 +117,19 @@ mod tests {
             self.collections.get(&id).cloned().ok_or(HistoryError)
         }
 
+        fn scans_through(&self, latest: i64) -> Result<Vec<ScanTime>, HistoryError> {
+            Ok(self
+                .attempts
+                .iter()
+                .rev()
+                .filter(|a| a.id <= latest)
+                .map(|a| ScanTime {
+                    id: a.id,
+                    unix_seconds: a.unix_seconds,
+                })
+                .collect())
+        }
+
         fn history(&self) -> Result<Option<OsHistory>, HistoryError> {
             if self.unavailable {
                 return Err(HistoryError);
@@ -168,6 +190,7 @@ mod tests {
     #[test]
     fn memory_log_preserves_the_last_success() {
         let mut log = MemoryLog::default();
+        super::contract::check_comparison(&mut MemoryLog::default());
         super::contract::check_history(&mut log);
         super::contract::check_collections(&mut log);
     }
@@ -300,5 +323,91 @@ pub mod contract {
             vec![brew.0, manual.0, empty.0]
         );
         assert_eq!(log.collections(next + 1), Err(HistoryError));
+    }
+
+    pub fn check_comparison(log: &mut impl ScanLog) {
+        use crate::collection::{Failure, Gap};
+        use crate::comparison::{Selection, Uncertain, compare_composer};
+        use stacklens_domain::asset::{Asset, Installation};
+
+        let mut sources = [
+            Collection {
+                source: "homebrew/composer".into(),
+                observations: Observations::default(),
+            },
+            Collection {
+                source: "manual/composer".into(),
+                observations: Observations::default(),
+            },
+        ];
+        sources[1].observations.assets.push(Asset {
+            name: "composer".into(),
+            installation: Installation::Manual,
+            path: "/tools/composer".into(),
+            aliases: vec![],
+            preferred: false,
+            version: Some("2.0.0".into()),
+            evidence: "manifest".into(),
+        });
+        let first = log
+            .append("fixture", 200, Inventory::Unsupported, &sources)
+            .unwrap();
+        assert!(matches!(
+            compare_composer(log, first, None).unwrap().result,
+            Selection::FirstScan
+        ));
+        let second = log
+            .append("fixture", 100, Inventory::Unsupported, &sources)
+            .unwrap();
+        sources[1].observations.assets.clear();
+        sources[1].observations.gaps.push(Gap {
+            path: "/tools/composer".into(),
+            reason: Failure::Unreadable,
+        });
+        let third = log
+            .append("fixture", 100, Inventory::Unsupported, &sources)
+            .unwrap();
+        let same = compare_composer(log, second, None).unwrap();
+        assert_eq!(
+            same.scans,
+            [
+                ScanTime {
+                    id: second,
+                    unix_seconds: 100
+                },
+                ScanTime {
+                    id: first,
+                    unix_seconds: 200
+                }
+            ]
+        );
+        assert!(
+            matches!(same.result,Selection::Compared{diff,gaps,..} if diff == Default::default() && gaps.is_empty())
+        );
+        let selected = compare_composer(log, third, Some((first, third))).unwrap();
+        let Selection::Compared {
+            before,
+            after,
+            diff,
+            gaps,
+        } = selected.result
+        else {
+            panic!()
+        };
+        assert_eq!((before, after), (first, third));
+        assert!(diff.changes.is_empty());
+        assert_eq!(
+            diff.uncertain,
+            [Uncertain::NotChecked("/tools/composer".into())]
+        );
+        assert_eq!(gaps.len(), 1);
+        assert_eq!(gaps[0].scan, third);
+        assert_eq!(gaps[0].gap.as_ref().unwrap().reason, Failure::Unreadable);
+        for invalid in [(first, third + 1), (second, first), (first, first)] {
+            assert!(matches!(
+                compare_composer(log, third, Some(invalid)).unwrap().result,
+                Selection::Invalid
+            ));
+        }
     }
 }
