@@ -19,7 +19,19 @@ impl Collector for NpmGlobals {
             }
         }
         roots.extend(["/opt/homebrew".into(), "/usr/local".into()]);
-        scan_roots(roots, inspect)
+        let nvm = crate::projects::tools::nvm_prefixes();
+        if let Ok(prefixes) = &nvm {
+            roots.extend(prefixes.iter().cloned());
+        }
+        let mut observations = scan_roots(roots, inspect);
+        if nvm.is_err() {
+            gap(
+                &mut observations,
+                Path::new("~/.nvm/versions/node"),
+                Failure::Unreadable,
+            )
+        }
+        observations
     }
 }
 

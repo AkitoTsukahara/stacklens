@@ -1,4 +1,5 @@
 use crate::history::HistoryError;
+pub use stacklens_domain::selectors::{Resolution, Selection};
 pub type Result<T> = std::result::Result<T, HistoryError>;
 
 pub struct Project {
@@ -7,6 +8,7 @@ pub struct Project {
     pub active: bool,
 }
 pub struct Snapshot {
+    pub selections: Vec<Selection>,
     pub at: i64,
     pub head: Option<String>,
     pub locks: Vec<Lock>,
@@ -50,6 +52,7 @@ mod tests {
                 at,
                 head: None,
                 locks: vec![],
+                selections: vec![],
             }
         }
     }

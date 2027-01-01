@@ -233,3 +233,11 @@ Infra に rustix と sha2 を追加。標準のパス検査と open を分ける
 Public data の Packagist / npm で [OSV のエコシステム別 ZIP](https://google.github.io/osv.dev/data/) を個別に同期する。大容量のため手動のみ。上限は順に 64 / 384 MiB、180 秒。標準ライブラリと flate2 には ZIP コンテナの解析がないため、Infra に zip の Deflate 対応のみ追加。ディスクに展開せず 50 万項目、GHSA 1 件 1 MiB、展開合計 128 MiB、抽出後 4 MiB を上限とする。
 
 対象は撤回されていない GHSA の [OSV ranges](https://ossf.github.io/osv-schema/) の SEMVER / ECOSYSTEM。導入版と last_affected は含み fixed は含まない。エコシステム・名前の完全一致と安定版の3要素で判定する。比較不能、列挙版のみ、データなしは未確認。MAL 等の他の ID は対象外。該当なしはこの範囲での結果。端末スキャンのグローバル環境とプロジェクトごとの直近の観測を、保存済みの公開情報でオフライン照合する。過去の入力はスキャン履歴・同期世代ごとの抽出データに保持。再同期失敗は前回成功分を維持する。
+
+### プロジェクト指定と導入済みツール
+
+プロジェクト直下の各設定 64 KiB、全体で指定128件、ツール別に配置先の直下256項目まで。数字1〜3要素と先頭 v を読み、版ディレクトリ直下の bin/php または bin/node の通常ファイルを確認。実行せず、配置名に基づく観測に限る。完全一致でも利用中かは不明。部分指定、複数候補、動的指定、別名、未導入は未確認。親設定、優先順位、環境変数による配置変更、フックは解決しない。
+
+- [mise](https://mise.jdx.dev/directories.html) の mise.toml / .mise.toml の [tools] 内の php・node の文字列または配列と ~/.local/share/mise/installs/{php,node}。コメントや複数行文字列を設定と誤認しないよう、標準ライブラリにない TOML 構文解析を Infra の toml に限定して追加。
+- [asdf](https://asdf-vm.com/manage/configuration.html) と共有可能な .tool-versions の php・nodejs（node も許容）を記載順に ~/.asdf/installs/{php,nodejs} と比較する。ファイルから管理元を断定しない。
+- [nvm](https://github.com/nvm-sh/nvm#nvmrc) の .nvmrc と ~/.nvm/versions/node を比較。端末スキャンでは確認した Node.js の各 prefix を既存の npm グローバル収集にも渡す。

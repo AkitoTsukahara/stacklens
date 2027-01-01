@@ -57,9 +57,23 @@ pub fn props(log: &SqliteLog) -> projects::Result<Vec<Value>> {
 let packages=l.packages.into_iter().map(|p|json!({"name":p.name,"version":p.version,"position":p.position,"dev":p.dev})).collect::<Vec<_>>();
 json!({"name":l.name,"digest":l.digest,"state":l.state,"packages":packages})})
                     .collect::<Vec<_>>();
-                json!({"at":s.at,"head":s.head,"locks":locks})
+                let tools=s.selections.into_iter().map(tool_props).collect::<Vec<_>>();
+                json!({"at":s.at,"head":s.head,"locks":locks,"tools":tools})
             });
             Ok(json!({"id":p.id.to_string(),"root":p.root,"active":p.active,"latest":latest}))
         })
         .collect()
+}
+
+fn tool_props(t: projects::Selection) -> Value {
+    use projects::Resolution::*;
+    let status = match t.resolution() {
+        Unsupported => "Unverified · unreadable, dynamic or unsupported selector",
+        Incomplete => "Unverified · incomplete directory scan",
+        Missing => "Unverified · no matching installation observed",
+        Ambiguous => "Unverified · multiple candidates",
+        Partial => "Unverified · partial selector",
+        Observed => "Exact installation observed",
+    };
+    json!({"file":t.file,"tool":t.tool,"manager":t.manager,"installed":t.installed,"requested":t.requested,"candidates":t.candidates(),"status":status})
 }
