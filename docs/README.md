@@ -4,7 +4,7 @@
 
 [開発ロードマップと完了条件](ROADMAP.md) · [実装・テストの指針](../AGENTS.md)
 
-StackLensは、個人の開発者が「何を使っているか」「何から更新するか」「更新で解消したか」を自分の端末で確認するためのツールを目指す。現時点ではmacOSのバージョンとビルド番号を読み取り、最新の試行と直近の成功を表示できる。Homebrew 版と手動配置の Composer の検出結果も端末内に保存する。以下の製品機能は、[実装済みの範囲](#開発環境)を除き計画段階にある。
+StackLensは、個人の開発者が「何を使っているか」「何から更新するか」「更新で解消したか」を自分の端末で確認するためのツールを目指す。macOS、Homebrew、Composer 本体、Composer と npm のグローバル環境を棚卸しし、保存した結果の比較と SBOM 出力ができる。以下の製品機能は、[実装済みの範囲](#開発環境)を除き計画段階にある。
 
 ## 判断の単位
 
@@ -102,7 +102,7 @@ cargo test --locked
 cargo run --locked
 ```
 
-2回目以降は `web/` で `cargo run --locked` を実行し、[ローカル画面](http://127.0.0.1:8000/)を開く。HostとOriginはこのアドレスを前提とする。「Scan this Mac」を押すと OS 情報と Composer の導入情報を読み取り、試行を SQLite に記録する。再読み込みでは保存済みの履歴だけを参照する。取得できなかった場合も直近の成功値と時刻を確認できる。脆弱性の有無はまだ判定しない。フロントエンドを変更したら `npm run build` で再生成する。
+2回目以降は `web/` で `cargo run --locked` を実行し、[ローカル画面](http://127.0.0.1:8000/)を開く。HostとOriginはこのアドレスを前提とする。「Scan this Mac」を押すと OS 情報と対象パッケージの導入情報を読み取り、試行を SQLite に記録する。再読み込みでは保存済みの履歴だけを参照する。取得できなかった場合も直近の成功値と時刻を確認できる。脆弱性の有無はまだ判定しない。フロントエンドを変更したら `npm run build` で再生成する。
 
 保存先は `web/.env` の `DATABASE_URL` で指定する。既定値は `sqlite://storage/stacklens.sqlite?mode=rwc` で、相対パスはアプリケーションのベースディレクトリから解決する。初回スキャン時にテーブルを作成する。
 
@@ -121,6 +121,16 @@ cargo run --locked
 「Package changes」は直近 2 回を比較する。「From」と「To」で保存順に 2 件を選んで「Compare」を押すと、上の最新の棚卸しを維持したまま比較対象だけが変わる。初回は比較対象がないと表示する。
 
 [差分の判定](../crates/domain/src/diff.rs)では Homebrew はインストール先と Formula、製品名の組、手動配置は実体の絶対パスを使う。別名や PATH 優先順だけの変更は数えない。手動配置の追加・消失を示すには、もう一方のスキャンでその実体パスの不在を確認した記録が必要。古い記録に不在情報がない場合、複数版で対応が曖昧な場合や収集できなかった範囲は未確認とする。変更が 0 件でも未確認の範囲が残ることがある。脆弱性の解消は判定しない。
+
+### SBOM の出力
+
+「Export SBOM」の「Saved scan」で 1 回分の記録を選び、「Download JSON」を押す。`GET /sbom?scan=<ID>` は指定した時点のローカル DB だけを読み、[CycloneDX 1.6 JSON](https://cyclonedx.org/docs/1.6/json/) を `stacklens.cdx.json` として返す。再スキャンや外部への送信は行わない。存在しない ID と、記録はあるが確認できた資産が 0 件の状態を区別する。後者は空の components 配列になる。
+
+[App の出力項目](../crates/app/src/export.rs)は製品種別、名前、確認できた版に限定する。[Web の変換](../web/src/sbom.rs)で各実体にファイル内の連番を割り当てる。同じ版の別コピーも別々に残す。識別可能な製品は [Homebrew](https://github.com/package-url/purl-spec/blob/main/types/brew-definition.json)、[Composer](https://github.com/package-url/purl-spec/blob/main/types/composer-definition.json)、[npm](https://github.com/package-url/purl-spec/blob/main/types/npm-definition.json) などの PURL を付ける。外部 tap の所有者やパスを出力せず、版が不明な場合や開発ブランチ名の場合は version を省略する。パッケージ名には非公開の組織名が含まれる可能性があるため、共有前に内容を確認する。未確認の場所は画面で確認する。
+
+### HTTP の検証
+
+[公式スキーマと参照先](../web/tests/cyclonedx-1.6/README.md)はテスト用に固定し、[ダウンロード結果](../web/tests/sbom.mjs)を Ajv でオフライン検証する。パスや認証情報の混入、Host・Origin の拒否、DB の変更がないことも検査する。
 
 HTTP の回帰テストは `web/` で `npm run build`、`cargo build --locked`、`node --test tests/dashboard.mjs` の順に実行する。専用の一時ディレクトリとポートでサーバーを起動し、リクエストの拒否、保存、再起動、障害時の表示用データを確認する。
 

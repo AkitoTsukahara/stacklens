@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
+import { checkSbom } from './sbom.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const host = '127.0.0.1:8000'
@@ -107,6 +108,7 @@ test('only a local, session-protected POST records a scan', async t => {
   assert.equal((await post({ origin: 'https://example.org' })).status, 403)
   assert.equal((await send('/scans', { origin, 'sec-fetch-site': 'same-origin' }, 'POST')).status, 403)
   assert.equal((await post({ 'x-xsrf-token': 'invalid' })).status, 403)
+  assert.equal((await send('/sbom?scan=1')).status, 404)
   assert.equal(existsSync(file), false)
 
   const accepted = await post()
@@ -143,10 +145,10 @@ test('only a local, session-protected POST records a scan', async t => {
     db.exec(`INSERT INTO collections(id, scan_id, source) VALUES
         (901, 3, 'homebrew/composer'), (902, 3, 'manual/composer');
       INSERT INTO assets(id, collection_id, name, path, version, evidence, installation, prefix, formula)
-        VALUES (901, 901, 'composer', '/brew/composer', '2.8.1', 'receipt', 'homebrew', '/brew', 'composer'),
-               (902, 902, 'composer', '/manual/composer', '2.8.1', 'PHAR', 'manual', NULL, NULL);
-      INSERT INTO asset_aliases(asset_id, path) VALUES (901, '/bin/composer');
-      INSERT INTO path_choices(asset_id) VALUES (901);
+        VALUES (-901, 901, 'composer', '/brew/composer', '2.8.1', 'receipt', 'homebrew', '/brew', 'composer'),
+               (-902, 902, 'composer', '/manual/composer', '2.8.1', 'PHAR', 'manual', NULL, NULL);
+      INSERT INTO asset_aliases(asset_id, path) VALUES (-901, '/bin/composer');
+      INSERT INTO path_choices(asset_id) VALUES (-901);
       INSERT INTO collection_gaps(collection_id, path, reason) VALUES (902, '/broken', 'broken_link');`)
     const { copies, gaps } = (await dashboard()).composer
     assert.equal(copies.length, 2)
@@ -162,10 +164,10 @@ test('only a local, session-protected POST records a scan', async t => {
         (903, 4, 'homebrew/composer'), (904, 4, 'manual/composer'),
         (905, 5, 'homebrew/composer'), (906, 5, 'manual/composer');
       INSERT INTO assets(collection_id, name, path, version, evidence, installation, prefix, formula)
-        SELECT 903, name, '/brew/new/composer', '2.8.2', evidence, installation, prefix, formula FROM assets WHERE id=901
-        UNION ALL SELECT 904, name, path, version, evidence, installation, prefix, formula FROM assets WHERE id=902
-        UNION ALL SELECT 905, name, '/brew/new/composer', '2.8.2', evidence, installation, prefix, formula FROM assets WHERE id=901
-        UNION ALL SELECT 906, name, path, version, evidence, installation, prefix, formula FROM assets WHERE id=902;`)
+        SELECT 903, name, '/brew/new/composer', '2.8.2', evidence, installation, prefix, formula FROM assets WHERE id=-901
+        UNION ALL SELECT 904, name, path, version, evidence, installation, prefix, formula FROM assets WHERE id=-902
+        UNION ALL SELECT 905, name, '/brew/new/composer', '2.8.2', evidence, installation, prefix, formula FROM assets WHERE id=-901
+        UNION ALL SELECT 906, name, path, version, evidence, installation, prefix, formula FROM assets WHERE id=-902;`)
     const latest = (await dashboard()).comparison
     assert.equal(latest.state, 'compared')
     assert.deepEqual([latest.before, latest.after], ['4', '5'])
@@ -195,14 +197,16 @@ test('only a local, session-protected POST records a scan', async t => {
     const legacy = (await dashboard('/?before=3&after=5')).comparison
     assert.equal(legacy.changes.length, 1)
     assert.ok(legacy.warnings.some(w => w.message.includes('Source not scanned')))
+    await checkSbom(send, db)
     db.exec("CREATE TRIGGER refuse BEFORE INSERT ON os_scans BEGIN SELECT RAISE(ABORT, 'full'); END")
     assert.equal((await post()).status, 303)
     assert.equal((await dashboard()).saveFailed, true)
     assert.equal((await dashboard()).saveFailed, false)
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM os_scans').get().n, 5)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM os_scans').get().n, 7)
   } finally {
     db.close()
   }
   writeFileSync(file, 'corrupt database')
   assert.equal((await dashboard()).status, 'unreadable')
+  assert.equal((await send('/sbom?scan=2')).status, 500)
 })

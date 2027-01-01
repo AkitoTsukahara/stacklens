@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod comparison;
+mod sbom;
 
 use laravel::config::database::Source;
 use laravel::foundation::ApplicationBuilder;
@@ -30,6 +31,7 @@ pub fn configure() -> ApplicationBuilder {
                 .web(|router| {
                     router.get("/", index);
                     router.post("/scans", scan);
+                    router.get("/sbom", sbom::download);
                 })
                 .health("/up");
         })

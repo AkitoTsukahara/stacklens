@@ -4,7 +4,7 @@ StackLensは、開発者が自分のMacと個人のGitHubリポジトリを見�
 
 [English](README.md) · [プロダクトの設計方針](docs/README.md)
 
-> **初期プロトタイプ**　macOSのバージョンとビルド番号、Homebrew版と手動配置のComposerをスキャンし、端末内に履歴を保存できます。過去2回分を選んでComposerの変更を確認できます。脆弱性照合とGitHub連携は計画中です。配布版はまだありません。
+> **初期プロトタイプ**　macOS、HomebrewのFormula、Composer本体、Composerとnpmのグローバルパッケージをスキャンし、履歴を端末内に保存できます。2回分の差分表示と、選択した時点のCycloneDX JSON出力に対応しています。脆弱性照合とGitHub連携は計画中です。配布版はまだありません。
 
 ## どれから更新すればいい？
 
