@@ -84,6 +84,7 @@ jobs:
           test "$(uname -m)" = "${{ matrix.arch }}"
           shasum -a 256 dist/*.tar.gz
           scripts/release/smoke.sh dist/*.tar.gz "$GITHUB_SHA"
+          node scripts/release/accept.mjs dist/*.tar.gz
 
   provenance:
     needs: verify
