@@ -1,9 +1,22 @@
 //! Observations describe installations, not unique package names.
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Manager {
+    Composer,
+    Npm,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Installation {
-    Homebrew { prefix: String, formula: String },
+    Homebrew {
+        prefix: String,
+        formula: String,
+    },
     Manual,
+    Global {
+        manager: Manager,
+        environment: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,6 +44,9 @@ impl Asset {
             && match &self.installation {
                 Installation::Homebrew { prefix, formula } => present(prefix) && present(formula),
                 Installation::Manual => true,
+                Installation::Global { environment, .. } => {
+                    present(environment) && self.aliases.is_empty() && !self.preferred
+                }
             }
     }
 }

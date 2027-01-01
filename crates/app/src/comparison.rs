@@ -76,7 +76,8 @@ fn group_snapshot(
     };
     let data = collection.observations;
     let snapshot = Snapshot {
-        homebrew_checked: true,
+        checked_environments: data.checked_environments,
+        homebrew_checked: source == crate::collection::FORMULAE,
         homebrew_gaps: data.gaps.iter().map(|g| g.path.clone()).collect(),
         assets: data.assets,
         ..Default::default()

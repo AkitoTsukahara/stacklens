@@ -200,6 +200,7 @@ mod tests {
     fn memory_log_preserves_the_last_success() {
         let mut log = MemoryLog::default();
         super::contract::check_comparison(&mut MemoryLog::default());
+        super::contract::check_global_packages(&mut MemoryLog::default());
         super::contract::check_history(&mut log);
         super::contract::check_collections(&mut log);
     }
@@ -290,6 +291,7 @@ pub mod contract {
                     version: Some("2".into()),
                     evidence: "receipt".into(),
                 }],
+                checked_environments: Default::default(),
                 absent: Default::default(),
                 gaps: vec![],
             },
@@ -306,6 +308,7 @@ pub mod contract {
                     version: None,
                     evidence: "PHAR manifest".into(),
                 }],
+                checked_environments: Default::default(),
                 absent: ["/fixture/missing".into()].into(),
                 gaps: vec![Gap {
                     path: "/fixture/private".into(),
@@ -332,6 +335,58 @@ pub mod contract {
             vec![brew.0, manual.0, empty.0]
         );
         assert_eq!(log.collections(next + 1), Err(HistoryError));
+    }
+
+    pub fn check_global_packages(log: &mut impl ScanLog) {
+        use crate::collection::{COMPOSER_GLOBAL, NPM_GLOBAL};
+        use crate::comparison::{Change, Selection, compare_inventory};
+        use stacklens_domain::asset::{Asset, Installation, Manager};
+        for (manager, source, name) in [
+            (Manager::Composer, COMPOSER_GLOBAL, "vendor/tool"),
+            (Manager::Npm, NPM_GLOBAL, "@scope/tool"),
+        ] {
+            let packages = |version: &str| Collection {
+                source: source.into(),
+                observations: Observations {
+                    assets: ["/one", "/two"]
+                        .into_iter()
+                        .map(|env| Asset {
+                            name: name.into(),
+                            installation: Installation::Global {
+                                manager,
+                                environment: env.into(),
+                            },
+                            path: format!("{env}/{name}"),
+                            aliases: vec![],
+                            preferred: false,
+                            version: Some(if env == "/one" {
+                                version.into()
+                            } else {
+                                "1.0.0".into()
+                            }),
+                            evidence: "fixture".into(),
+                        })
+                        .collect(),
+                    checked_environments: ["/one".into(), "/two".into()].into(),
+                    ..Default::default()
+                },
+            };
+            let a = log
+                .append("fixture", 1, Inventory::Unsupported, &[packages("1.0.0")])
+                .unwrap();
+            let b = log
+                .append("fixture", 2, Inventory::Unsupported, &[packages("1.1.0")])
+                .unwrap();
+            assert_eq!(log.collections(a).unwrap(), [packages("1.0.0")]);
+            let Selection::Compared { diff, .. } =
+                compare_inventory(log, b, Some((a, b))).unwrap().result
+            else {
+                panic!()
+            };
+            assert!(
+                matches!(&diff.changes[..],[Change::Updated{before,after}] if before.path==format!("/one/{name}") && after.version.as_deref()==Some("1.1.0"))
+            );
+        }
     }
 
     pub fn check_comparison(log: &mut impl ScanLog) {

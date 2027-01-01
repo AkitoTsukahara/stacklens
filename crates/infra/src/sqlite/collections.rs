@@ -1,6 +1,6 @@
 use rusqlite::{Connection, Error, Result, Transaction, params};
 use stacklens_app::collection::{Collection, Failure, Gap, Observations};
-use stacklens_domain::asset::{Asset, Installation};
+use stacklens_domain::asset::{Asset, Installation, Manager};
 
 pub(super) fn insert(tx: &Transaction<'_>, scan: i64, collections: &[Collection]) -> Result<()> {
     let mut asset_row = tx.prepare(
@@ -23,6 +23,17 @@ pub(super) fn insert(tx: &Transaction<'_>, scan: i64, collections: &[Collection]
                     ("homebrew", Some(prefix), Some(formula))
                 }
                 Installation::Manual => ("manual", None, None),
+                Installation::Global {
+                    manager,
+                    environment,
+                } => {
+                    let kind = match manager {
+                        Manager::Composer => "composer",
+                        Manager::Npm => "npm",
+                    };
+                    tx.execute("INSERT INTO global_packages (collection_id, manager, environment, name, version, path, evidence) VALUES (?, ?, ?, ?, ?, ?, ?)",params![id,kind,environment,asset.name,asset.version,asset.path,asset.evidence])?;
+                    continue;
+                }
             };
             let asset_id = asset_row.insert(params![
                 id,
@@ -40,6 +51,12 @@ pub(super) fn insert(tx: &Transaction<'_>, scan: i64, collections: &[Collection]
             for alias in &asset.aliases {
                 alias_row.execute(params![asset_id, alias])?;
             }
+        }
+        for path in &collection.observations.checked_environments {
+            tx.execute(
+                "INSERT INTO checked_environments (collection_id, path) VALUES (?, ?)",
+                params![id, path],
+            )?;
         }
         for path in &collection.observations.absent {
             tx.execute(
@@ -81,6 +98,13 @@ pub(super) fn load(db: &Connection, scan: i64) -> Result<Vec<Collection>> {
                 observations: Observations {
                     assets: assets(&tx, id)?,
                     gaps: gaps(&tx, id)?,
+                    checked_environments: if tx.table_exists(None, "checked_environments")? {
+                        tx.prepare("SELECT path FROM checked_environments WHERE collection_id = ?")?
+                            .query_map([id], |row| row.get::<_, String>(0))?
+                            .collect::<Result<_>>()?
+                    } else {
+                        Default::default()
+                    },
                     absent: if tx.table_exists(None, "absent_paths")? {
                         tx.prepare("SELECT path FROM absent_paths WHERE collection_id = ?")?
                             .query_map([id], |row| row.get::<_, String>(0))?
@@ -138,6 +162,29 @@ fn assets(db: &Connection, collection: i64) -> Result<Vec<Asset>> {
                 .ok_or(Error::InvalidQuery)?
                 .aliases
                 .push(alias);
+        }
+    }
+    if db.table_exists(None, "global_packages")? {
+        let mut query=db.prepare("SELECT manager, environment, name, version, path, evidence FROM global_packages WHERE collection_id = ? ORDER BY id")?;
+        let mut rows = query.query([collection])?;
+        while let Some(row) = rows.next()? {
+            let manager = match row.get::<_, String>(0)?.as_str() {
+                "composer" => Manager::Composer,
+                "npm" => Manager::Npm,
+                _ => return Err(Error::InvalidQuery),
+            };
+            assets.push(Asset {
+                installation: Installation::Global {
+                    manager,
+                    environment: row.get(1)?,
+                },
+                name: row.get(2)?,
+                version: row.get(3)?,
+                path: row.get(4)?,
+                evidence: row.get(5)?,
+                preferred: false,
+                aliases: vec![],
+            });
         }
     }
     if !assets.iter().all(Asset::is_complete) {
@@ -201,6 +248,7 @@ mod tests {
         let partial = Collection {
             source: "partial".into(),
             observations: Observations {
+                checked_environments: Default::default(),
                 absent: Default::default(),
                 assets: vec![],
                 gaps: vec![Gap {
