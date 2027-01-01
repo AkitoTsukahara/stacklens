@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod global;
 pub mod homebrew;
 mod metadata;
 mod path;

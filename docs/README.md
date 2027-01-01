@@ -114,6 +114,8 @@ cargo run --locked
 
 「Installed packages」では両方の Cellar を走査し、安定版の Formula と同梱ツールを一覧表示する。Composer は専用欄にのみ表示する。公式の PHP、Node.js はバージョン付き Formula も個別に追跡する。[Node.js の Formula](https://github.com/Homebrew/homebrew-core/blob/HEAD/Formula/n/node.rb) に含まれる npm は keg の `libexec/lib/node_modules/npm` または `lib/node_modules/npm` の package.json で名前と版を確認できた場合に表示する。実行中の npm の版を示すものではない。Cask、HEAD 版、独自の Homebrew prefix は対象外。
 
+[Composer のグローバル環境](../crates/infra/src/global/composer.rs) は `COMPOSER_HOME`、`$XDG_CONFIG_HOME/composer`、`~/.composer`、`~/.config/composer` と、`STACKLENS_COMPOSER_HOMES` にコロン区切りで指定した絶対ディレクトリを調べる。各環境の `vendor/composer/installed.json` に記載されたパッケージと依存先が対象。表示するパスは根拠ファイルを指す。独自の vendor ディレクトリや認証設定は読まず、Composer やプラグインは実行しない。環境を読み切れない場合はパッケージの消失を断定しない。
+
 「Package changes」は直近 2 回を比較する。「From」と「To」で保存順に 2 件を選んで「Compare」を押すと、上の最新の棚卸しを維持したまま比較対象だけが変わる。初回は比較対象がないと表示する。
 
 [差分の判定](../crates/domain/src/diff.rs)では Homebrew はインストール先と Formula、製品名の組、手動配置は実体の絶対パスを使う。別名や PATH 優先順だけの変更は数えない。手動配置の追加・消失を示すには、もう一方のスキャンでその実体パスの不在を確認した記録が必要。古い記録に不在情報がない場合、複数版で対応が曖昧な場合や収集できなかった範囲は未確認とする。変更が 0 件でも未確認の範囲が残ることがある。脆弱性の解消は判定しない。

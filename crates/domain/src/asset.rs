@@ -6,6 +6,31 @@ pub enum Manager {
     Npm,
 }
 
+impl Manager {
+    pub fn valid_name(self, name: &str) -> bool {
+        fn part(s: &str) -> bool {
+            s.starts_with(|c: char| c.is_ascii_alphanumeric())
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+        }
+        if name.len() > 214 {
+            return false;
+        }
+        match self {
+            Self::Composer => name
+                .split_once('/')
+                .is_some_and(|(vendor, pkg)| part(vendor) && part(pkg)),
+            Self::Npm => {
+                part(name)
+                    || name
+                        .strip_prefix('@')
+                        .and_then(|s| s.split_once('/'))
+                        .is_some_and(|(scope, pkg)| part(scope) && part(pkg))
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Installation {
     Homebrew {
