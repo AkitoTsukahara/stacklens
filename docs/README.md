@@ -116,6 +116,8 @@ cargo run --locked
 
 [Composer のグローバル環境](../crates/infra/src/global/composer.rs) は `COMPOSER_HOME`、`$XDG_CONFIG_HOME/composer`、`~/.composer`、`~/.config/composer` と、`STACKLENS_COMPOSER_HOMES` にコロン区切りで指定した絶対ディレクトリを調べる。各環境の `vendor/composer/installed.json` に記載されたパッケージと依存先が対象。表示するパスは根拠ファイルを指す。独自の vendor ディレクトリや認証設定は読まず、Composer やプラグインは実行しない。環境を読み切れない場合はパッケージの消失を断定しない。
 
+[npm のグローバルパッケージ](../crates/infra/src/global/npm.rs) は [prefix 直下の配置規則](https://docs.npmjs.com/cli/v11/configuring-npm/folders/) に従い、`/opt/homebrew`、`/usr/local`、`NPM_CONFIG_PREFIX`、`npm_config_prefix` と `STACKLENS_NPM_PREFIXES`（コロン区切りの絶対ディレクトリ）を対象とする。`lib/node_modules` 直下とスコープ直下の package.json を読み、npm 本体、入れ子の依存先、.npmrc は収集しない。リンク先のパッケージは未確認とし、スクリプトは起動しない。Composer と npm はそれぞれ最大 64 環境を調べ、環境ごとに Composer は 8,192 パッケージ、npm はスコープを含む 4,096 エントリまでとする。
+
 「Package changes」は直近 2 回を比較する。「From」と「To」で保存順に 2 件を選んで「Compare」を押すと、上の最新の棚卸しを維持したまま比較対象だけが変わる。初回は比較対象がないと表示する。
 
 [差分の判定](../crates/domain/src/diff.rs)では Homebrew はインストール先と Formula、製品名の組、手動配置は実体の絶対パスを使う。別名や PATH 優先順だけの変更は数えない。手動配置の追加・消失を示すには、もう一方のスキャンでその実体パスの不在を確認した記録が必要。古い記録に不在情報がない場合、複数版で対応が曖昧な場合や収集できなかった範囲は未確認とする。変更が 0 件でも未確認の範囲が残ることがある。脆弱性の解消は判定しない。

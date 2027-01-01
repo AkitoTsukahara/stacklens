@@ -12,7 +12,7 @@ use stacklens_app::collection::{Failure, Installation, Manager, Observations};
 use stacklens_app::history::{DeviceHistory, HistoryError, latest_inventory, scan_device};
 use stacklens_app::{Inventory, ReadError};
 use stacklens_infra::SystemRelease;
-use stacklens_infra::global::ComposerGlobals;
+use stacklens_infra::global::{ComposerGlobals, NpmGlobals};
 use stacklens_infra::homebrew::{Formulae, HomebrewComposer};
 use stacklens_infra::phar::ComposerPhars;
 use stacklens_infra::sqlite::SqliteLog;
@@ -90,6 +90,7 @@ async fn scan(request: Request) -> laravel::Result<Redirect> {
                         &ComposerPhars,
                         &Formulae,
                         &ComposerGlobals,
+                        &NpmGlobals,
                     ]
                 } else {
                     &[]
