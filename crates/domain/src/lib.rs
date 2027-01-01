@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod advisory;
 
 pub mod asset;
 pub mod diff;

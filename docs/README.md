@@ -140,6 +140,10 @@ HTTP の回帰テストは `web/` で `npm run build`、`cargo build --locked`�
 
 リポジトリの依存関係と端末で確認した実体は別々に保持する。同じアドバイザリから影響先を横断して参照できるようにし、取得日時と対象リビジョンを表示する。権限不足や機能の無効化で取得できない場合は未確認とする。IssueやPRの作成、アラートの変更は行わない。
 
+## Composer 本体の照合
+
+[Composer 公式の GHSA-9hpw-685q-356f](https://github.com/composer/composer/security/advisories/GHSA-9hpw-685q-356f) と [Composer の版の規則](https://getcomposer.org/doc/articles/versions.md) を基に、Composer エコシステムの `composer/composer` の安定版を数値で比較する。開始を含み上限を含まない区間を系列別に保持し、例では 2.9.6 から 2.11.4 未満が該当する。グローバル依存や別の Formula は対象外。手動配置は上流版に基づく判定とし、実際の利用条件やファイルの真正性は確認しない。Homebrew 版が範囲内でも個別の修正状況が不明なら判定不能とする。配布元の修正を示す情報の自動取得は未対応。
+
 ## 判定と優先順位
 
 | 判断材料 | 用途 |
