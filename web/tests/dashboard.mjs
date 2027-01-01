@@ -1,3 +1,4 @@
+import { checkDecisions } from './decisions.mjs'
 import { gzipSync } from 'node:zlib'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -332,39 +333,11 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.deepEqual([sofa.stale, sofa.error, sofa.syncedAt], [true, 'Download failed', 700])
     db.exec("UPDATE os_scans SET outcome='unsupported',version=NULL,build=NULL WHERE id=5")
     assert.equal((await dashboard()).checks.os, null)
-    const decide = async changes => {
-      const body = JSON.stringify({scan:hit.scan,generation:hit.generation,path:hit.path,advisory:advisory.id,
-        status:'planned',reason:'fixture', ...changes})
-      const response = await post({'content-type':'application/json'}, '/decisions', body)
-      assert.equal(response.status,303)
-      return dashboard()
-    }
-    for (const bad of [{status:'invalid'}, {status:'accepted'}, {status:'accepted',reason:'  ',review:'2099-01-01'},
-        {status:'accepted',review:'2000-02-02'}, {path:'/wrong'}, {advisory:'GHSA-other'}, {generation:'1'}, {scan:'3'}]) {
-      const result = await decide(bad)
-      assert.deepEqual(result.checks.decisions, [])
-      assert.doesNotMatch(result.decisionMessage, /Decision saved/)
-    }
-    feed[0].vulnerabilities[0].vulnerable_version_range = '>=2.0.0,<2.9.0'
-    feed[0].vulnerabilities[0].patched_versions = '2.9.0'
-    db.prepare("UPDATE catalogs SET payload=? WHERE id='composer'").run(Buffer.from(JSON.stringify(feed)))
-    const statuses = ['open','investigating','planned','accepted','false_positive','done']
-    for (const status of statuses) {
-      const result = await decide({status,review:status==='accepted'?'2099-01-01':null})
-      assert.match(result.decisionMessage, /Decision saved/)
-    }
-    await stop()
-    await start()
-    const history = (await dashboard()).checks
-    assert.deepEqual(history.decisions.map(d=>d.status),statuses.toReversed())
-    assert.ok(history.decisions.every(d=>d.path===hit.path && d.reason==='fixture'))
-    assert.equal(history.composer[0].findings[0].id,advisory.id)
-    assert.equal(history.composer[1].status,'Affected')
-    db.exec("CREATE TRIGGER reject_decision BEFORE INSERT ON decisions BEGIN SELECT RAISE(ABORT,'full'); END")
-    const refused = await decide({})
-    assert.equal(refused.checks.decisions.length,6)
-    assert.match(refused.decisionMessage,/Could not save/)
+    await checkDecisions({ post, dashboard, db, stop, start, hit, advisory, feed })
     await checkSbom(send, db)
+    const missing = (await dashboard()).checks
+    assert.deepEqual(missing.rechecks.map(c=>c.observations[0].status),['Not verified','Not verified'])
+    assert.equal(missing.decisions[0].status,'done')
     db.exec("CREATE TRIGGER refuse BEFORE INSERT ON os_scans BEGIN SELECT RAISE(ABORT, 'full'); END")
     assert.equal((await post()).status, 303)
     assert.equal((await dashboard()).saveFailed, true)

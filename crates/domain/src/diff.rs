@@ -2,7 +2,7 @@
 use crate::asset::{Asset, Installation, Manager};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Snapshot {
     pub assets: Vec<Asset>,
     pub homebrew_checked: bool,

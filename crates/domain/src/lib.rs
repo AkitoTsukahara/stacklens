@@ -7,6 +7,7 @@ pub mod diff;
 pub mod priority;
 pub mod support;
 pub mod updates;
+pub mod verification;
 /// Keep version and build together. A partial observation cannot identify a release.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MacOsRelease {

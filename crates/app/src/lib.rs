@@ -13,6 +13,7 @@ pub mod priority;
 pub mod report;
 pub mod runtime;
 pub mod updates;
+pub mod verification;
 use stacklens_domain::MacOsRelease;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -30,7 +30,11 @@ pub struct ScanGap {
     pub gap: Option<Gap>,
 }
 
-fn snapshot(scan: i64, collections: Vec<Collection>, gaps: &mut Vec<ScanGap>) -> Snapshot {
+pub(crate) fn snapshot(
+    scan: i64,
+    collections: Vec<Collection>,
+    gaps: &mut Vec<ScanGap>,
+) -> Snapshot {
     let mut snapshot = Snapshot::default();
     for source in ["homebrew/composer", "manual/composer"] {
         let Some(collection) = collections.iter().find(|c| c.source == source) else {

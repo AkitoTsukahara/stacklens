@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Rechecks, { type Recheck } from './Rechecks.svelte'
   import Decision, { labels, type Entry } from './Decision.svelte'
   import { router } from '@inertiajs/svelte'
 
@@ -41,6 +42,7 @@
     }[]
     versions: Record<'brew' | 'phar', string[] | null>
     decisions: Entry[] | null
+    rechecks: Recheck[] | null
     checkedAt: number
     runtimes: {
       name: string, version: string | null, path: string, series: string | null, status: string,
@@ -310,6 +312,15 @@
         {/if}
       {/if}
     </section>
+    {#if checks?.rechecks === null}
+      <p role="alert">Could not verify the history of earlier findings.</p>
+    {:else if checks?.rechecks.length}
+      <section>
+        <h2>Recheck history</h2>
+        <small>{@render sourceLink('composer', 'Composer advisories and last sync')}</small>
+        <Rechecks rechecks={checks.rechecks} decisions={checks.decisions} />
+      </section>
+    {/if}
     {#if checks?.decisions === null}
       <p role="alert">Decision history is unreadable.</p>
     {:else if checks?.decisions.length}
@@ -380,7 +391,7 @@
     {/if}
     {#if comparison}
       <section>
-        <h2>Package changes</h2>
+        <h2 id="changes">Package changes</h2>
         {#if comparison.state === 'first'}
           <p>No earlier scan to compare. Scan again to see changes.</p>
         {:else if comparison.state === 'invalid'}

@@ -4,6 +4,7 @@ mod checks;
 mod comparison;
 mod decisions;
 mod sbom;
+mod verification;
 
 use laravel::config::database::Source;
 use laravel::foundation::ApplicationBuilder;

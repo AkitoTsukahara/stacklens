@@ -25,6 +25,9 @@ impl CatalogStore for SqliteLog {
         result: Result<&[u8], SyncError>,
     ) -> Result<(), StoreError> {
         let tx = self.0.transaction().map_err(|_| StoreError)?;
+        if id == "composer" && result.is_ok() {
+            super::checkpoints::seal(&tx).map_err(|_| StoreError)?;
+        }
         match result {
             Ok(bytes) => tx.execute(
                 "INSERT INTO catalogs(id,attempted_at,generation,origin,synced_at,payload)
