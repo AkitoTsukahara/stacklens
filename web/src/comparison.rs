@@ -31,8 +31,8 @@ pub(super) fn props(view: Comparison) -> Value {
         })
         .collect();
     match view.result {
-        Selection::FirstScan => json!({"state":"first"}),
-        Selection::Invalid => json!({"state":"invalid"}),
+        Selection::FirstScan => json!({"state":"first","scans":scans}),
+        Selection::Invalid => json!({"state":"invalid","scans":scans}),
         Selection::Compared {
             before,
             after,

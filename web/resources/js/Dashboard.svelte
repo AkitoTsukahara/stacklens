@@ -11,7 +11,8 @@
     evidence: string
   }
   type Comparison =
-    | { state: 'first' | 'invalid' | 'unreadable' }
+    | { state: 'unreadable' }
+    | { state: 'first' | 'invalid', scans: { id: string, at: number }[] }
     | {
         state: 'compared'
         scans: { id: string, at: number }[]
@@ -230,6 +231,23 @@
             </div>
           {/if}
         {/if}
+      </section>
+    {/if}
+    {#if comparison && comparison.state !== 'unreadable'}
+      <section>
+        <h2>Export SBOM</h2>
+        <p>Download a saved inventory as CycloneDX 1.6 JSON.</p>
+        <form method="get" action="/sbom">
+          <label>Saved scan
+            <select name="scan" required>
+              {#each comparison.scans as scan}
+                <option value={scan.id}>#{scan.id} · {formatTime(scan.at)}</option>
+              {/each}
+            </select>
+          </label>
+          <button type="submit">Download JSON</button>
+        </form>
+        <small>Includes package names and known versions. Local paths are excluded. Review private package names before sharing.</small>
       </section>
     {/if}
   </div>
