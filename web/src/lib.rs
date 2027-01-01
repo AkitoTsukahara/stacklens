@@ -5,9 +5,10 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::http::{Next, Response, middleware};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use stacklens_app::history::{HistoryError, OsHistory, scan_os};
+use stacklens_app::history::{HistoryError, OsHistory, scan_device};
 use stacklens_app::{Inventory, ReadError};
 use stacklens_infra::SystemRelease;
+use stacklens_infra::homebrew::HomebrewComposer;
 use stacklens_infra::sqlite::SqliteLog;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -76,7 +77,13 @@ async fn scan(request: Request) -> laravel::Result<Redirect> {
                 .duration_since(UNIX_EPOCH)
                 .map_err(|_| HistoryError)?
                 .as_secs();
-            scan_os(&SystemRelease, &mut log, seconds as i64)
+            let collectors: &[&dyn stacklens_app::collection::Collector] =
+                if cfg!(target_os = "macos") {
+                    &[&HomebrewComposer]
+                } else {
+                    &[]
+                };
+            scan_device(&SystemRelease, collectors, &mut log, seconds as i64)
         }
     })
     .await

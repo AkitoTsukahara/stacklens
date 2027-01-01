@@ -110,6 +110,8 @@ test('only a local, session-protected POST records a scan', async t => {
   const db = new DatabaseSync(file)
   try {
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM os_scans').get().n, 1)
+    const sources = db.prepare('SELECT source FROM collections').all().map(row => row.source)
+    assert.deepEqual(sources, process.platform === 'darwin' ? ['homebrew/composer'] : [])
     db.exec(`INSERT INTO os_scans(source, unix_seconds, outcome, version, build)
       VALUES ('fixture', 100, 'observed', '15.1', '24B83'), ('fixture', 200, 'invalid_output', NULL, NULL)`)
     const failed = await dashboard()

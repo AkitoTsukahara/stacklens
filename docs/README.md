@@ -4,7 +4,7 @@
 
 [開発ロードマップと完了条件](ROADMAP.md) · [実装・テストの指針](../AGENTS.md)
 
-StackLensは、個人の開発者が「何を使っているか」「何から更新するか」「更新で解消したか」を自分の端末で確認するためのツールを目指す。現時点ではmacOSのバージョンとビルド番号を読み取り、最新の試行と直近の成功を表示できる。以下の製品機能は、[実装済みの範囲](#開発環境)を除き計画段階にある。
+StackLensは、個人の開発者が「何を使っているか」「何から更新するか」「更新で解消したか」を自分の端末で確認するためのツールを目指す。現時点ではmacOSのバージョンとビルド番号を読み取り、最新の試行と直近の成功を表示できる。Homebrew 版 Composer の検出結果も端末内に保存する。以下の製品機能は、[実装済みの範囲](#開発環境)を除き計画段階にある。
 
 ## 判断の単位
 
@@ -102,9 +102,11 @@ cargo test --locked
 cargo run --locked
 ```
 
-2回目以降は `web/` で `cargo run --locked` を実行し、[ローカル画面](http://127.0.0.1:8000/)を開く。HostとOriginはこのアドレスを前提とする。「Scan this Mac」を押すと OS 情報を読み取り、試行を SQLite に記録する。再読み込みでは保存済みの履歴だけを参照する。取得できなかった場合も直近の成功値と時刻を確認できる。脆弱性の有無はまだ判定しない。フロントエンドを変更したら `npm run build` で再生成する。
+2回目以降は `web/` で `cargo run --locked` を実行し、[ローカル画面](http://127.0.0.1:8000/)を開く。HostとOriginはこのアドレスを前提とする。「Scan this Mac」を押すと OS 情報と Homebrew 版 Composer の導入情報を読み取り、試行を SQLite に記録する。再読み込みでは保存済みの履歴だけを参照する。取得できなかった場合も直近の成功値と時刻を確認できる。脆弱性の有無はまだ判定しない。フロントエンドを変更したら `npm run build` で再生成する。
 
 保存先は `web/.env` の `DATABASE_URL` で指定する。既定値は `sqlite://storage/stacklens.sqlite?mode=rwc` で、相対パスはアプリケーションのベースディレクトリから解決する。初回スキャン時にテーブルを作成する。
+
+[Homebrew の収集処理](../crates/infra/src/homebrew.rs) は macOS の `/opt/homebrew` と `/usr/local` にある `Cellar/composer` を調べる。対象は homebrew/core の安定版で、`INSTALL_RECEIPT.json` の版と配置先が一致し、実体を確認できたものに限る。独自の配置は探索しない。非対応の形式や読めない記録は未確認とし、brew・PHP・Composer は起動しない。実体ごとの画面表示は [#7](https://github.com/AkitoTsukahara/stacklens/issues/7) で追加する。
 
 HTTP の回帰テストは `web/` で `npm run build`、`cargo build --locked`、`node --test tests/dashboard.mjs` の順に実行する。専用の一時ディレクトリとポートでサーバーを起動し、リクエストの拒否、保存、再起動、障害時の表示用データを確認する。
 

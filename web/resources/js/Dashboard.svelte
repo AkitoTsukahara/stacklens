@@ -50,6 +50,7 @@
     {/if}
     <small>Vulnerability and update checks have not run.</small>
   </section>
+  <small>Scans macOS and Homebrew installations of Composer. Results stay on this Mac.</small>
   <button type="button" onclick={scan} disabled={scanning}>
     {scanning ? 'Scanning…' : 'Scan this Mac'}
   </button>
@@ -67,7 +68,7 @@
   p { font-size: 1.25rem; margin: .5rem 0; }
   small { display: block; margin-top: .5rem; }
   [role=alert] { color: #962e18; font-size: 1rem; }
-  button { font: inherit; font-weight: 600; background: #006859; color: white; border: 0; border-radius: .45rem; padding: .65rem 1rem; cursor: pointer; }
+  button { margin-top: .75rem; font: inherit; font-weight: 600; background: #006859; color: white; border: 0; border-radius: .45rem; padding: .65rem 1rem; cursor: pointer; }
   button:hover { background: #004d41; }
   button:disabled { cursor: wait; opacity: .7; }
 </style>
