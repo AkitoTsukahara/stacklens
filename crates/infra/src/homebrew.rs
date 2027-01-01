@@ -1,9 +1,10 @@
 //! Read local Homebrew receipts without starting brew, PHP or Composer.
 
+use crate::metadata::{directory, entries, gap, json};
 use stacklens_app::collection::{Collector, Failure, Gap, Observations};
 use stacklens_domain::asset::{Asset, Installation};
 use std::fs;
-use std::io::{ErrorKind, Read};
+use std::io::ErrorKind;
 use std::path::Path;
 
 pub struct HomebrewComposer;
@@ -89,15 +90,7 @@ fn inspect(prefix: &Path, keg: &Path) -> Result<Asset, Failure> {
             return Err(Failure::InvalidMetadata);
         }
     }
-    let mut bytes = Vec::new();
-    fs::File::open(receipt)
-        .and_then(|file| file.take(MAX_RECEIPT + 1).read_to_end(&mut bytes))
-        .map_err(|_| Failure::Unreadable)?;
-    if bytes.len() as u64 > MAX_RECEIPT {
-        return Err(Failure::LimitExceeded);
-    }
-    let data: serde_json::Value =
-        serde_json::from_slice(&bytes).map_err(|_| Failure::InvalidMetadata)?;
+    let data = json(&receipt, MAX_RECEIPT)?;
     let source = &data["source"];
     if source["tap"] != "homebrew/core" || source["spec"] != "stable" {
         return Err(Failure::UnsupportedFormat);
@@ -114,7 +107,7 @@ fn inspect(prefix: &Path, keg: &Path) -> Result<Asset, Failure> {
         .rsplit_once('_')
         .filter(|(_, rev)| !rev.is_empty() && rev.bytes().all(|b| b.is_ascii_digit()))
         .map_or(dir, |(base, _)| base);
-    if version != upstream || !super::stable_composer_version(version) {
+    if version != upstream || !super::numeric_triplet(version) {
         return Err(Failure::InvalidMetadata);
     }
     let alias = prefix.join("bin/composer");
@@ -135,6 +128,162 @@ fn inspect(prefix: &Path, keg: &Path) -> Result<Asset, Failure> {
         version: Some(version.to_owned()),
         evidence: format!("homebrew/core/composer {dir} · INSTALL_RECEIPT.json"),
     })
+}
+
+pub struct Formulae;
+
+impl Collector for Formulae {
+    fn source(&self) -> &str {
+        "homebrew/formulae"
+    }
+
+    fn collect(&self) -> Observations {
+        formulae(&[Path::new("/opt/homebrew"), Path::new("/usr/local")])
+    }
+}
+
+fn formulae(prefixes: &[&Path]) -> Observations {
+    let mut out = Observations::default();
+    'prefix: for &prefix in prefixes {
+        let cellar = prefix.join("Cellar");
+        for path in [prefix, cellar.as_path()] {
+            match directory(path) {
+                Ok(true) => (),
+                Ok(false) => continue 'prefix,
+                Err(e) => {
+                    gap(&mut out, path, e);
+                    continue 'prefix;
+                }
+            }
+        }
+        for rack in entries(&mut out, &cellar, 8192) {
+            let Some(formula) = rack.file_name().and_then(|s| s.to_str()) else {
+                gap(&mut out, &rack, Failure::UnsupportedFormat);
+                continue;
+            };
+            // The dedicated Composer collector also resolves its executable and aliases.
+            if formula == "composer" || formula.starts_with('.') {
+                continue;
+            }
+            if !matches!(directory(&rack), Ok(true)) {
+                gap(&mut out, &rack, Failure::UnsupportedFormat);
+                continue;
+            }
+            for keg in entries(&mut out, &rack, 64) {
+                match inspect_formula(prefix, formula, &keg) {
+                    Err(e) => gap(&mut out, &keg, e),
+                    Ok(asset) => {
+                        if asset.name == "Node.js" {
+                            match bundled_npm(&keg, &asset.installation) {
+                                Ok(Some(npm)) => out.assets.push(npm),
+                                Ok(None) => (),
+                                Err((path, reason)) => gap(&mut out, &path, reason),
+                            }
+                        }
+                        out.assets.push(asset);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn inspect_formula(prefix: &Path, formula: &str, keg: &Path) -> Result<Asset, Failure> {
+    if !directory(keg)? {
+        return Err(Failure::Unreadable);
+    }
+    let data = json(&keg.join("INSTALL_RECEIPT.json"), 1024 * 1024)?;
+    let source = &data["source"];
+    let tap = source["tap"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or(Failure::InvalidMetadata)?;
+    if source["spec"] != "stable" {
+        return Err(Failure::UnsupportedFormat);
+    }
+    let version = source["versions"]["stable"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or(Failure::InvalidMetadata)?;
+    let dir = keg
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or(Failure::InvalidMetadata)?;
+    if dir != version
+        && !dir
+            .strip_prefix(version)
+            .and_then(|tail| tail.strip_prefix('_'))
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Err(Failure::InvalidMetadata);
+    }
+    let base = formula
+        .split_once('@')
+        .filter(|(_, series)| {
+            series
+                .split('.')
+                .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        })
+        .map_or(formula, |(base, _)| base);
+    let name = match (tap, base) {
+        ("homebrew/core", "node") => "Node.js",
+        ("homebrew/core", "php") => "PHP",
+        _ => formula,
+    };
+    let id = if tap == "homebrew/core" {
+        formula.to_owned()
+    } else {
+        format!("{tap}/{formula}")
+    };
+    Ok(Asset {
+        name: name.into(),
+        installation: Installation::Homebrew {
+            prefix: prefix.to_string_lossy().into_owned(),
+            formula: id,
+        },
+        path: keg.to_str().ok_or(Failure::InvalidMetadata)?.into(),
+        aliases: vec![],
+        preferred: false,
+        version: Some(version.into()),
+        evidence: format!("{tap}/{formula} {dir} · INSTALL_RECEIPT.json"),
+    })
+}
+
+fn bundled_npm(
+    keg: &Path,
+    installation: &Installation,
+) -> Result<Option<Asset>, (std::path::PathBuf, Failure)> {
+    'location: for relative in ["libexec/lib/node_modules/npm", "lib/node_modules/npm"] {
+        let mut path = keg.to_path_buf();
+        for part in relative.split('/') {
+            path.push(part);
+            if !directory(&path).map_err(|e| (path.clone(), e))? {
+                continue 'location;
+            }
+        }
+        let file = path.join("package.json");
+        let pkg = json(&file, 1024 * 1024).map_err(|e| (file.clone(), e))?;
+        let Some(version) = pkg["version"]
+            .as_str()
+            .filter(|v| super::numeric_triplet(v))
+        else {
+            return Err((file, Failure::InvalidMetadata));
+        };
+        if pkg["name"] != "npm" {
+            return Err((file, Failure::InvalidMetadata));
+        }
+        return Ok(Some(Asset {
+            name: "npm".into(),
+            installation: installation.clone(),
+            path: path.to_string_lossy().into_owned(),
+            aliases: vec![],
+            preferred: false,
+            version: Some(version.into()),
+            evidence: format!("{relative}/package.json"),
+        }));
+    }
+    Ok(None)
 }
 
 #[cfg(test)]
@@ -241,5 +390,57 @@ mod tests {
         fs::rename(&receipt, &external).unwrap();
         std::os::unix::fs::symlink(external, receipt).unwrap();
         assert_eq!(inspect(root.path(), &keg), Err(Failure::InvalidMetadata));
+    }
+
+    fn formula(prefix: &Path, name: &str, version: &str) -> PathBuf {
+        let dir = prefix.join("Cellar").join(name).join(version);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("INSTALL_RECEIPT.json"),serde_json::json!({"source":{"tap":"homebrew/core","spec":"stable","versions":{"stable":version}}}).to_string()).unwrap();
+        dir
+    }
+
+    #[test]
+    fn separates_series_and_uses_the_npm_manifest_only() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fixture(root, "2.8.1");
+        formula(root, "php", "8.4.0");
+        formula(root, "php@8.3", "8.3.1");
+        formula(root, "node@22", "22.2.1");
+        formula(root, "libfoo", "1.1");
+        let node = formula(root, "node", "24.0.0");
+        let npm = node.join("libexec/lib/node_modules/npm");
+        fs::create_dir_all(&npm).unwrap();
+        fs::write(
+            npm.join("package.json"),
+            r#"{"name":"npm","version":"11.0.1"}"#,
+        )
+        .unwrap();
+        let broken = formula(root, "broken", "1");
+        fs::write(broken.join("INSTALL_RECEIPT.json"), "bad").unwrap();
+        let result = formulae(&[root]);
+        assert_eq!(result.gaps.len(), 1);
+        let rows: Vec<_> = result
+            .assets
+            .iter()
+            .map(|a| (a.name.as_str(), a.version.as_deref().unwrap()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("libfoo", "1.1"),
+                ("npm", "11.0.1"),
+                ("Node.js", "24.0.0"),
+                ("Node.js", "22.2.1"),
+                ("PHP", "8.4.0"),
+                ("PHP", "8.3.1")
+            ]
+        );
+        assert_ne!(result.assets[4].installation, result.assets[5].installation);
+        fs::write(npm.join("package.json"), r#"{"name":"npm"}"#).unwrap();
+        let result = formulae(&[root]);
+        assert_eq!(result.gaps.len(), 2);
+        assert!(result.assets.iter().all(|a| a.name != "npm"));
+        assert_eq!(result.assets.len(), 5);
     }
 }

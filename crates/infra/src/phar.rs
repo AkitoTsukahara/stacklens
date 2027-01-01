@@ -202,7 +202,7 @@ fn parse(bytes: &[u8]) -> Result<Option<String>, Failure> {
     let version = declarations
         .next()
         .and_then(|s| s.strip_prefix('\'')?.strip_suffix("';"))
-        .filter(|v| super::stable_composer_version(v));
+        .filter(|v| super::numeric_triplet(v));
     Ok(if declarations.next().is_none() {
         version.map(str::to_owned)
     } else {
