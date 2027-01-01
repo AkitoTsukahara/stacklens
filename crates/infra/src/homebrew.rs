@@ -112,12 +112,7 @@ fn inspect(prefix: &Path, keg: &Path) -> Result<Asset, Failure> {
         .rsplit_once('_')
         .filter(|(_, rev)| !rev.is_empty() && rev.bytes().all(|b| b.is_ascii_digit()))
         .map_or(dir, |(base, _)| base);
-    if version != upstream
-        || version.split('.').count() != 3
-        || version
-            .split('.')
-            .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()))
-    {
+    if version != upstream || !super::stable_composer_version(version) {
         return Err(Failure::InvalidMetadata);
     }
     let alias = prefix.join("bin/composer");

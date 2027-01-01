@@ -1,9 +1,17 @@
 #![forbid(unsafe_code)]
 
 pub mod homebrew;
+pub mod phar;
 pub mod sqlite;
 use stacklens_app::{ReadError, ReleaseSource};
 use stacklens_domain::MacOsRelease;
+
+fn stable_composer_version(v: &str) -> bool {
+    v.len() <= 64
+        && v.split('.').count() == 3
+        && v.split('.')
+            .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
 
 pub struct SystemRelease;
 
