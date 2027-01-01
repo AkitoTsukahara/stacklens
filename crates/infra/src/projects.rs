@@ -42,7 +42,8 @@ fn read(path: &Path, limit: u64) -> Result<Vec<u8>, &'static str> {
             return Err("Unsafe path");
         };
         if parts.peek().is_some() {
-            dir = openat(&dir, name, dir_flags, Mode::empty()).map_err(error)?;
+            dir = openat(&dir, name, dir_flags, Mode::empty())
+                .map_err(|_| "Directory unavailable or unsafe")?;
         } else {
             let file = File::from(openat(&dir, name, flags, Mode::empty()).map_err(error)?);
             if !file.metadata().is_ok_and(|m| m.is_file()) {
@@ -100,5 +101,34 @@ impl WorkingTree for Local {
             locks: locks.into(),
             selections: tools::collect(root),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn missing_folder_and_replaced_root_are_not_empty_projects() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("app");
+        std::fs::create_dir(&root).unwrap();
+        let selected = resolve(root.to_str().unwrap()).unwrap();
+        std::fs::remove_dir(&root).unwrap();
+        assert!(
+            Local
+                .observe(&selected, 10)
+                .locks
+                .iter()
+                .all(|l| l.state.contains("unavailable"))
+        );
+        std::fs::write(tmp.path().join("composer.lock"), "{}").unwrap();
+        std::os::unix::fs::symlink(tmp.path(), &root).unwrap();
+        assert!(
+            Local
+                .observe(&selected, 11)
+                .locks
+                .iter()
+                .all(|l| l.digest.is_none())
+        );
     }
 }

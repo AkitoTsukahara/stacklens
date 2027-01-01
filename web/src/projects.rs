@@ -50,14 +50,8 @@ pub fn props(log: &SqliteLog) -> projects::Result<Vec<Value>> {
         .into_iter()
         .map(|p| {
             let latest = log.latest(p.id)?.map(|s| {
-                let locks = s
-                    .locks
-                    .into_iter()
-                    .map(|l| {
-let packages=l.packages.into_iter().map(|p|json!({"name":p.name,"version":p.version,"position":p.position,"dev":p.dev})).collect::<Vec<_>>();
-json!({"name":l.name,"digest":l.digest,"state":l.state,"packages":packages})})
-                    .collect::<Vec<_>>();
-                let tools=s.selections.into_iter().map(tool_props).collect::<Vec<_>>();
+                let locks = s.locks.into_iter().map(lock_props).collect::<Vec<_>>();
+                let tools = s.selections.into_iter().map(tool_props).collect::<Vec<_>>();
                 json!({"at":s.at,"head":s.head,"locks":locks,"tools":tools})
             });
             Ok(json!({"id":p.id.to_string(),"root":p.root,"active":p.active,"latest":latest}))
@@ -76,4 +70,13 @@ fn tool_props(t: projects::Selection) -> Value {
         Observed => "Exact installation observed",
     };
     json!({"file":t.file,"tool":t.tool,"manager":t.manager,"installed":t.installed,"requested":t.requested,"candidates":t.candidates(),"status":status})
+}
+
+fn lock_props(lock: projects::Lock) -> Value {
+    let packages = lock
+        .packages
+        .into_iter()
+        .map(|p| json!({"name":p.name,"version":p.version,"position":p.position,"dev":p.dev}))
+        .collect::<Vec<_>>();
+    json!({"name":lock.name,"digest":lock.digest,"state":lock.state,"packages":packages})
 }

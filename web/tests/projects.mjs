@@ -53,5 +53,23 @@ export async function checkProjects({cwd, post, dashboard, db, cache}) {
   assert.notEqual(changed.latest.locks[0].digest,one.latest.locks[0].digest)
   assert.equal(disabled.active,false)
   assert.equal(db.prepare('SELECT COUNT(*) n FROM project_scans').get().n,3)
+  // Same Composer product in two working trees and two independent global environments.
+  const c = join(cwd,'third')
+  mkdirSync(c)
+  writeFileSync(join(c,'composer.lock'),lock('2.0.0'))
+  writeFileSync(join(a,'composer.lock'),lock('1.0.1'))
+  await update('add',c)
+  await update('scan')
+  db.exec(`INSERT INTO collections(id,scan_id,source) VALUES(9901,7,'global/composer');
+    INSERT INTO global_packages(collection_id,manager,environment,name,version,path,evidence)
+    VALUES(9901,'composer','/older','org/package','1.2.0','/older/lib','installed.json'),
+          (9901,'composer','/newer','org/package','2.0.0','/newer/lib','installed.json')`)
+  const product=(await dashboard()).checks.impact.products.find(p=>p.name==='org/package')
+  assert.equal(product.groups.length,1)
+  const rows=product.groups[0].evidence
+  assert.equal(rows.length,2)
+  assert.ok(rows.some(e=>e.scope.endsWith('/first') && e.revision.includes(sha)))
+  assert.ok(rows.some(e=>e.scope.endsWith('/older')))
+  assert.deepEqual(product.other.map(e=>e.version),['2.0.0','2.0.0'])
   assert.equal(existsSync(join(a,'marker')),false)
 }

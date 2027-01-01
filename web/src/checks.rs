@@ -150,16 +150,41 @@ fn task(item: priority::Task) -> Value {
 }
 
 pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64) -> Value {
-    use stacklens_app::{collection::Manager, packages};
+    use stacklens_app::{
+        impact::{Catalogs, Report},
+        packages,
+    };
     use stacklens_infra::feeds::packages::{Npm, Packagist};
     let php_packages = snapshot::<Packagist>(log, now);
     let npm_packages = snapshot::<Npm>(log, now);
-    let packages=log.map(|db|packages::targets(db,history)).transpose().ok().map(|targets|targets.unwrap_or_default().into_iter().map(|p|{
-    let feed=match p.manager{Manager::Composer=>&php_packages,Manager::Npm=>&npm_packages};
-    let check=p.check(feed);
-    let hits=check.hits.iter().map(|a|&a.id).collect::<Vec<_>>();
-    json!({"source":feed.id,"scope":p.scope,"observed":p.observed,"revision":p.revision,"inactive":p.inactive,"position":p.position,"name":p.name,"version":p.version,"complete":check.complete,"hits":hits})
-    }).collect::<Vec<_>>());
+    let feeds = Catalogs {
+        packagist: &php_packages,
+        npm: &npm_packages,
+    };
+    let mut impact = Report::default();
+    if let Some(store) = log {
+        impact.github(store, &feeds);
+    }
+    let targets = log
+        .map(|db| packages::targets(db, history))
+        .transpose()
+        .ok()
+        .map(Option::unwrap_or_default);
+    let packages = targets.map(|items| {
+        let mut rows = Vec::new();
+        for p in items {
+            let feed = feeds.feed(p.manager);
+            impact.package(&p, &feeds, false);
+            let check = p.check(feed);
+            let hits = check.hits.iter().map(|a| &a.id).collect::<Vec<_>>();
+            rows.push(json!({
+                "source":feed.id,"scope":p.scope,"observed":p.observed,"revision":p.revision,
+                "inactive":p.inactive,"position":p.position,"name":p.name,"version":p.version,
+                "complete":check.complete,"hits":hits
+            }));
+        }
+        rows
+    });
     let advisories = snapshot::<ComposerFeed>(log, now);
     let rechecks = crate::verification::props(log, history.map(|h| h.os.latest.id), &advisories);
     let brew = snapshot::<BrewFeed>(log, now);
@@ -176,6 +201,7 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
         kev: kev.data.as_ref(),
     };
     let copies = report::composer(history, &advisories);
+    impact.copies(history, &copies, &advisories);
     let php = snapshot::<PhpFeed>(log, now);
     let node = snapshot::<NodeFeed>(log, now);
     let support = runtime::checks(history, &php, &node, now);
@@ -192,6 +218,7 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
         "rechecks": rechecks,
         "decisions": crate::decisions::props(log,now),
         "packages":packages,
+        "impact":crate::impact::props(impact),
         "sources": [
             source(&php_packages,"Packagist · OSV / GHSA"),
             source(&npm_packages,"npm · OSV / GHSA · large download (200+ MB)"),

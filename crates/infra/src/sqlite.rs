@@ -50,6 +50,10 @@ impl SqliteLog {
         {
             return Ok(None);
         }
+        // Keep the inventory, advisory editions and independent repository panels
+        // on one snapshot for the lifetime of this read-only request.
+        db.execute_batch("BEGIN DEFERRED")
+            .map_err(|_| HistoryError)?;
         Ok(Some(Self(db)))
     }
 
