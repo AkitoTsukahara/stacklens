@@ -1,13 +1,14 @@
 #![forbid(unsafe_code)]
 
 pub mod homebrew;
+mod metadata;
 mod path;
 pub mod phar;
 pub mod sqlite;
 use stacklens_app::{ReadError, ReleaseSource};
 use stacklens_domain::MacOsRelease;
 
-fn stable_composer_version(v: &str) -> bool {
+fn numeric_triplet(v: &str) -> bool {
     v.len() <= 64
         && v.split('.').count() == 3
         && v.split('.')
