@@ -2,15 +2,61 @@
 
 StackLens is a local-first security dashboard for developers. Its goal is to help you decide what to update first across your Mac and the personal GitHub repositories you choose to connect.
 
-[日本語](README.ja.md) · [Product design (Japanese)](docs/README.md)
+[日本語](README.ja.md) · [Product design (Japanese)](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
 
-> **Early prototype** · The dashboard records macOS, Homebrew formulae, Composer installations and global Composer and npm packages locally. Compare two scans or export a saved inventory as CycloneDX JSON. Sync Composer advisories manually to check each installation offline. Review PHP and Node.js support dates and macOS update candidates. Review ranked findings, record decisions per copy and rescan to verify fixes. Scan selected Composer and npm lockfiles and compare mise, asdf and nvm selectors with observed installations. [Check package versions offline](docs/README.md#パッケージ照合) and compare evidence with optional read-only GitHub SBOM and Dependabot snapshots. No installable release is available.
+## Install v0.1.0
+
+For a single trusted user on macOS 15 or 26, Intel (x86_64) or Apple Silicon (arm64). Open Terminal in native mode, outside Rosetta. No administrator account, developer tools, GitHub account or background service required. Use a new, empty folder and the [official release](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.0). Use the CPU archive, not GitHub's automatic source download.
+
+**Trust and availability.** The binary has an ad hoc signature. There is no Apple Developer ID signature or notarization. Gatekeeper or device policy may prevent startup. If blocked, stop and keep security protections enabled. See [Apple's guidance](https://support.apple.com/en-us/102445).
+
+~~~sh
+arch=$(uname -m)
+archive="stacklens-0.1.0-macos-$arch.tar.gz"
+base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.0"
+curl -fLO --proto '=https' --proto-redir '=https' "$base/$archive" &&
+curl -fLO --proto '=https' --proto-redir '=https' "$base/SHA256SUMS" &&
+grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
+~~~
+
+Proceed only if the selected archive reports **OK**. Compare its SHA-256 with the release notes. The checksum alone cannot establish authorship. If you have GitHub CLI, verify the build attestation and check that the source commit matches the release notes.
+
+~~~sh
+gh attestation verify "$archive" --repo AkitoTsukahara/stacklens \
+  --signer-workflow AkitoTsukahara/stacklens/.github/workflows/release.yml
+~~~
+
+~~~sh
+tar -xzf "$archive" &&
+cd "stacklens-0.1.0-macos-$arch" &&
+./stacklens --version &&
+./stacklens
+~~~
+
+Open [127.0.0.1:8000](http://127.0.0.1:8000/) in your browser. Stop with Ctrl+C and close the tab. Next time run `./stacklens` inside the extracted folder. If startup fails, check the CPU, free port 8000, stop other instances and verify the archive and data permissions. Never run it with sudo.
+
+## Try an offline recheck
+
+1. Select **Scan this Mac** to record local inventory. The browser only shows saved data until you scan. The scan reads macOS metadata, standard Homebrew Cellars, Composer PHARs on PATH and configured paths, Composer homes and global npm prefixes. It does not install updates or execute project scripts.
+2. In **Public data**, sync Composer advisories while online. Pick other feeds separately for updates, runtime support or prioritization. Anonymous requests expose your IP and the requested feed to its publisher. Scanning and matching send no inventory. Entire feeds can be large, especially npm (over 200 MB).
+3. Example with fictitious versions. Suppose two copies of Composer 2.8.1 match an advisory fixed in 2.8.2. Record a decision for the manual copy, update only that copy yourself, disconnect and scan again. Check the same path and feed generation for **Fixed version verified**. The Homebrew copy can still match upstream. Distribution patches require separate confirmation. A missing or unreadable file, changed feed or a decision marked Done cannot prove a fix.
+4. In **Local projects** add an absolute folder, then **Scan projects**. StackLens reads composer.lock and package-lock.json v2/v3, mise, asdf and nvm selectors at its root. It checks default installation locations. HEAD is only context for a working tree. Compare stable three-part versions against saved Packagist and npm GHSA ranges from OSV. See **Impact by product** for each environment, location and source. Locks do not prove installation. Aliases, dynamic selectors, prereleases and unsupported formats can remain unverified. No match is limited to coverage. Check errors and dates. A failed sync keeps the previous data. Feeds aged seven days or affected by clock rollback are marked stale.
+
+## Optional GitHub access
+
+Select only the desired owner/repository. Selection alone sends nothing. For each explicit read enter a short-lived fine-grained token restricted to that repository. Grant read-only Metadata for access verification, Contents for an SPDX SBOM and Dependabot alerts for alerts, only as needed. Only the selected repository and request parameters go to api.github.com with that token. The app does not persist it. Decline password saving. Disable stops further reads and retains history. Revoke the token in GitHub Developer settings and remove any saved browser credentials separately. GitHub snapshots can have unknown revisions and different timestamps. A remote status never closes a local finding.
+
+## Backup, upgrade and remove
+
+The server listens on loopback. Other processes on this Mac can access it. Avoid shared machines and port forwarding. Private files under `~/Library/Application Support/StackLens` include the key in .env and unencrypted storage/stacklens.sqlite with paths, decisions, feeds and repository history. The key does not encrypt the database. Removing a project or disabling a repository retains its data. Review exported CycloneDX files for private package names before sharing.
+
+Stop StackLens and back up this entire data folder securely. Keep the old application. Verify and extract an update in a separate folder, start it and check history. If it fails, stop it, move the new data aside and restore the matching backup and previous application together. Do not replace the key alone. To uninstall, stop and delete the application folder. To erase history, also delete the StackLens data folder, exported files and any backups you no longer need. See [support and issues](https://github.com/AkitoTsukahara/stacklens/issues). Do not post tokens, private paths or database contents.
 
 ## What needs an update?
 
 Your project's dependencies may be up to date while the Composer executable on your Mac is several releases behind. You might also have a second copy that your shell never selects. StackLens shows which Composer copy needs attention, where it came from, and how to update it.
 
-| Question | What StackLens will show |
+| Question | What StackLens shows |
 | --- | --- |
 | Which tools are installed? | Versions, paths, and installation sources for runtimes, package managers, and global packages. |
 | What should I fix first? | Known exploitation, security support deadlines, available fixes, and the evidence behind each recommendation. |

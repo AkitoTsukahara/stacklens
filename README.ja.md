@@ -2,15 +2,61 @@
 
 StackLensは、開発者が自分のMacと個人のGitHubリポジトリを見渡し、どのソフトウェアから更新するかを判断するためのローカル型セキュリティダッシュボードです。
 
-[English](README.md) · [プロダクトの設計方針](docs/README.md)
+[English](README.md) · [プロダクトの設計方針](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
 
-> **初期プロトタイプ**　macOS、HomebrewのFormula、Composer本体、Composerとnpmのグローバルパッケージをスキャンし、履歴を端末内に保存できます。2回分の差分表示と、選択した時点のCycloneDX JSON出力に対応しています。Composer 本体は公開情報を手動同期して実体ごとにオフライン照合できます。PHP と Node.js の系列別サポート期限、macOS の更新候補も確認できます。対応の優先順位を確認し、実体ごとに判断を記録して再スキャンで修正版を確認できます。指定したプロジェクトのロックファイル、mise・asdf・nvm の設定と実体を確認できます。[パッケージ照合](docs/README.md#パッケージ照合)の結果を、任意の読み取り専用 GitHub 連携で取得した SBOM・Dependabot アラートと比較できます。配布版はまだありません。
+## v0.1.0 の導入
+
+macOS 15・26 の Intel（x86_64）と Apple Silicon（arm64）で、個人の信頼できる Mac が対象です。Rosetta を使わずターミナルを開き、新しい空のフォルダで実行します。管理者権限や開発ツール、GitHub アカウントは不要です。[公式リリース](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.0) の CPU 別アーカイブを使用してください。GitHub が自動生成する Source code は実行用ではありません。
+
+**署名について**　実行ファイルにはアドホック署名を付けています。Apple の Developer ID 署名・公証はありません。Gatekeeper や端末管理の方針で起動を拒否された場合は、保護機能を解除せず停止してください。[Apple の説明](https://support.apple.com/ja-jp/102445)も参照してください。
+
+~~~sh
+arch=$(uname -m)
+archive="stacklens-0.1.0-macos-$arch.tar.gz"
+base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.0"
+curl -fLO --proto '=https' --proto-redir '=https' "$base/$archive" &&
+curl -fLO --proto '=https' --proto-redir '=https' "$base/SHA256SUMS" &&
+grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
+~~~
+
+対象ファイルの検証が **OK** となった場合に限り進めます。公開ノートの SHA-256 とも照合してください。ハッシュ単独では発行元を確認できません。GitHub CLI がある場合は以下でビルド証明を検証し、ソースコミットが公開ノートと一致することを確認できます。
+
+~~~sh
+gh attestation verify "$archive" --repo AkitoTsukahara/stacklens \
+  --signer-workflow AkitoTsukahara/stacklens/.github/workflows/release.yml
+~~~
+
+~~~sh
+tar -xzf "$archive" &&
+cd "stacklens-0.1.0-macos-$arch" &&
+./stacklens --version &&
+./stacklens
+~~~
+
+ブラウザーで [127.0.0.1:8000](http://127.0.0.1:8000/) を開きます。終了はターミナルで Ctrl+C を押し、タブを閉じます。次回は展開先で `./stacklens` を実行します。起動できない場合は、CPU、8000 番ポートの空き、二重起動、配布物の検証結果と保存先の権限を確認します。sudo は使いません。
+
+## 初回スキャンとオフラインでの再確認
+
+1. **Scan this Mac** を押します。macOS のメタデータ、標準の Homebrew Cellar、PATH と指定先の Composer PHAR、Composer のホーム、グローバル npm の prefix を読みます。画面を開くだけではスキャンしません。プロジェクトのスクリプト実行や自動更新も行いません。
+2. オンラインのときに **Public data** で Composer のアドバイザリを同期します。更新候補、サポート期限、優先順位の情報は必要なものを個別に同期します。匿名の一括取得では配布元に IP アドレスと選択した情報源が伝わります。スキャンや照合で資産一覧は送りません。特に npm は 200 MB を超えることがあります。
+3. 架空の例として、Composer 2.8.1 が 2 箇所にあり、修正版が 2.8.2 とします。手動配置版に判断を記録し、そのコピーだけ自分で更新します。オフラインで再スキャンし、同じパスと情報源の世代で **Fixed version verified** を確認します。Homebrew 版には上流の検出が残ります。配布元独自の修正は別途確認します。ファイルの消失・読取失敗、情報源の変更、Done への変更だけでは解消を確認できません。
+4. **Local projects** に絶対パスでフォルダを登録し **Scan projects** を押します。直下の composer.lock、package-lock.json v2・v3 と mise・asdf・nvm の指定を読み、標準の導入場所と比較します。作業ツリーの HEAD は参考情報です。Packagist・npm は保存した OSV の GHSA の範囲と数字3要素の安定版を照合します。**Impact by product** で環境、位置、情報源を確認できます。ロックだけでは導入済みとは限りません。別名・動的指定・プレリリース・未対応形式は未確認となり得ます。該当なしは確認した範囲内の結果です。同期失敗時は前回成功分を保持し、7日以上経過した場合や時計が戻った場合は古い情報と表示します。
+
+## GitHub 連携（任意）
+
+対象の owner/repository を選びます。登録だけでは通信しません。そのリポジトリに限定した短期の fine-grained PAT を取得のたびに入力します。接続確認には Metadata、SPDX SBOM には Contents、アラートには Dependabot alerts の読み取り権限を必要な分だけ付けます。api.github.com へはトークンと対象のリポジトリ・取得条件を送ります。アプリはトークンを保存しません。ブラウザーのパスワード保存は避けてください。Disable で以後の取得を止め、履歴は保持します。GitHub の Developer settings でトークンを失効させ、ブラウザーに保存した資格情報も別途削除します。取得時点の違いやリビジョン不明を考慮し、GitHub の状態でローカルの検出を自動的に閉じることはありません。
+
+## バックアップ・更新・削除
+
+待ち受けはループバック限定ですが、同じ Mac の他のプロセスもアクセスできます。共用端末やポート転送は避けてください。`~/Library/Application Support/StackLens` に鍵を含む .env と、パス・判断・同期情報・リポジトリ履歴を含む storage/stacklens.sqlite を保存します。DB は平文です。プロジェクトや連携先の解除後も記録は残ります。出力した CycloneDX は、非公開パッケージ名の有無を確認してから共有してください。
+
+更新前に終了し、保存フォルダ全体を安全な場所にバックアップします。旧版を残し、新版を検証して別フォルダに展開し、起動後に履歴を確認します。失敗時は終了して更新後のデータを退避し、更新前のバックアップと旧版の組み合わせに戻します。鍵だけを作り直さないでください。アンインストールは終了して展開先を削除します。履歴も消す場合は保存フォルダと出力ファイル、不要なバックアップも削除します。[問い合わせ先](https://github.com/AkitoTsukahara/stacklens/issues)にトークン、実パス、DB の内容を投稿しないでください。
 
 ## どれから更新すればいい？
 
 プロジェクトの依存パッケージをすべて更新しても、Mac上のComposer本体は古いままかもしれません。普段のシェルでは選ばれない別のコピーが残っていることもあります。StackLensでは、どのコピーに対応が必要か、どこから導入したか、どう更新できるかを確認できます。
 
-| 知りたいこと | 表示する予定の情報 |
+| 知りたいこと | 表示する情報 |
 | --- | --- |
 | 何が入っている？ | ランタイム、パッケージマネージャー、グローバルパッケージのバージョン、パス、導入元 |
 | 何から対処する？ | 悪用の確認状況、セキュリティサポート期限、修正版の有無、優先順位の根拠 |
