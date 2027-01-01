@@ -87,6 +87,13 @@ test('only a local, session-protected POST records a scan', async t => {
       'x-xsrf-token': decodeURIComponent(token), ...headers }, 'POST')
   }
 
+  const composerHome = join(cwd, 'composer-home')
+  mkdirSync(join(composerHome, 'vendor/composer'), { recursive: true })
+  writeFileSync(join(composerHome, 'vendor/composer/installed.json'), JSON.stringify({
+    packages: [{ name: 'fixture/tool', version: '1.0.1' }],
+  }))
+  options.env.COMPOSER_HOME = composerHome
+  options.env.HOME = cwd
   await start()
   assert.equal((await dashboard()).status, 'empty')
   assert.equal((await send('/', { host: 'example.org' })).status, 403)
@@ -105,6 +112,10 @@ test('only a local, session-protected POST records a scan', async t => {
   assert.ok(saved.attemptedAt > 0)
   assert.equal(saved.saveFailed, false)
   assert.equal(saved.comparison.state, 'first')
+  if (process.platform === 'darwin') {
+    const global = saved.groups.find(g => g.title === 'Composer global packages')
+    assert.equal(global.inventory.copies[0].name, 'fixture/tool')
+  }
   await stop()
   await start()
   assert.equal((await dashboard()).attemptedAt, saved.attemptedAt)
@@ -112,7 +123,7 @@ test('only a local, session-protected POST records a scan', async t => {
   try {
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM os_scans').get().n, 1)
     const sources = db.prepare('SELECT source FROM collections ORDER BY id').all().map(row => row.source)
-    assert.deepEqual(sources, process.platform === 'darwin' ? ['homebrew/composer', 'manual/composer', 'homebrew/formulae'] : [])
+    assert.deepEqual(sources, process.platform === 'darwin' ? ['homebrew/composer', 'manual/composer', 'homebrew/formulae', 'global/composer'] : [])
     db.exec(`INSERT INTO os_scans(source, unix_seconds, outcome, version, build)
       VALUES ('fixture', 100, 'observed', '15.1', '24B83'), ('fixture', 200, 'invalid_output', NULL, NULL)`)
     const failed = await dashboard()
