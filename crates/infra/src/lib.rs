@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod feeds;
 pub mod global;
 pub mod homebrew;
 mod metadata;
