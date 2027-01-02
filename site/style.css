@@ -42,11 +42,11 @@ em { font-style:normal; background:linear-gradient(transparent 76%,var(--acid) 7
 .copy+.copy { margin-top:10px }
 .copy:before { content:""; position:absolute; right:100%; top:50%; width:21px; height:1px; background:#637668 }
 .copy code { color:#b3c3b7; display:block; font-size:12px; margin-top:2px }
-.copy span { color:#ffd192; font:14px monospace; margin-left:6px }
-.copy span:before { content:"● "; font-size:10px; vertical-align:2px }
+.copy b { color:#ffd192; font-weight:600; font-size:13px; white-space:nowrap; margin-left:6px }
+.copy b:before { content:"● "; font-size:10px; vertical-align:2px }
 .updated { border-color:#82ad5b }
-.updated span { color:var(--acid) }
-.updated span:before { content:"✓ " }
+.updated b { color:var(--acid) }
+.updated b:before { content:"✓ " }
 #result { font-size:14px; color:#dce6dc; min-height:30px; line-height:1.65 }
 button { border:none; border-radius:8px }
 #check { color:var(--ink); background:var(--acid); font-size:15px; font-weight:650; width:100%; padding:9px; margin-top:10px }
@@ -98,11 +98,11 @@ footer .brand { font-size:21px }
   .copy { padding:11px 9px }
   .copy code { font-size:10px }
   .copy:before { width:11px }
-  .copy span { font-size:12px }
+  .copy b { font-size:12px }
   #result { font-size:13px; min-height:44px }
   .terminal { padding:14px }
   pre { font-size:12px }
-  h1 { font-size:11.2vw }
+  h1 { font-size:11vw }
   h2 { font-size:7.1vw }
   footer .wrap { gap:18px; flex-wrap:wrap }
   footer .brand { width:100% }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="StackLens は個人開発者向けの macOS 用ソフトウェア資産管理ツールです。複数の導入先とプロジェクトの依存関係を調べ、更新後に何が残っているかを Mac 上で確認できます。">
+  <meta name="description" content="StackLens は個人開発者向けの macOS 用ソフトウェア資産管理ツールです。開発ツールとプロジェクトの依存パッケージをまとめて確認し、更新漏れや既知の脆弱性に気づけます。">
   <meta name="theme-color" content="#f7f8f2">
   <meta name="referrer" content="no-referrer">
   <title>StackLens — Mac のソフトウェアと更新漏れを確認する</title>
@@ -21,30 +21,30 @@
   <section class="hero wrap" aria-labelledby="intro">
     <div class="lead">
       <p class="eyebrow"><i></i> macOS 15・26 &nbsp; / &nbsp; <a href="https://github.com/AkitoTsukahara/stacklens/releases/latest">最新版 v{{version}}</a></p>
-      <h1 id="intro">更新したのに、<br><em>まだ残ってる？</em></h1>
-      <p>StackLens は、Mac のソフトウェアとプロジェクトの依存パッケージを調べ、脆弱性が残る場所を見つけます。資産一覧は Mac の外に送りません。</p>
+      <h1 id="intro">更新チェックを、<br><em>手軽な習慣に。</em></h1>
+      <p>Mac の開発ツールも、プロジェクトの依存パッケージも、ひとつの画面で。バージョンと既知の脆弱性をまとめて確認し、更新漏れに気づいたら、リスクの高いものから対処できます。</p>
       <div id="install" class="actions"><a class="button" href="docs/install.html">Mac に導入する <span aria-hidden="true">→</span></a><a href="docs/">使い方を見る</a></div>
     </div>
     <div class="preview">
       <div class="demo">
         <div class="bar"><span aria-hidden="true">● ● ●</span><span>StackLens</span><small>DEMO</small></div>
         <div class="inside">
-          <div class="title"><span>Composer</span><b id="count">要確認 2 件</b></div>
+          <div class="title"><span>優先して確認</span><b id="count">要確認 2 件</b></div>
           <div class="tree">
-            <div class="copy"><div><strong>Homebrew</strong><code>/opt/homebrew/bin/composer</code></div><span>2.8.1</span></div>
-            <div class="copy" id="manual"><div><strong>手動配置</strong><code>~/bin/composer.phar</code></div><span id="ver">2.8.1</span></div>
+            <div class="copy" id="package"><div><strong>@demo/parser</strong><code>shop · npm · <span id="ver">1.2.0</span></code></div><b id="status">脆弱性</b></div>
+            <div class="copy"><div><strong>Node.js</strong><code>Mac · 18.20.8</code></div><b>サポート終了</b></div>
           </div>
-          <p id="result" role="status">同じ問題が 2 つの導入先にあります。</p>
-          <button id="check" hidden>手動版を更新して再確認 <span aria-hidden="true">↻</span></button>
+          <p id="result" role="status">まずは shop で使うパッケージの脆弱性を確認。</p>
+          <button id="check" hidden>パッケージ更新後の例を見る <span aria-hidden="true">↻</span></button>
         </div>
       </div>
-      <small>操作デモです。架空の判定を使い、実際の端末は変更しません。</small>
+      <small>架空の例です。StackLens が自動で更新することはありません。</small>
     </div>
   </section>
   <div class="quick wrap" id="concept">
-    <div><b>01　調べる</b><p>Mac と選んだフォルダをスキャン。</p></div>
-    <div id="dashboard"><b>02　見つける</b><p>公開データと手元で照合し、影響先を確認。</p></div>
-    <div><b>03　確かめる</b><p>自分で更新し、再スキャンで結果を確認。</p></div>
+    <div><b>01　まとめて確認</b><p>Mac と選んだプロジェクトをスキャン。資産一覧は外部に送りません。</p></div>
+    <div id="dashboard"><b>02　優先順位を決める</b><p>脆弱性やサポート終了を確認し、どこから更新するかを決めます。</p></div>
+    <div><b>03　次の確認に備える</b><p>更新したら再スキャン。対応を記録しておけば、次回は続きから確認できます。</p></div>
   </div>
 </main>
 <footer><div class="wrap"><a class="brand" href="#top"><img width="32" height="32" src="mark.svg" alt="">StackLens</a><a href="privacy.html">プライバシーポリシー</a><a href="security.html">セキュリティポリシー</a><a href="https://github.com/AkitoTsukahara/stacklens/issues">不具合・要望 ↗</a><a href="https://github.com/AkitoTsukahara/stacklens/blob/main/README.md">English ↗</a></div></footer>
