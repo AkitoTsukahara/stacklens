@@ -40,7 +40,7 @@
   type Checks = {
     impact: Impact
     packages: PackageCheck[] | null
-    os: { reason: string, sameSeries: Release | null, migration: Release | null } | null
+    os: { incomplete: boolean, reason: string, sameSeries: Release | null, migration: Release | null } | null
     epssDate: string | null
     kevDate: string | null
     priorities: {
@@ -104,6 +104,34 @@
 
   const checkedCopies = $derived(composer?.copies.map(copy => ({copy, check: copyChecks.get(copy.path)})) ?? [])
 
+  // Scan IDs are opaque here. The server supplies newest first, even after a clock change.
+  const scans = $derived(comparison && comparison.state !== 'unreadable' ? comparison.scans : [])
+  let before = $derived(comparison?.state === 'compared' ? comparison.before : scans[1]?.id)
+  let after = $derived(comparison?.state === 'compared' ? comparison.after : scans[0]?.id)
+  const boundary = $derived(scans.findIndex(s => s.id === before))
+  function selectFrom(value: string) {
+    before = value
+    if (scans.findIndex(s => s.id === after) >= boundary) after = scans[0].id
+  }
+
+  const latestProject = $derived(projects?.reduce<number | null>((latest,p) =>
+    p.latest && (latest === null || latest < p.latest.at) ? p.latest.at : latest, null) ?? null)
+
+  const missingSources = $derived.by(() => {
+    const relevant = new Set<string>(checks?.runtimes.map(r => r.source))
+    if (observedAt !== null) relevant.add('macos')
+    if (checkedCopies.length) relevant.add('composer')
+    return checks?.sources.filter(s => relevant.has(s.id) &&
+      (s.syncedAt === null || s.stale || s.error)) ?? []
+  })
+  const gaps = $derived([
+    ...((status !== 'observed' || checks?.os?.incomplete) ? [['os','macOS release']] : []),
+    ...(composer?.gaps.length || checkedCopies.some(c => !c.check || !['Affected','Checked · no matches'].includes(c.check.status))
+      ? [['composer','Composer checks']] : []),
+    ...(checks?.runtimes.some(r => r.status === 'Unknown') ? [['runtimes','Runtime support']] : []),
+    ...(groups.some(g => g.inventory.gaps.length) ? [['inventory','Inventory gaps']] : []),
+  ])
+
   function detailFor(item: Checks['priorities'][number]) {
     if (item.source === 'macos') return checks?.os && observedAt !== null ? 'os' : null
     if (item.source === 'composer') {
@@ -122,6 +150,23 @@
     if (details) details.open = true
     target.focus({preventScroll: true})
     target.scrollIntoView()
+  }
+
+  let reviewTarget = $state.raw<{ id: string, button: HTMLButtonElement, snapshot: Checks | null } | null>(null)
+  async function review(id: string, button: HTMLButtonElement) {
+    reviewTarget = { id, button, snapshot: checks }
+    await tick()
+    reveal(id)
+  }
+  async function returnToReview() {
+    const button = reviewTarget?.button
+    reviewTarget = null
+    await tick()
+    if (!button?.isConnected) return reveal('review')
+    const details = button.closest('details')
+    if (details) details.open = true
+    button.focus({preventScroll:true})
+    button.scrollIntoView({block:'center'})
   }
 
   let drafts = $state<{draft: Draft, message: string}[]>([])
@@ -183,6 +228,13 @@
   {/if}
 {/snippet}
 
+{#snippet back(id: string, copy?: Copy)}
+  {#if reviewTarget?.id === id && reviewTarget.snapshot === checks}
+    {#if copy}<p>Composer {copy.version ?? 'Version unknown'}</p><code>{copy.path}</code>{/if}
+    <button class="review" type="button" onclick={returnToReview}>Back to review</button>
+  {/if}
+{/snippet}
+
 {#snippet priority(item: Checks['priorities'][number], detail: string | null)}
   <li>
     <strong>{item.kind}</strong> · {item.name} {item.advisory ?? ''}
@@ -198,7 +250,7 @@
       {#if item.advisory} · {@render sourceLink('kev', 'KEV')}{/if}
     </small>
     {#if detail}
-      <button class="review" type="button" onclick={() => reveal(detail)}>Review details</button>
+      <button class="review" type="button" onclick={e => review(detail, e.currentTarget)}>Review details</button>
     {:else}
       <small>Details unavailable for this scan.</small>
     {/if}
@@ -237,9 +289,14 @@
     <div>
       <h1 id="top" tabindex="-1">Local inventory</h1>
       {#if attemptedAt !== null}
-        <small>Last scan · {formatTime(attemptedAt)}</small>
+        <small>Last device scan · {formatTime(attemptedAt)}</small>
       {:else if status === 'empty'}
-        <small>No scans yet. Results stay on this Mac.</small>
+        <small>No device scans yet. Results stay on this Mac.</small>
+      {/if}
+      {#if latestProject !== null}
+        <p><small><a href="#projects">Last project scan</a> · {formatTime(latestProject)}</small></p>
+      {:else if projects?.length}
+        <p><small><a href="#projects">No project scans yet</a></small></p>
       {/if}
     </div>
     <button type="button" onclick={scan} disabled={scanning || !!syncing}>
@@ -284,7 +341,20 @@
         <small>Known exploitation first, then end of life, other security fixes and routine updates.
           Use and external exposure are unknown. PATH order does not prove use.</small>
         {#if !checks.priorities.length}
-          <p>No candidates from the available data. Review scan gaps and sync status below.</p>
+          {#if missingSources.length || gaps.length}
+            <p class="warning">No candidates yet · Assessment incomplete.</p>
+            {#if missingSources.length}
+              <p>Review the sources below and choose Sync to update them.</p>
+              {#each missingSources as s}
+                <p>{@render sourceLink(s.id,s.title)} · {s.syncedAt !== null ? 'Using saved data' : s.error ? 'No usable copy' : 'Never synced'}</p>
+              {/each}
+            {/if}
+            {#each gaps as [id, title]}
+              <p><a href={'#'+id}>Check {title}</a></p>
+            {/each}
+          {:else}
+            <p>No priority candidates for the observed versions in the saved data.</p>
+          {/if}
         {:else}
           <ol>
             {#each checks.priorities.slice(0, 3) as item}
@@ -306,6 +376,7 @@
     {/if}
     <section>
       <h2 id="os" tabindex="-1">Operating system</h2>
+      {@render back('os')}
       {#if status === 'empty'}
         <p>Scan to identify your macOS version and build.</p>
       {:else if status === 'unreadable'}
@@ -393,6 +464,7 @@
                   <summary>Upstream matches · {check.findings.length}</summary>
                   {#each check.findings as f, finding (f.id)}
                     <p><a id={'finding-' + index + '-' + finding} href={f.url} target="_blank" rel="noreferrer">{f.id}</a> {f.aliases.join(', ')}</p>
+                    {@render back('finding-' + index + '-' + finding, copy)}
                     <small>{f.start ? '≥ ' + f.start : ''}{f.start && f.end ? ' and ' : ''}{f.end ? '< ' + f.end : ''} · Upstream fix {f.fixed ?? 'unknown'}</small>
                     <p>{@render sourceLink('composer', 'CVSS · GitHub')} · {f.cvss?.toFixed(1) ?? 'Unknown'} · Advisory updated {f.updated ?? 'unknown'}</p>
                     {#each f.evidence as e}
@@ -486,6 +558,7 @@
               <span class={{ warning: ['Unknown', 'End of life'].includes(runtime.status) }}>{runtime.status}</span>
             </div>
             <code>{runtime.path}</code>
+            {@render back('runtime-' + index)}
             {#if runtime.source === 'php'}
               <p>Active through {runtime.transition ?? 'unknown'} · Security fixes through {runtime.end ?? 'unknown'}</p>
             {:else}
@@ -532,31 +605,30 @@
         {#if comparison.state === 'first'}
           <p>No earlier scan to compare. Scan again to see changes.</p>
         {:else if comparison.state === 'invalid'}
-          <p role="alert">Choose two saved scans in order. <a href="/">Show latest scans</a></p>
+          <p role="alert">Choose two saved scans in order. <a href="/#changes">Show latest scans</a></p>
         {:else if comparison.state === 'unreadable'}
           <p role="alert">Could not load the selected scans.</p>
-        {:else if comparison.state === 'compared'}
+        {/if}
+        {#if scans.length >= 2}
           <form method="get" action="/#changes">
             <label>From
-              <select name="before">
-                {#each comparison.scans as scan, i}
-                  <option value={scan.id} selected={scan.id === comparison.before} disabled={i === 0}>
-                    #{scan.id} · {formatTime(scan.at)}
-                  </option>
+              <select name="before" bind:value={() => before, selectFrom} required>
+                {#each scans as scan, i}
+                  <option value={scan.id} disabled={i === 0}>#{scan.id} · {formatTime(scan.at)}</option>
                 {/each}
               </select>
             </label>
             <label>To
-              <select name="after">
-                {#each comparison.scans as scan, i}
-                  <option value={scan.id} selected={scan.id === comparison.after} disabled={i === comparison.scans.length - 1}>
-                    #{scan.id} · {formatTime(scan.at)}
-                  </option>
+              <select name="after" bind:value={after} required>
+                {#each scans as scan, i}
+                  <option value={scan.id} disabled={i >= boundary}>#{scan.id} · {formatTime(scan.at)}</option>
                 {/each}
               </select>
             </label>
             <button type="submit">Compare</button>
           </form>
+        {/if}
+        {#if comparison.state === 'compared'}
           <p>
             <strong>{comparison.changes.length} confirmed {comparison.changes.length === 1 ? 'change' : 'changes'}</strong>
             · #{comparison.before} → #{comparison.after}
