@@ -79,10 +79,11 @@ fn tool_props(t: projects::Selection) -> Value {
 }
 
 fn lock_props(lock: projects::Lock) -> Value {
+    let incomplete = lock.incomplete();
     let packages = lock
         .packages
         .into_iter()
         .map(|p| json!({"name":p.name,"version":p.version,"position":p.position,"dev":p.dev}))
         .collect::<Vec<_>>();
-    json!({"name":lock.name,"digest":lock.digest,"state":lock.state,"packages":packages})
+    json!({"name":lock.name,"digest":lock.digest,"state":lock.state,"incomplete":incomplete,"packages":packages})
 }

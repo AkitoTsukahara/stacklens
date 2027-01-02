@@ -9,35 +9,70 @@
   export type PackageCheck = {
     scope: string, position: string, name: string, version: string | null,
     source: string, observed: number, inactive: boolean, revision: string | null,
-    complete: boolean, hits: string[], reason: keyof typeof reasons | null
+    complete: boolean, hits: string[], unverified: string[], reason: keyof typeof reasons | null
   }
 </script>
 <script lang="ts">
-  let { packages }: { packages: PackageCheck[] | null } = $props()
+  import { tick } from 'svelte'
+  import type { Project } from './Projects.svelte'
+  let { packages, projects }: { projects: Project[] | null, packages: PackageCheck[] | null } = $props()
   let filter = $state('')
   let mode = $state('matches')
+  let history = $state(false)
+  const hasHistory = $derived(projects?.some(p => !p.active && p.latest) || packages?.some(p => p.inactive))
+  const gaps = $derived((projects ?? []).filter(p => history || p.active)
+    .flatMap(p => (p.latest?.locks ?? []).filter(lock => lock.incomplete).map(lock => ({p,lock}))))
+  const scoped = $derived((packages ?? []).filter(p => history || !p.inactive))
   const query = $derived(filter.trim().toLowerCase())
-  const found = $derived((packages ?? []).filter(p =>
-    [p.name,p.version,p.scope,p.position,...p.hits].join(' ').toLowerCase().includes(query)))
+  const found = $derived(scoped.filter(p =>
+    [p.name,p.version,p.scope,p.position,...p.hits,...(p.unverified ?? [])].join(' ').toLowerCase().includes(query)))
   const matches = $derived(found.filter(p => p.hits.length))
   const incomplete = $derived(found.filter(p => !p.complete))
   const visible = $derived(mode === 'all' ? found : mode === 'incomplete' ? incomplete : matches)
   const missing = $derived([...new Set(found.filter(p => p.reason === 'notSynced' || p.reason === 'unavailable').map(p => p.source))])
+  const size = 200
+  let offset = $state(0)
+  const start = $derived(Math.min(offset, Math.max(0, Math.floor((visible.length-1)/size)*size)))
+  let results = $state<HTMLDivElement>()
+  async function move(step: number) {
+    offset = start + step*size
+    await tick()
+    results?.focus({preventScroll:true})
+    results?.scrollIntoView()
+  }
 </script>
+{#snippet advisory(id: string)}
+  {#if /^GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}$/i.test(id)}
+    <a href={'https://osv.dev/vulnerability/'+id} target="_blank" rel="noreferrer">{id}</a>
+  {:else}{id || 'Unknown advisory'} · Link unavailable{/if}
+{/snippet}
 <section>
   <h2 id="packages" tabindex="-1">Package checks</h2>
   <p>GitHub advisories in saved OSV feeds · stable releases only</p>
+  <p>Global environments and {history ? 'all projects including inactive history' : 'active projects'}</p>
+  {#if hasHistory}
+    <label><input type="checkbox" bind:checked={history} onchange={() => offset=0} /> Include inactive projects</label>
+  {/if}
+  {#if !projects}<p role="alert">Project coverage unavailable.</p>{/if}
+  {#if gaps.length}
+    <div class="reason">
+      <p>Incomplete inventory · These files could not be checked, regardless of your search.</p>
+      {#each gaps as {p,lock}}
+        <p><a href={'#project-'+p.id}>{p.root} · {lock.name}</a> · {lock.state}{p.active ? '' : ' · Inactive'}</p>
+      {/each}
+    </div>
+  {/if}
   {#if !packages}<p role="alert">Cannot read package inventory.</p>
-  {:else if !packages.length}<p>No recorded packages. Check the scan results for gaps.</p>
+  {:else if !scoped.length}<p>No recorded packages in this scope.</p>
   {:else}
-    <label>Filter packages <input type="search" bind:value={filter} /></label>
+    <label>Filter packages <input type="search" bind:value={filter} oninput={() => offset=0} /></label>
     <fieldset>
       <legend>Results for this filter</legend>
-      <label><input type="radio" bind:group={mode} value="matches" /> Advisory matches ({matches.length})</label>
-      <label><input type="radio" bind:group={mode} value="incomplete" /> Unverified or incomplete ({incomplete.length})</label>
-      <label><input type="radio" bind:group={mode} value="all" /> Show all packages ({found.length})</label>
+      <label><input type="radio" bind:group={mode} value="matches" onchange={() => offset=0} /> Advisory matches ({matches.length})</label>
+      <label><input type="radio" bind:group={mode} value="incomplete" onchange={() => offset=0} /> Unverified or incomplete ({incomplete.length})</label>
+      <label><input type="radio" bind:group={mode} value="all" onchange={() => offset=0} /> Show all packages ({found.length})</label>
     </fieldset>
-    <div role="status">
+    <div bind:this={results} role="status" tabindex="-1">
       {#if !found.length}
         <p>No packages match this search. Try another name, version or location.</p>
       {:else}
@@ -49,16 +84,23 @@
         {/if}
         {#if visible.length < found.length}
           <p>{found.length - visible.length} hidden by the selected view.
-            <button type="button" onclick={() => mode = 'all'}>Show all results</button>
+            <button type="button" onclick={() => {mode = 'all'; offset=0}}>Show all results</button>
           </p>
         {/if}
-        {#if visible.length > 200}Showing 200 of {visible.length}. Refine the filter.{/if}
+        {#if visible.length}<p>Showing {start+1}–{Math.min(start+size,visible.length)} of {visible.length}</p>{/if}
       {/if}
     </div>
+    {#if visible.length > size}
+      <button disabled={!start} onclick={() => move(-1)}>Previous page</button>
+      <button disabled={start+size >= visible.length} onclick={() => move(1)}>Next page</button>
+    {/if}
     <ul>
-      {#each visible.slice(0,200) as p}
+      {#each visible.slice(start,start+size) as p}
         <li><strong>{p.name} {p.version ?? '· Unknown version'}</strong>
-          {#each p.hits as id}<a href={'https://osv.dev/vulnerability/'+id} target="_blank" rel="noreferrer">{id}</a> {/each}
+          {#each p.hits as id}{@render advisory(id)} {/each}
+          {#if p.unverified?.length}
+            <p>Unverified ranges · {#each p.unverified as id}{@render advisory(id)} {/each}</p>
+          {/if}
           {#if p.reason}<p class="reason">{reasons[p.reason]}</p>
           {:else if !p.hits.length} · No match in saved ranges{/if}
           <p>{p.scope} {p.inactive ? '· Inactive' : ''} · {p.position}</p>

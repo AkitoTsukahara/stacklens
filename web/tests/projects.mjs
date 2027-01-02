@@ -15,10 +15,11 @@ export async function checkProjects({cwd, post, dashboard, db, cache}) {
   const url = 'https://dummy:private-value@example.org/archive'
   const lock = version => JSON.stringify({packages:[{name:'org/package',version,dist:{url}}]})
   writeFileSync(join(a,'composer.lock'),lock('1.0.1'))
-  writeFileSync(join(a,'package-lock.json'),JSON.stringify({lockfileVersion:3, packages:{
+  const npmLock = JSON.stringify({lockfileVersion:3, packages:{
     'node_modules/@org/lib':{version:'1.0.0',resolved:url},
     'node_modules/a/node_modules/@org/lib':{version:'2.0.0',dev:true}
-  }}))
+  }})
+  writeFileSync(join(a,'package-lock.json'),npmLock)
   writeFileSync(join(a,'package.json'),'{"scripts":{"preinstall":"touch marker"}}')
   symlinkSync(join(a,'composer.lock'),join(b,'composer.lock'))
   symlinkSync(join(a,'.git'),join(b,'.git'))
@@ -43,6 +44,7 @@ export async function checkProjects({cwd, post, dashboard, db, cache}) {
   assert.match(legacy[1].latest.headReason,/No reason recorded/)
   assert.equal(db.prepare("SELECT count(*) n FROM sqlite_master WHERE name='project_revision_gaps'").get().n,0)
   assert.match(two.latest.locks[0].state,/unsafe/)
+  assert.deepEqual(two.latest.locks.map(l=>l.incomplete),[true,false])
   assert.equal(two.latest.locks[1].state,'Missing')
   assert.deepEqual(one.latest.locks[1].packages.map(p=>p.version),['1.0.0','2.0.0'])
   assert.equal(one.latest.locks[0].packages[0].version,'1.0.1')
@@ -58,6 +60,7 @@ export async function checkProjects({cwd, post, dashboard, db, cache}) {
   assert.deepEqual(checks.filter(p=>p.hits.length).map(p=>p.name),['org/package','@org/lib'])
   assert.equal(checks.find(p=>p.version==='2.0.0').hits.length,0)
   assert.ok(checks.filter(p=>p.name==='@org/lib').every(p=>!p.complete && p.reason==='ranges'))
+  assert.deepEqual(checks.filter(p=>p.name==='@org/lib').map(p=>p.unverified),[['GHSA-unparsed'],['GHSA-unparsed']])
   assert.equal(checks.find(p=>p.name==='org/package').reason,null)
   await update('remove',two.id)
   writeFileSync(join(a,'composer.lock'),'{"packages":[]}')
@@ -66,6 +69,22 @@ export async function checkProjects({cwd, post, dashboard, db, cache}) {
   assert.notEqual(changed.latest.locks[0].digest,one.latest.locks[0].digest)
   assert.equal(disabled.active,false)
   assert.equal(db.prepare('SELECT COUNT(*) n FROM project_scans').get().n,3)
+  assert.equal(changed.latest.locks[0].incomplete,false)
+  writeFileSync(join(a,'package-lock.json'),'{')
+  await update('scan')
+  const failed = await dashboard()
+  assert.equal(failed.projects[0].latest.locks[1].incomplete,true)
+  assert.equal(failed.projects[0].latest.locks[1].state,'Invalid JSON')
+  assert.ok(!failed.checks.packages.some(p=>p.name==='@org/lib'))
+  writeFileSync(join(a,'package-lock.json'),npmLock)
+  await update('scan')
+  const recovered = await dashboard()
+  assert.equal(recovered.projects[0].latest.locks[1].incomplete,false)
+  assert.equal(recovered.checks.packages.find(p=>p.name==='@org/lib').hits.length,1)
+  await update('remove',one.id)
+  assert.equal((await dashboard()).checks.packages.find(p=>p.name==='@org/lib').inactive,true)
+  await update('add',a)
+  assert.equal((await dashboard()).checks.packages.find(p=>p.name==='@org/lib').inactive,false)
   // Same Composer product in two working trees and two independent global environments.
   const c = join(cwd,'third')
   mkdirSync(c)

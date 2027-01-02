@@ -35,6 +35,11 @@ pub struct Lock {
     pub digest: Option<String>,
     pub state: String,
 }
+impl Lock {
+    pub fn incomplete(&self) -> bool {
+        !matches!(self.state.as_str(), "Parsed" | "Missing")
+    }
+}
 pub trait Projects {
     fn projects(&self) -> Result<Vec<Project>>;
     fn select(&mut self, root: &str) -> Result<()>;

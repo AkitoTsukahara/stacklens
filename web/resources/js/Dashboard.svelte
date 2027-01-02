@@ -341,7 +341,7 @@
       {#if checks}<ImpactView impact={checks.impact} />{/if}
       <Projects {projects} {projectError} />
       <GitHub {repositories} {githubMessage} />
-      {#if checks}<Packages packages={checks.packages} />{/if}
+      {#if checks}<Packages {projects} packages={checks.packages} />{/if}
     </div>
     {#if syncFailed}
       <p role="alert">Could not save the sync attempt. Check database access.</p>
