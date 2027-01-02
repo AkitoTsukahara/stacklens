@@ -23,8 +23,8 @@ function fixture() {
   }
 }
 
-async function dashboard(t, props, refresh) {
-  const page = await browser.newPage({ viewport: {width: 1100, height: 640} })
+async function dashboard(t, props, refresh, locale = 'en-US', blockStorage = false) {
+  const page = await browser.newPage({ locale, viewport: {width: 1100, height: 640} })
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   t.after(async () => { await page.close(); assert.deepEqual(errors, []) })
@@ -48,6 +48,9 @@ async function dashboard(t, props, refresh) {
       <meta charset="utf-8"><link rel="stylesheet" href="/${entry.css[0]}">
       <div id="app"></div><script data-page="app" type="application/json">${JSON.stringify(data)}</script>
       <script type="module" src="/${entry.file}"></script>`})
+  })
+  if (blockStorage) await page.addInitScript(() => {
+    Object.defineProperty(window,'localStorage',{get(){ throw new DOMException('Blocked','SecurityError') }})
   })
   await page.goto(origin)
   await page.locator('h1').waitFor()
@@ -606,4 +609,49 @@ test('package review deadlines and unreadable history remain distinct',async t=>
   await page.getByText('Review details').click()
   await page.getByText(/Saving disabled/).waitFor()
   assert.equal(await page.getByText('Save decision').count(),0)
+})
+
+test('Japanese follows the browser, preserves identifiers and switches without navigation or requests', async t => {
+  const p = overviewFixture()
+  p.githubMessage = 'Select an active repository first.'
+  p.projects = [{id:1,root:'/demo/Open',active:true,latest:{at:1,headReason:'Missing .git',tools:[],
+    locks:[{name:'composer.lock',state:'Future format'}]}}]
+  const page = await dashboard(t,p,null,'ja-JP')
+  assert.equal(await page.locator('html').getAttribute('lang'),'ja')
+  assert.equal(await page.title(),'StackLens · ソフトウェア資産')
+  assert.match(await page.innerText('body'),/先に有効なリポジトリを選択/)
+  assert.match(await page.innerText('body'),/\.git がありません/)
+  assert.match(await page.innerText('body'),/Future format/)
+  assert.match(await page.innerText('body'),/\/demo\/Open/)
+  const requests = []
+  page.on('request', request => requests.push(request.url()))
+  await page.getByRole('button',{name:'緊急 1'}).click()
+  await page.getByLabel('パッケージを絞り込む').fill('Open')
+  for (const width of [390,1100]) {
+    await page.setViewportSize({width,height:800})
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  }
+  await page.getByRole('button',{name:'English',exact:true}).press('Enter')
+  assert.equal(await page.locator('html').getAttribute('lang'),'en')
+  assert.equal(await page.getByLabel('Filter packages').inputValue(),'Open')
+  assert.equal(await page.getByRole('button',{name:'Critical 1'}).getAttribute('aria-pressed'),'true')
+  assert.deepEqual(requests,[])
+  await page.reload()
+  await page.getByRole('heading',{name:'Local inventory'}).waitFor()
+  assert.equal(await page.evaluate(()=>localStorage.getItem('stacklens.language')),'en')
+})
+
+test('switching preserves unsaved decisions even without browser storage',async t=>{
+  const page=await dashboard(t,decisionFixture(),null,'fr-FR',true)
+  const form=await editDecision(page)
+  await form.locator('select').selectOption('accepted')
+  await form.locator('textarea').fill('Open')
+  await form.locator('input').fill('2099-02-01')
+  await page.getByRole('button',{name:'日本語',exact:true}).click()
+  const translated=page.locator('form').filter({hasText:'判断を保存'})
+  assert.equal(await translated.locator('select').inputValue(),'accepted')
+  assert.equal(await translated.locator('textarea').inputValue(),'Open')
+  assert.equal(await translated.locator('input').inputValue(),'2099-02-01')
+  await page.reload()
+  await page.getByRole('heading',{name:'Local inventory'}).waitFor()
 })

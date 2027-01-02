@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+  import { tr, describe } from './i18n.svelte'
   import { router } from '@inertiajs/svelte'
   import { untrack } from 'svelte'
   let { scan, generation, path, advisory, latest, onRejected, dependency }: {
@@ -49,31 +50,31 @@
 </script>
 
 <details>
-  <summary>Decision · {latest ? labels[latest.status] : 'Not recorded'}{latest?.due ? ' · Review due' : ''}</summary>
+  <summary>{tr('Decision ·')} {latest ? describe(labels[latest.status]) : tr('Not recorded')}{latest?.due ? tr(' · Review due') : ''}</summary>
   <p>{advisory} · {path}</p>
   {#if latest}
     {#if latest.scan !== scan || latest.generation !== generation}
-      <p>Previous observation · Scan #{latest.scan} · Generation {latest.generation}. Review the current evidence before saving.</p>
+      <p>{tr('Previous observation · Scan #')}{latest.scan} {tr('· Generation')} {latest.generation}{tr('. Review the current evidence before saving.')}</p>
     {/if}
-    <p>{latest.reason}{latest.review ? ' · Review ' + latest.review : ''}</p>
+    <p>{latest.reason}{latest.review ? tr(' · Review ') + latest.review : ''}</p>
   {/if}
   <form onsubmit={submit}>
-    <label>New decision
+    <label>{tr('New decision')}
       <select bind:value={status} required disabled={saving}>
-        <option value="" disabled>Choose a decision</option>
+        <option value="" disabled>{tr('Choose a decision')}</option>
         {#each Object.entries(labels) as [value, title]}
-          <option {value}>{title}</option>
+          <option {value}>{describe(title)}</option>
         {/each}
       </select>
     </label>
-    <label>Reason
+    <label>{tr('Reason')}
       <textarea disabled={saving} bind:value={reason} maxlength="1000" required={status === 'accepted'}></textarea>
     </label>
     {#if status === 'accepted'}
-      <label>Future review date (UTC)<input disabled={saving} type="date" bind:value={review} required /></label>
+      <label>{tr('Future review date (UTC)')}<input disabled={saving} type="date" bind:value={review} required /></label>
     {/if}
-    <button disabled={saving || !status || unchanged}>Save decision</button>
-    <span role="status">{feedback}</span>
+    <button disabled={saving || !status || unchanged}>{tr('Save decision')}</button>
+    <span role="status">{describe(feedback)}</span>
   </form>
 </details>
 

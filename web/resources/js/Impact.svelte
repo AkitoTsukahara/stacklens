@@ -13,47 +13,48 @@
   }
 </script>
 <script lang="ts">
+  import { locationLabel, revisionLabel, impactSource, tr, describe, language } from './i18n.svelte'
   let { impact }: { impact: Impact } = $props()
-  const date = (at: number) => new Date(at*1000).toLocaleString()
+  const date = (at: number) => new Date(at*1000).toLocaleString(language.code)
 </script>
 {#snippet evidence(rows: Evidence[])}
   <ul>
     {#each rows as row}
       <li>
-        <strong>{row.status}</strong> · {row.scope} {row.version ?? ''}
-        {#if row.inactive}<b> · Inactive</b>{/if}
-        <p>{row.position} · {row.revision ?? 'Revision unknown'}</p>
-        <small>{row.source} · Observed {date(row.observed)}
-          {#if row.synced !== null} · Feed synced {date(row.synced)}{/if}
-          {#if row.failed} · Last refresh failed, showing previous data{/if}
-          {#if row.stale} · Stale feed{/if}
+        <strong>{describe(row.status)}</strong> · {row.scope === 'Composer executable' ? describe(row.scope) : locationLabel(row.scope)} {row.version ?? ''}
+        {#if row.inactive}<b> {tr('· Inactive')}</b>{/if}
+        <p>{row.position} · {revisionLabel(row.revision)}</p>
+        <small>{impactSource(row.source)} {tr('· Observed')} {date(row.observed)}
+          {#if row.synced !== null} {tr('· Feed synced')} {date(row.synced)}{/if}
+          {#if row.failed} {tr('· Last refresh failed, showing previous data')}{/if}
+          {#if row.stale} {tr('· Stale feed')}{/if}
         </small>
       </li>
     {/each}
   </ul>
 {/snippet}
 <section>
-  <h2 id="impact" tabindex="-1">Impact by product</h2>
-  <p>Related advisories across saved snapshots. Dates and revisions can differ. Each status applies to its own source.</p>
-  {#if impact.githubUnreadable}<p role="alert">GitHub history is incomplete.</p>{/if}
+  <h2 id="impact" tabindex="-1">{tr('Impact by product')}</h2>
+  <p>{tr('Related advisories across saved snapshots. Dates and revisions can differ. Each status applies to its own source.')}</p>
+  {#if impact.githubUnreadable}<p role="alert">{tr('GitHub history is incomplete.')}</p>{/if}
   {#each impact.products as product}
     <article>
       <h3>{product.ecosystem} · {product.name}</h3>
       {#each product.groups as group}
         <details>
-          <summary>{group.ids.join(' · ')} · {group.evidence.length} records</summary>
+          <summary>{group.ids.join(' · ')} · {group.evidence.length} {tr('records')}</summary>
           {@render evidence(group.evidence)}
         </details>
       {/each}
       {#if product.other.length}
         <details>
-          <summary>Other observations of this product · {product.other.length}</summary>
+          <summary>{tr('Other observations of this product ·')} {product.other.length}</summary>
           {@render evidence(product.other)}
         </details>
       {/if}
     </article>
   {:else}
-    <p>No recorded matches or alerts. Review scan coverage and sync status below.</p>
+    <p>{tr('No recorded matches or alerts. Review scan coverage and sync status below.')}</p>
   {/each}
 </section>
 <style>

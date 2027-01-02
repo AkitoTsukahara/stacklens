@@ -86,6 +86,7 @@
         <p>導入や更新では Homebrew や GitHub などと通信します。アプリから外部リンクを開くと、ブラウザーがリンク先に接続します。URL にアドバイザリ ID やリポジトリ名が含まれることがあります。</p>
       </section>
       <section id="storage">
+        <p>v0.1.6 から、画面で選んだ言語だけをブラウザーのローカルストレージに保存します（<code>stacklens.language</code>、ja または en）。言語の切り替えは端末内で完結します。設定を消すには、ブラウザーで StackLens のサイトデータを削除してください。未設定時はブラウザーの言語に従います。</p>
         <h2>Mac に残る情報と削除方法</h2>
         <p>配布版の保存先は <code>~/Library/Application Support/StackLens</code> です。アプリの鍵は <code>.env</code> に、次の情報は <code>storage/stacklens.sqlite</code> に保存します。</p>
         <ul>

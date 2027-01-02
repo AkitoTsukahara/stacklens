@@ -8,6 +8,7 @@
   const levels = ['Critical','High','Medium','Low','Unknown','None'] as const
 </script>
 <script lang="ts">
+  import { locationLabel, tr, describe, language } from './i18n.svelte'
   let {groups, packages, context, inspect, incomplete, lockGaps}: {
     groups:Group[], packages:PackageCheck[] | null, context:Context, lockGaps:boolean,
     inspect:(row:number,id:string,button:HTMLButtonElement)=>void, incomplete:()=>void
@@ -25,7 +26,7 @@
     for (const row of g.rows) {
       const p=packages?.[row]
       const fix=p?.risks.find(r=>r.id===g.id)?.fixed
-      pairs.add((p?.version ?? 'Unknown')+' → '+(fix ?? 'Unknown'))
+      pairs.add((p?.version ?? tr('Unknown'))+' → '+(fix ?? tr('Unknown')))
     }
     return Array.from(pairs).join(', ')
   }
@@ -33,73 +34,75 @@
 
 <section aria-labelledby="dependencies">
   <div class="heading">
-    <h2 id="dependencies" tabindex="-1">Dependency vulnerabilities</h2>
-    <span>{groups.length} {groups.length===1?'advisory':'advisories'} across {active.length} package entries</span>
+    <h2 id="dependencies" tabindex="-1">{tr('Dependency vulnerabilities')}</h2>
+    <span>{groups.length} {groups.length===1?tr('advisory'):tr('advisories')} {tr('across')} {active.length} {tr('package entries')}</span>
   </div>
-  <p>Active local projects and global environments · One count per package and GHSA</p>
+  <p>{tr('Active local projects and global environments · One count per package and GHSA')}</p>
+  <p class="glossary">{tr('CVSS measures severity. EPSS estimates the chance of exploitation in 30 days. CISA KEV lists vulnerabilities exploited in the wild. Missing data does not mean safe.')}</p>
   {#if !packages}
-    <p class="warning">Package inventory unavailable. Check local database access.</p>
+    <p class="warning">{tr('Package inventory unavailable. Check local database access.')}</p>
   {:else if !active.length}
-    <p>No active package entries. <a href="#projects">Review local projects</a> or scan this Mac.</p>
+    <p>{tr('No active package entries.')} <a href="#projects">{tr('Review local projects')}</a> {tr('or scan this Mac.')}</p>
   {:else}
-    <div class="levels" role="group" aria-label="Filter by severity">
+    <div class="levels" role="group" aria-label="{tr('Filter by severity')}">
       {#each levels as level}
         {#if level !== 'None' || groups.some(g=>g.severity==='None')}
-          <button aria-label={level+' '+groups.filter(g=>g.severity===level).length} data-level={level} aria-pressed={filter===level}
+          <button aria-label={describe(level)+' '+groups.filter(g=>g.severity===level).length} data-level={describe(level)} aria-pressed={filter===level}
             onclick={()=>{filter=filter===level ? null : level;limit=5}}>
-            {level}<strong>{groups.filter(g=>g.severity===level).length}</strong>
+            {describe(level)}<strong>{groups.filter(g=>g.severity===level).length}</strong>
           </button>
         {/if}
       {/each}
     </div>
     {#if unchecked}
-      <button class="link" onclick={incomplete}>{unchecked} unverified or incomplete {unchecked===1?'entry':'entries'}</button>
+      <button class="link" onclick={incomplete}>{unchecked} {tr('unverified or incomplete')} {language.code==='en' ? (unchecked===1?'entry':'entries') : ''}</button>
       {#each missing as source}
-        <a href={'#source-'+source}>Check {source} sync</a>
+        <a href={'#source-'+source}>{tr('Check')} {source} {tr('sync')}</a>
       {/each}
     {/if}
     {#each saved as s}
-      <a class="warning" href={'#source-'+s.id}>{s.id} · {s.error ? 'Sync failed' : 'Stale feed'}</a>
+      <a class="warning" href={'#source-'+s.id}>{s.id} · {s.error ? tr('Sync failed') : tr('Stale feed')}</a>
     {/each}
-    {#if filter}<button class="link" onclick={()=>{filter=null;limit=5}}>Clear severity filter</button>{/if}
+    {#if filter}<button class="link" onclick={()=>{filter=null;limit=5}}>{tr('Clear severity filter')}</button>{/if}
     {#if !filtered.length}
-      <p>{filter ? 'No matching advisories in this severity.' : 'No matches in available checks.'}
-        {unchecked || lockGaps ? ' Coverage is incomplete.' : ''}</p>
+      <p>{filter ? tr('No matching advisories in this severity.') : tr('No matches in available checks.')}
+        {unchecked || lockGaps ? tr(' Coverage is incomplete.') : ''}</p>
     {:else}
       <div class="grid labels" aria-hidden="true">
-        <span>Severity</span><span>Package / advisory</span><span>Observed → upstream fix</span><span>Impact</span>
+        <span>{tr('Severity')}</span><span>{tr('Package / advisory')}</span><span>{tr('Observed → upstream fix')}</span><span>{tr('Impact')}</span>
       </div>
       {#each filtered.slice(0,limit) as group (JSON.stringify([group.source,group.name,group.id]))}
         <details>
           <summary>
             <span class="grid">
-              <span class="badge" data-level={group.severity}>{group.severity}</span>
+              <span class="badge" data-level={describe(group.severity)}>{describe(group.severity)}</span>
               <span><strong>{group.name}</strong><small>{group.source} · {group.id}</small>
-                {#if group.exploited}<small class="warning">CISA KEV · known exploitation</small>{/if}
+                {#if group.exploited}<small class="warning">{tr('CISA KEV · known exploitation')}</small>{/if}
               </span>
-              <span><small class="mobile">Observed → upstream fix</small>{versions(group)}</span>
-              <span class="impact">{group.environments} {group.environments===1?'environment':'environments'} ▾</span>
+              <span><small class="mobile">{tr('Observed → upstream fix')}</small>{versions(group)}</span>
+              <span class="impact">{group.environments} {group.environments===1?tr('environment'):tr('environments')} ▾</span>
             </span>
           </summary>
           {#each group.rows as i}
             {#if packages[i]}
               <div class="location">
-                <span>{packages[i].scope} · {packages[i].version}<small>{packages[i].position}</small></span>
-                <button onclick={e=>inspect(i,group.id,e.currentTarget)}>Inspect finding</button>
+                <span>{locationLabel(packages[i].scope)} · {packages[i].version}<small>{packages[i].position}</small></span>
+                <button onclick={e=>inspect(i,group.id,e.currentTarget)}>{tr('Inspect finding')}</button>
               </div>
             {/if}
           {/each}
         </details>
       {/each}
       {#if limit < filtered.length}
-        <button class="link" onclick={()=>limit+=10}>Show more advisories ({filtered.length-limit} remaining)</button>
+        <button class="link" onclick={()=>limit+=10}>{tr('Show more advisories (')}{filtered.length-limit} {tr('remaining)')}</button>
       {/if}
     {/if}
   {/if}
-  {#if lockGaps}<p class="warning"><a href="#packages">Review incomplete project inventory</a></p>{/if}
+  {#if lockGaps}<p class="warning"><a href="#packages">{tr('Review incomplete project inventory')}</a></p>{/if}
 </section>
 
 <style>
+  .glossary { color: #526574; font-size: .875rem; }
   section {padding:1.35rem;background:white;border:1px solid #d6dfe7;border-radius:.8rem;margin-bottom:1rem;overflow-wrap:anywhere;font-size:.9rem}
   h2 {font-size:1.12rem;margin:0}
   .heading,.location {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem}
