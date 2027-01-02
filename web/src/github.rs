@@ -143,6 +143,11 @@ pub async fn update(request: Request) -> laravel::Result<Redirect> {
                 github::select_many(&mut SqliteLog::open(&path?)?, &names)?;
                 Ok("Selected repositories saved.")
             }
+            "remove" => {
+                let id = id()?;
+                SqliteLog::open(&path?)?.remove_from_list(id)?;
+                Ok("Removed from this list. Local history retained.")
+            }
             "disable" => {
                 let id = id()?;
                 SqliteLog::open(&path?)?.disable(id)?;

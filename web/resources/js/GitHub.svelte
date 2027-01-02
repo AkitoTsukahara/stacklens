@@ -11,14 +11,18 @@
   import { router } from '@inertiajs/svelte'
   import RepositoryPicker from './RepositoryPicker.svelte'
   let { repositories, githubMessage, visible }: {visible:boolean, repositories:Repo[] | null, githubMessage:string | null} = $props()
+  const ordered = $derived([...(repositories ?? [])].sort((a,b)=>Number(b.active)-Number(a.active)))
   let name = $state('')
   let changing = $state(false)
   let syncing = $state(false)
   const busy = $derived(changing || syncing)
   let limits = $state<Record<string,number>>({})
   let target = $state('')
+  let confirming = $state('')
+  $effect(()=>{ if (!visible) confirming='' })
   function change(action:string,value:string) {
     if (busy) return
+    confirming = ''
     changing = true
     target = value
     router.post('/github',{action,value},{
@@ -61,18 +65,27 @@
   </details>
   {#if githubMessage && !repositories?.some(r=>r.id===target)}<p role="status">{describe(githubMessage)}</p>{/if}
   {#if !repositories}<p role="alert">{tr('Could not read GitHub history.')}</p>{/if}
-  {#each repositories ?? [] as repo}
+  {#each ordered as repo (repo.id)}
     {const fresh = $derived(repo.issues.error ? 0 : repo.issues.rows?.filter(i=>i.isNew).length ?? 0)}
     {const limit = $derived(limits[repo.id] ?? 25)}
     <article>
-      <strong>{repo.name}</strong>
+      <div class="repo-actions">
+        <strong>{repo.name}</strong>
+        {#if !repo.active}<small>{tr('Disabled')}</small>{/if}
+        {#if confirming===repo.id}
+          <p>{tr('Remove this repository from the list and stop syncing? GitHub is unchanged. Local history will be available if you add it again.')}</p>
+          <button disabled={busy} onclick={()=>confirming=''}>{tr('Cancel')}</button>
+          <button class="remove" disabled={busy} onclick={()=>change('remove',repo.id)}>{tr('Confirm removal')}</button>
+        {:else}
+          {#if repo.active}
+            <button disabled={busy} onclick={()=>change('disable',repo.id)}>{tr('Disable')}</button>
+          {:else}
+            <button disabled={busy} onclick={()=>change('enable',repo.name)}>{tr('Select again')}</button>
+          {/if}
+          <button class="remove" disabled={busy} onclick={()=>confirming=repo.id}>{tr('Remove from list')}</button>
+        {/if}
+      </div>
       {#if githubMessage && target===repo.id}<p role="status">{describe(githubMessage)}</p>{/if}
-      {#if repo.active}
-        <button disabled={busy} onclick={()=>change('disable',repo.id)}>{tr('Disable')}</button>
-      {:else}
-        <small>{tr('Disabled')}</small>
-        <button disabled={busy} onclick={()=>change('enable',repo.name)}>{tr('Select again')}</button>
-      {/if}
       <details class="issues" open={target===repo.id && !!repo.issues.error}>
         <summary>
           {tr('Open issues')} · {repo.issues.rows?.length ?? tr('Not fetched')}
@@ -137,8 +150,14 @@
   .token-help { margin-block:1rem }
   .issues summary {cursor:pointer}
   article {margin-block:1rem}
-  article > button { margin-inline-start:1rem; background:#edf5f3; color:#005c56 }
-  article > button:hover { background:#daeee8 }
+  .repo-actions { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; margin-block:1rem }
+  .repo-actions strong { min-width:0 }
+  .repo-actions small { margin:0 }
+  .repo-actions p { flex-basis:100%; margin:0 }
+  .repo-actions button { background:#edf5f3; color:#005c56 }
+  .repo-actions button:hover { background:#daeee8 }
+  .repo-actions button.remove { margin-inline-start:auto; color:#972e2b; background:white; border:1px solid #e0b0ae }
+  .repo-actions button.remove:hover { background:#fff1f0 }
   @media(max-width:36rem) {
     form button { flex:1 1 10rem }
   }
