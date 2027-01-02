@@ -132,7 +132,7 @@ cargo run --locked
 
 [公式スキーマと参照先](../web/tests/cyclonedx-1.6/README.md)はテスト用に固定し、[ダウンロード結果](../web/tests/sbom.mjs)を Ajv でオフライン検証する。パスや認証情報の混入、Host・Origin の拒否、DB の変更がないことも検査する。
 
-HTTP の回帰テストは `web/` で `npm run build`、`cargo build --locked`、`node --test tests/dashboard.mjs` の順に実行する。専用の一時ディレクトリとポートでサーバーを起動し、リクエストの拒否、保存、再起動、障害時の表示用データを確認する。
+HTTP の回帰テストは `web/` で `npm run build`、`cargo build --locked`、`node --test tests/dashboard.mjs` の順に実行する。専用の一時ディレクトリとポートでサーバーを起動し、リクエストの拒否、保存、再起動、障害時の表示用データを確認する。Chrome がある環境では、ビルド後に `node --test tests/browser.mjs` で固定データを使った画面の回帰テストを行う。上部の移動メニューと Review details は表示中の情報だけを使い、スキャンや同期を行わない。
 
 ## 個人のGitHub連携
 
