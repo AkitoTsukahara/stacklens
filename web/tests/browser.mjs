@@ -129,7 +129,7 @@ test('project controls stay separated',async t=>{
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     }
     // Simulate an even narrower column so the second control wraps.
-    await row.locator('.project-actions').evaluate(el=>{el.style.width='9rem'})
+    await row.locator('.project-actions').evaluate(el=>{el.style.width='6rem'})
     const gap=await row.locator('button').evaluateAll(([first,second])=>
       second.getBoundingClientRect().top-first.getBoundingClientRect().bottom)
     assert.ok(gap>=16)
