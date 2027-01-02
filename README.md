@@ -6,9 +6,9 @@ StackLens is a local-first security dashboard for developers. Its goal is to hel
 
 StackLens starts in Japanese for Japanese browsers and English otherwise. Select **日本語** or **English** in the header. The preference stays in this browser, or on the current page if storage is blocked.
 
-## Install v0.1.8
+## Install v0.1.9
 
-For a single trusted user on macOS 15 or 26, Intel (x86_64) or Apple Silicon (arm64). Open Terminal in native mode, outside Rosetta. No administrator account, developer tools, GitHub account or background service required. Use a new, empty folder and the [official release](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.8). Use the CPU archive, not GitHub's automatic source download.
+For a single trusted user on macOS 15 or 26, Intel (x86_64) or Apple Silicon (arm64). Open Terminal in native mode, outside Rosetta. No administrator account, developer tools, GitHub account or background service required. Use a new, empty folder and the [official release](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.9). Use the CPU archive, not GitHub's automatic source download.
 
 **Trust and availability.** The binary has an ad hoc signature. There is no Apple Developer ID signature or notarization. Gatekeeper or device policy may prevent startup. If blocked, stop and keep security protections enabled. See [Apple's guidance](https://support.apple.com/en-us/102445).
 
@@ -30,8 +30,8 @@ Open [127.0.0.1:8000](http://127.0.0.1:8000/). Stop with Ctrl+C. Next time run `
 
 ~~~sh
 arch=$(uname -m)
-archive="stacklens-0.1.8-macos-$arch.tar.gz"
-base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.8"
+archive="stacklens-0.1.9-macos-$arch.tar.gz"
+base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.9"
 curl -fLO --proto '=https' --proto-redir '=https' "$base/$archive" &&
 curl -fLO --proto '=https' --proto-redir '=https' "$base/SHA256SUMS" &&
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
@@ -46,7 +46,7 @@ gh attestation verify "$archive" --repo AkitoTsukahara/stacklens \
 
 ~~~sh
 tar -xzf "$archive" &&
-cd "stacklens-0.1.8-macos-$arch" &&
+cd "stacklens-0.1.9-macos-$arch" &&
 ./stacklens --version &&
 ./stacklens
 ~~~
@@ -55,12 +55,12 @@ Open [127.0.0.1:8000](http://127.0.0.1:8000/) in your browser. Stop with Ctrl+C 
 
 ## Try an offline recheck
 
-Device and project scans stay on your Mac. StackLens does not upload scan results, and the developer does not collect or reuse them. Manual feed sync and optional GitHub requests contact external services. Read **Privacy policy** and **Security policy** offline in Japanese before your first scan. [Report vulnerabilities in StackLens privately](https://github.com/AkitoTsukahara/stacklens/security/advisories/new).
+Device and project scans stay on your Mac. StackLens does not upload scan results, and the developer does not collect or reuse them. Manual feed sync, optional GitHub sync and opt-in package name lookups contact external services. [Initial setup guide (Japanese)](https://akitotsukahara.github.io/stacklens/docs/setup.html). Read **Privacy policy** and **Security policy** offline in Japanese before your first scan. [Report vulnerabilities in StackLens privately](https://github.com/AkitoTsukahara/stacklens/security/advisories/new).
 
 1. Select **Scan this Mac** to record local inventory. The browser only shows saved data until you scan. The scan reads macOS metadata, standard Homebrew Cellars, Composer PHARs on PATH and configured paths, Composer homes and global npm prefixes including standard nodebrew versions. It does not install updates or execute project scripts.
 2. In **Public data**, sync Composer advisories while online. Pick other feeds separately for updates, runtime support or prioritization. Anonymous requests expose your IP and the requested feed to its publisher. Scanning and matching send no inventory. Entire feeds can be large, especially npm (over 200 MB).
 3. Example with fictitious versions. Suppose two copies of Composer 2.8.1 match an advisory fixed in 2.8.2. Record a decision for the manual copy, update only that copy yourself, disconnect and scan again. Check the same path and feed generation for **Fixed version verified**. The Homebrew copy can still match upstream. Distribution patches require separate confirmation. A missing or unreadable file, changed feed or a decision marked Done cannot prove a fix.
-4. In **Local projects** add an absolute folder, then **Scan projects**. StackLens reads composer.lock and package-lock.json v2/v3, mise, asdf and nvm selectors at its root. Select **Scan lockfiles in subfolders** to include nested lockfiles such as `scripts/package-lock.json`. This rescans the selected project immediately and remembers the setting. It checks default installation locations. HEAD is only context for a working tree. Compare stable three-part Composer versions and npm SemVer versions (including prereleases) against saved OSV advisories. Rescan older projects to recover prerelease versions. See **Impact by product** for each environment, location and source. Locks do not prove installation. Aliases, dynamic selectors, Composer prereleases and unsupported formats can remain unverified. No match is limited to coverage. Check errors and dates. A failed sync keeps the previous data. Feeds aged seven days or affected by clock rollback are marked stale.
+4. In **Local projects** select a folder, review the scope, then **Register and scan this folder**. StackLens reads composer.lock and package-lock.json v2/v3, mise, asdf and nvm selectors at its root. New folders include nested lockfiles such as `scripts/package-lock.json` by default. Changing **Scan lockfiles in subfolders** rescans only that project and remembers the setting. It checks default installation locations. HEAD is only context for a working tree. Compare stable three-part Composer versions and npm SemVer versions (including prereleases) against saved OSV advisories. Rescan older projects to recover prerelease versions. See **Impact by product** for each environment, location and source. Locks do not prove installation. Aliases, dynamic selectors, Composer prereleases and unsupported formats can remain unverified. No match is limited to coverage. Check errors and dates. A failed sync keeps the previous data. Feeds aged seven days or affected by clock rollback are marked stale.
 
 **Dependency vulnerabilities** counts one finding per ecosystem, package and GHSA across active local projects and global environments. Filter by severity and expand a row to inspect affected locations, observed versions and upstream fixes. Unknown severity and unverified packages are separate. GitHub snapshots stay in **Impact by product**. After upgrading, manually sync the npm or Packagist feed in **Public data** for severity information. EPSS and CISA KEV use their own saved feeds.
 
@@ -80,11 +80,11 @@ The dashboard defers routine update prompts for 7 days by default. Open **Update
 
 ## Optional GitHub access
 
-Choose **Choose from GitHub → Fetch list** with a short-lived fine-grained token with read-only Metadata access. Search the returned names and confirm up to 100 selections. This contacts GitHub but saves only confirmed names. Close the list to discard other candidates. Fetch issues separately. You can still enter a name manually without connecting.
+In GitHub, select **Open issues**, **Dependencies** or **Dependabot alerts** independently. Use a short-lived fine-grained token for selected repositories with read-only Metadata for the list, Issues for issues, Contents for private dependencies and Dependabot alerts for alerts. Decline password saving. Select **Fetch list** and **Register and sync** for up to 100 repositories. Open **Sync or add repositories** for subsequent manual syncs. A retry requires a fresh token entry. StackLens never stores the token.
 
-Select only the desired owner/repository. Selection alone sends nothing. For each explicit read enter a short-lived fine-grained token restricted to that repository. Grant read-only Metadata for access verification, Contents for an SPDX SBOM and Dependabot alerts for alerts, only as needed. Only the selected repository and request parameters go to api.github.com with that token. The app does not persist it. Decline password saving. Disable stops further reads and retains history. Revoke the token in GitHub Developer settings and remove any saved browser credentials separately. GitHub snapshots can have unknown revisions and different timestamps. A remote status never closes a local finding.
+GitHub generates the list from its dependency graph. No SBOM file is required. Only api.github.com receives your token. A time-limited download from dgpproduction.blob.core.windows.net is fetched without this token. The first successful open issue list establishes a baseline. Later syncs highlight new filings. Pull requests, bodies, authors and comments are excluded. Numbers, titles and dates are stored locally in plain text. Failed syncs keep previous results. Disabling or removing a repository from the list retains local history. Revoke tokens in GitHub settings.
 
-**Fetch issues** requires read-only Issues permission. It lists open issues, excluding pull requests. The first successful fetch establishes a baseline. Later successful fetches highlight issues opened since the previous success. A failed refresh keeps the previous snapshot. Refresh manually to check for new requests. Numbers, titles and opening times are stored locally in plain text. Bodies, authors and comments are not saved.
+Package checks use saved advisories locally. Optional version checks are off by default. With permission, only selected names are sent to npm or Packagist for a manual lookup. Exclude private names before sending. [Data handling](https://akitotsukahara.github.io/stacklens/privacy.html#registries)
 
 ## Backup, upgrade and remove
 

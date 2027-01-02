@@ -10,11 +10,11 @@ const html=[...output].filter(([key])=>key.startsWith('docs/')).map(([,doc])=>do
 const privacy=output.get('privacy.html')
 const security=output.get('security.html')
 test('Pages ships only static public files and all internal references resolve', () => {
-  const files = ['cooldown-ja.png','dashboard-ja.png','decision-ja.png','demo.js','docs.css','index.html','issues-ja.png','mark.svg',
-    'policy.css','privacy.html','security.html','start-ja.png','style.css']
+  const files = ['connect-ja.png','cooldown-ja.png','dashboard-ja.png','decision-ja.png','demo.js','docs.css','folder-ja.png','index.html','issues-ja.png','mark.svg',
+    'policy.css','privacy.html','security.html','setup-ja.png','start-ja.png','style.css']
   assert.deepEqual(readdirSync(site).sort(), files)
   const pages=new Map([...output].filter(([key])=>key.endsWith('.html')))
-  assert.equal(pages.size,14)
+  assert.equal(pages.size,15)
   assert.match(output.get("docs/cooldown.html"), /7 日間/)
   assert.ok(output.get("docs/cooldown.html").includes("待たずに"))
   for(const [name,page] of pages) {
@@ -39,6 +39,19 @@ test('Pages ships only static public files and all internal references resolve',
     }
   }
 })
+test('setup guide covers the first success, optional paths and recovery with current screenshots',()=>{
+  const setup=output.get('docs/setup.html')
+  assert.ok(home.includes('href="docs/setup.html"'))
+  for(const label of ['読み取り完了','基本設定完了','未確認','このフォルダを登録してスキャン','登録して同期','Issue 取得成功'])assert.ok(setup.includes(label),label)
+  for(const name of ['start','setup','folder','connect','issues']){
+    const png=output.get(name+'-ja.png')
+    assert.ok(html.includes('src="../'+name+'-ja.png" width="'+png.readUInt32BE(16)+'" height="'+png.readUInt32BE(20)+'"'),name)
+  }
+  for(const page of [privacy,security]){
+    assert.ok(page.includes('dgpproduction.blob.core.windows.net'))
+    assert.doesNotMatch(page,/開発版のみ/)
+  }
+})
 test('token creation opens an external tab with no request context',()=>{
   assert.ok(output.get('docs/github.html').includes('href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer"'))
 })
@@ -47,7 +60,7 @@ test('GitHub guide maps each operation to its read-only permission',()=>{
   const page=output.get('docs/github.html')
   assert.ok(page.includes('Add permissions') && page.includes('Read-only'))
   for(const term of ['All repositories','User permissions','Dependency graph','機能が無効'])assert.ok(page.includes(term))
-  for(const [action,permission] of [['一覧を取得・アクセスを確認','Metadata'],['Issue を取得','Issues'],['SBOM を取得','Contents'],['アラートを取得','Dependabot alerts']]){
+  for(const [action,permission] of [['一覧を取得','Metadata'],['未完了の Issue','Issues'],['依存パッケージ（非公開）','Contents'],['Dependabot アラート','Dependabot alerts']]){
     assert.ok(page.includes('scope="row">'+action+'</th><td>'+permission+'</td>'))
   }
 })
@@ -134,5 +147,5 @@ test('the landing page stays short and both pages identify the current version',
     assert.deepEqual([...new Set(page.match(/v\d+\.\d+\.\d+/g))],['v'+version])
   }
   assert.ok(html.includes('stacklens-'+version+'-macos-$(uname -m).tar.gz'))
-  for (const text of ['stacklens --version','この Mac をスキャン','プロジェクトをスキャン','同期','検出内容を見る','判断を保存','Issue を取得','手動']) assert.ok(html.includes(text),text)
+  for (const text of ['stacklens --version','この Mac をスキャン','プロジェクトをスキャン','同期','検出内容を見る','判断を保存','未完了の Issue','一覧を取得','登録して同期','失敗した項目だけ再試行','手動']) assert.ok(html.includes(text),text)
 })

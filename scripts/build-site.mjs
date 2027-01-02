@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { version } from './release/metadata.mjs'
 
 const sections = [
-  ['はじめに', [['index','初めての StackLens'], ['install','インストールと起動']]],
+  ['はじめに', [['index','初めての StackLens'], ['install','インストールと起動'], ['setup','初期セットアップガイド']]],
   ['資産を調べる', [['scan','Mac のスキャン'], ['projects','ローカルプロジェクト'], ['sync','公開データの同期']]],
   ['脆弱性を管理する', [['dashboard','検出結果の読み方'], ['decision','対応判断と再確認'], ['cooldown','更新の待機期間']]],
   ['連携・運用', [['github','GitHub と新着 Issue'], ['manage','比較・出力・更新'], ['faq','よくある質問']]],

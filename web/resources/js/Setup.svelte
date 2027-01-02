@@ -33,16 +33,19 @@
       {:else}{tr('Online · manual')} · {tr('Download release data without sending your inventory.')}{/if}
     </small>
     <div class="step">
-      <a href="#projects">{tr('Project scan')} · {tr('Optional · selected folders')}</a>
+      <a href="#projects">{tr('Local projects')} →</a>
       <a href="#github">{tr('GitHub · optional')}</a>
     </div>
   </details>
-  <a href="https://akitotsukahara.github.io/stacklens/docs/#start" target="_blank" rel="noopener noreferrer">{tr('Setup guide')} ↗</a>
+  <a href="https://akitotsukahara.github.io/stacklens/docs/setup.html" target="_blank" rel="noopener noreferrer">{tr('Setup guide')} ↗</a>
 </section>
 <style>
   .setup{background:white;border:1px solid var(--line);border-radius:1rem;padding:1rem;margin-bottom:1.5rem}
   summary{cursor:pointer;font-weight:650;scroll-margin-top:6rem}
-  progress{display:block;width:100%;height:.5rem;margin-block:1rem;accent-color:#006859}
+  :global(.start) .setup{border:0;border-block:1px solid var(--line);border-radius:0;padding-inline:0;margin-top:1rem}
+  progress{display:block;width:100%;height:.5rem;margin-block:1rem;accent-color:#006859;border:0;appearance:none}
+  progress::-webkit-progress-bar{background:#e4eeeb;border-radius:.5rem}
+  progress::-webkit-progress-value{background:#006859;border-radius:.5rem}
   .step{display:flex;gap:.5rem 1rem;align-items:center;flex-wrap:wrap;justify-content:space-between;margin-block:1rem .5rem}
   small{color:#405564}
   a{color:#006859}

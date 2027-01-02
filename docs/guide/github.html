@@ -13,38 +13,37 @@
 <table class="permissions">
   <thead><tr><th scope="col">StackLens の操作</th><th scope="col">GitHub の権限</th></tr></thead>
   <tbody>
-    <tr><th scope="row">一覧を取得・アクセスを確認</th><td>Metadata</td></tr>
-    <tr><th scope="row">Issue を取得</th><td>Issues</td></tr>
-    <tr><th scope="row">SBOM を取得</th><td>Contents</td></tr>
-    <tr><th scope="row">アラートを取得</th><td>Dependabot alerts</td></tr>
+    <tr><th scope="row">一覧を取得</th><td>Metadata</td></tr>
+    <tr><th scope="row">未完了の Issue</th><td>Issues</td></tr>
+    <tr><th scope="row">依存パッケージ（非公開）</th><td>Contents</td></tr>
+    <tr><th scope="row">Dependabot アラート</th><td>Dependabot alerts</td></tr>
   </tbody>
 </table>
-<p><b>All repositories</b> は対象リポジトリの範囲です。<b>Read access to issues and metadata</b> と表示されていれば、一覧と Issue には十分です。<b>User permissions</b> は空のままでかまいません。</p>
-<p>「アクセスを確認」が成功しても、Issue やアラートの読み取り権限までは確認できません。それぞれの取得ボタンで確認します。</p>
-<h2 id="choose">一覧からまとめて登録する</h2>
+<p><b>All repositories</b> は対象の範囲です。<b>Read access to issues and metadata</b> と表示されていれば、一覧と Issue には十分です。<b>User permissions</b> は空のままでかまいません。アラートを読むには対象リポジトリで Dependabot alerts の有効化も必要です。自動修正 PR は不要です。</p>
+<h2 id="choose">一覧から選んで一度に同期する</h2>
 <ol>
-  <li>上の手順で fine-grained personal access token を用意します。一覧には <a href="https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user">Metadata の読み取り権限</a>を使います。</li>
-  <li><b>GitHub 連携（任意）</b> → <b>GitHub の一覧から選ぶ</b> でトークンを入力し、<b>一覧を取得</b> を押します。このとき GitHub に接続します。表示されるのは今回のトークンで参照できる候補です。</li>
-  <li>名前で絞り込んでチェックし、選択した名前を確認します。検索を変えても選択は残ります。<b>選択したリポジトリを登録</b> を押すと最大 100 件をまとめて登録できます。登録済みのものは選択不要です。</li>
-  <li>候補を破棄するには <b>一覧を閉じる</b> を押します。1 回の取得は最大 1,000 件です。「続きを取得」が表示された場合は同じ権限のトークンで続けてください。Issue は自動では取得しません。次の手順で取得します。</li>
+  <li><b>GitHub 連携（任意）</b> を開きます。登録済みなら <b>同期・リポジトリを追加</b> を開きます。</li>
+  <li>取得したい項目を選びます。初期選択は <b>未完了の Issue</b> だけです。依存パッケージと Dependabot アラートは別々に選べます。</li>
+  <li><b>今回のみ使用するトークン</b> に入力して <b>一覧を取得</b> を押します。GitHub に接続し、トークンで参照できる候補を表示します。「続きを取得」で候補を追加できます。</li>
+  <li>5 分以内に対象を選んで <b>登録して同期</b> を押します。最大 100 件です。検索で候補を絞ってまとめて選べます。検索を変えても選択は残ります。選択したリポジトリと取得項目だけが対象です。</li>
+  <li>同期後に結果が表示されます。次回は取得項目と対象を確認し、トークンを入力して <b>選択したリポジトリを同期</b> を押せば、一覧を再取得せずに更新できます。</li>
 </ol>
-<h2 id="read">対象を選んで取得する</h2>
-<ol>
-  <li>手入力する場合は <b>GitHub 連携（任意）</b> に移動し、<code>owner/repository</code> を入力して <b>選択</b> を押します。この時点では通信しません。すでに登録していれば対象のリポジトリへ進みます。</li>
-  <li><a href="#token">作成したトークン</a>に、対象のリポジトリの <b>Issues</b> 読み取り権限があることを確認します。</li>
-  <li><b>今回のみ使用するトークン</b> に貼り付けて <b>Issue を取得</b> を押し、<b>未完了の Issue</b> を開きます。番号・題名・起票日時を新しい順に確認できます。題名を押すと GitHub で本文を読めます。</li>
-</ol>
-<h2 id="new">新着の見分け方</h2>
-<figure><a href="../issues-ja.png"><img src="../issues-ja.png" width="928" height="903" loading="lazy" alt="架空の demo/shop の未完了 Issue 2 件。設定ファイルの読み込みに関する問い合わせに新着の印が付いている"></a><figcaption>架空のリポジトリの例。新着 1 件を含む 2 件の Issue があります。</figcaption></figure>
-<p class="callout"><b>新着が分かるのは 2 回目からです。</b> 初回は一覧を記録します。次に手動で取得すると、前回成功後に起票され、現在も開いている Issue に「新着」が付きます。表示は次の取得成功まで残ります。PR、コメントの追加、取得の間に閉じた Issue は対象外です。自動通知はありません。</p>
-<p>新着があると、画面上部にも「直近の取得で見つかった GitHub の新着 Issue」が表示されます。押すと GitHub 連携欄に移動します。失敗中・無効なリポジトリはこの合計に含めません。</p>
-<p>取得に失敗したら「最終成功」の日時を確認してください。前回の結果は残ります。トークンは操作ごとに入力し、ブラウザーにも保存しないでください。題名などの記録は Mac に残ります。<b>無効にする</b> で以後の取得を停止できます。トークン自体の失効は GitHub で行います。</p>
-<h2 id="troubleshooting">取得できないとき</h2>
+<figure><a href="../connect-ja.png"><img src="../connect-ja.png" width="928" height="588" alt="未完了の Issue と依存パッケージの二つを選んだ例。トークン入力前に必要な権限を確認できる"></a><figcaption>依存パッケージも選んだ例です。問い合わせの確認だけなら最初の項目だけで十分です。</figcaption></figure>
+<p>手入力の場合は「リポジトリ名を手入力する」で <code>owner/repository</code> を登録します。手入力の登録だけでは通信しません。取得は手動で、トークンは同期ごとに入力します。StackLens はトークンを保存しません。ブラウザーにも保存しないでください。</p>
+<h2 id="read">未完了の Issue を読む</h2>
+<p>「Issue 取得成功」と日時が表示されたら、<b>未完了の Issue</b> を開きます。番号・題名・起票日時を新しい順に表示し、題名から GitHub の本文を開けます。取得成功で 0 件なら対象の Issue はありません。閉じたものと PR は含みません。初回は基準の一覧を記録します。次回から前回の取得成功以降に起票された Issue に「新着」が付きます。</p>
+<figure><a href="../issues-ja.png"><img src="../issues-ja.png" width="928" height="679" loading="lazy" alt="架空の demo/shop の未完了 Issue 2 件と新着 1 件"></a><figcaption>問い合わせだけを同期した例。「依存関係の確認は未実施」のままで問題ありません。</figcaption></figure>
+<h2 id="other">依存パッケージと脆弱性を確認する</h2>
+<p>「依存パッケージ」は GitHub が <b>Dependency graph</b> から生成した名前と版の一覧です。リポジトリに SBOM ファイルを用意する必要はありません。端末のソフトウェア一覧の出力とは別です。GitHub 上の記録は手元の作業ツリーと異なる場合があります。</p>
+<p><b>検出を確認</b> を開くと保存済みの公開データと照合した npm・Composer の結果や、取得した未対応の Dependabot アラートを確認できます。<a href="sync.html">公開データ</a>で npm または Packagist を同期してください。ほかの種類は Dependabot のアラートがあれば表示します。ダッシュボードの GitHub 集計から該当リポジトリに移動できます。</p>
+<h3>最新版も調べたい場合</h3>
+<p>通常の照合には外部への最新版照会は不要です。<b>設定とプライバシー</b> で外部照会を許可し、GitHub 連携の <b>依存パッケージの最新版を確認</b> を開きます。一覧取得に成功した npm・Composer の名前を選びます。「すべて選択」後は非公開名を外し、<b>送信する名前と送信先を確認</b> → <b>選択した名前を送信して確認</b> と進みます。<a href="../privacy.html#registries">送信する情報と保存範囲</a>を事前に確認してください。</p>
+<h2 id="trouble">一部だけ失敗したら</h2>
+<p>「今回の対象リポジトリ数」はリポジトリの数です。2 件で 3 項目を選ぶと処理は 6 件になります。結果では項目別の成功数と失敗理由を確認できます。<b>失敗した項目だけ再試行</b> を押して対象を確認し、トークンを再入力します。中止時にまだ実行されていない項目は通常の同期から選び直してください。</p>
 <ul>
-  <li><b>一覧に出てこない</b>　トークンの有効期限、Resource owner、Repository access の選択を確認します。組織の承認が必要な場合は承認状況も確認してください。</li>
-  <li><b>一覧は取得できるのに Issue を読めない</b>　対象のトークンで Issues が Read-only になっているか確認します。操作ごとに入力欄は空になります。取得時にもう一度トークンを入力してください。</li>
-  <li><b>SBOM が「未確認」</b>　対象リポジトリで Dependency graph が有効か確認します。非公開の場合は Contents の読み取りも必要です。「未確認」だけでは権限不足とは断定できません。</li>
-  <li><b>アラートで「機能が無効」</b>　リポジトリの Settings → Advanced Security で Dependabot alerts を確認してください。トークンの読み取り権限とリポジトリ側の有効化は別の設定です。自動修正 PR の有効化は不要です。</li>
-  <li><b>Issue が 0 件</b>　取得の成功日時とエラーの有無を確認します。閉じた Issue や PR は一覧に含まれません。</li>
+  <li><b>依存パッケージを取得できない</b>　Dependency graph、対象の範囲、非公開の場合は Contents の読み取り権限を確認します。これだけでパッケージの有無は判断できません。準備中や期限切れの場合は時間を置いて再試行します。</li>
+  <li><b>アラートで「機能が無効」</b>　対象の Settings → Advanced Security で Dependabot alerts を確認してください。</li>
+  <li><b>失敗しても件数が残っている</b>　前回成功時の記録です。最終成功日時を確認してください。</li>
 </ul>
-<h2 id="other">SBOM と Dependabot アラートも確認する</h2><p><a href="#permissions">必要な読み取り権限</a>を追加し、<b>SBOM を取得</b> または <b>アラートを取得</b> を押します。<b>製品別の影響範囲</b> で端末の観測と見比べます。取得日時やリビジョンの違いに注意してください。</p>
+<h2 id="disable">連携を止める</h2>
+<p><b>管理</b> の「無効にする」で以降の同期対象から外れ、末尾に移動します。「リストから削除」で登録を非表示にできます。どちらも GitHub 側のリポジトリは変更せず、端末の履歴は残ります。トークンの失効は GitHub 側で行います。</p>

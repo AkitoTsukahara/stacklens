@@ -55,7 +55,7 @@
   <h2 id="github" tabindex="-1">{tr('GitHub · optional')}</h2>
   {#if visible && repositories}
     <fieldset disabled={lookingUp||changing}><RepositoryPicker {repositories} bind:busy={syncing}/></fieldset>
-    {#if repositories.some(r=>r.active)}
+    {#if repositories.some(r=>r.active && r.sbom.rows!==null)}
       {#key repositories}
         <RegistryVersions {repositories} allowed={registryAllowed} disabled={syncing||changing} bind:busy={lookingUp}/>
       {/key}
@@ -115,7 +115,9 @@
           </p>
         {/if}
         {#if repo.issues.success !== null}
+          {#if !repo.active || repo.issues.error}
           <small>{tr('Last success ·')} {new Date(repo.issues.success*1000).toLocaleString(language.code)}</small>
+          {/if}
           <p>{tr('New since the previous successful fetch. Pull requests are excluded.')}</p>
         {/if}
         {#if repo.issues.rows}
