@@ -55,9 +55,13 @@ export async function checkProjects({cwd, post, dashboard, db, cache}) {
   assert.equal(unsynced.complete,false)
   const events = [[['introduced','0'],['fixed','2.0.0']]]
   cache('packagist',[['org/package','GHSA-a',['CVE-2026-1001'],events]])
-  cache('npm',[['@org/lib','GHSA-b',[],events],['@org/lib','GHSA-unparsed',[],[]]])
+  cache('npm',[['@org/lib','GHSA-b',['CVE-2000-0001','CVE-2000-0002'],events,98,null],['@org/lib','GHSA-unparsed',[],[],null,null]])
   const checks=(await dashboard()).checks.packages
   assert.deepEqual(checks.filter(p=>p.hits.length).map(p=>p.name),['org/package','@org/lib'])
+  assert.deepEqual(checks.find(p=>p.name==='@org/lib').risks,[{id:'GHSA-b',severity:'Critical',cvss:9.8,fixed:'2.0.0',evidence:[
+    {cve:'CVE-2000-0001',epss:0.0123,listedOn:null},{cve:'CVE-2000-0002',epss:null,listedOn:'2025-12-31'}]}])
+  assert.equal(checks.find(p=>p.name==='org/package').risks[0].severity,'Unknown')
+  assert.deepEqual(checks.find(p=>p.version==='2.0.0').risks,[])
   assert.equal(checks.find(p=>p.version==='2.0.0').hits.length,0)
   assert.ok(checks.filter(p=>p.name==='@org/lib').every(p=>!p.complete && p.reason==='ranges'))
   assert.deepEqual(checks.filter(p=>p.name==='@org/lib').map(p=>p.unverified),[['GHSA-unparsed'],['GHSA-unparsed']])

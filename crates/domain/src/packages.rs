@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notice {
+    pub cvss: Option<u8>,
+    pub severity: crate::cvss::Severity,
     pub id: String,
     pub aliases: Vec<String>,
     pub ranges: Vec<Range>,
@@ -14,6 +16,25 @@ pub struct Range {
     pub start: Option<Version>,
     pub end: Option<Version>,
     pub inclusive: bool,
+}
+impl Range {
+    fn contains(&self, v: Version) -> bool {
+        self.start.is_none_or(|s| v >= s)
+            && self.end.is_none_or(|e| v < e || (self.inclusive && v == e))
+    }
+}
+
+impl Notice {
+    /// An upstream boundary for this interval only. Never infer a patch from last_affected.
+    pub fn fixed_for(&self, v: Version) -> Option<Version> {
+        let mut matches = self.ranges.iter().filter(|r| r.contains(v));
+        let first = matches.next()?;
+        let fix = first.end?;
+        (!first.inclusive
+            && matches.all(|r| !r.inclusive && r.end == Some(fix))
+            && !self.ranges.iter().any(|r| r.contains(fix)))
+        .then_some(fix)
+    }
 }
 pub fn stable(manager: Manager, value: &str) -> Option<Version> {
     let value = if manager == Manager::Composer {
@@ -66,10 +87,7 @@ impl Index {
                 result.gap = Some(Gap::Ranges);
                 result.unverified.push(&notice.id);
             }
-            if notice.ranges.iter().any(|r| {
-                r.start.is_none_or(|s| v >= s)
-                    && r.end.is_none_or(|e| v < e || (r.inclusive && v == e))
-            }) {
+            if notice.ranges.iter().any(|r| r.contains(v)) {
                 result.hits.push(notice);
             }
         }
@@ -90,6 +108,8 @@ mod tests {
                 "@org/tool".into(),
                 vec![Notice {
                     id: "a".into(),
+                    cvss: None,
+                    severity: crate::cvss::Severity::Unknown,
                     aliases: vec![],
                     incomplete: false,
                     ranges: vec![Range {
@@ -101,6 +121,10 @@ mod tests {
             )]),
         };
         let check = |s| index.assess(m, "@org/tool", Some(s));
+        assert_eq!(
+            check("1.0.0").hits[0].fixed_for(Version(1, 0, 0)),
+            Some(Version(2, 0, 0))
+        );
         assert_eq!(check("1.0.0").hits.len(), 1);
         assert!(check("2.0.0").hits.is_empty());
         for v in ["2.0.0-beta.1", "file:../local", "1.0", "01.0.0"] {
@@ -119,6 +143,8 @@ mod tests {
         for _ in 0..2 {
             entries.push(Notice {
                 id: "b".into(),
+                cvss: None,
+                severity: crate::cvss::Severity::Unknown,
                 aliases: vec![],
                 incomplete: false,
                 ranges: vec![],
@@ -126,6 +152,7 @@ mod tests {
         }
         let partial = index.assess(m, "@org/tool", Some("2.0.0"));
         assert_eq!(partial.unverified, ["a", "b"]);
+        assert_eq!(partial.hits[0].fixed_for(Version(2, 0, 0)), None);
         assert_eq!(partial.hits.len(), 1);
         assert_eq!(partial.gap, Some(Gap::Ranges));
         let no_hit = index.assess(m, "@org/tool", Some("3.0.0"));

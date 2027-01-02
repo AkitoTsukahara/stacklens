@@ -1,10 +1,36 @@
+use crate::evidence::{Evidence, Sources};
 use crate::{
     collection::{Installation, Manager},
     history::{DeviceHistory, HistoryError},
     projects::Projects,
     report::Snapshot,
 };
-pub use stacklens_domain::packages::{Gap, Index, Notice};
+pub use stacklens_domain::{
+    cvss::Severity,
+    packages::{Gap, Index, Notice},
+};
+
+pub struct Risk<'a> {
+    pub notice: &'a Notice,
+    pub fixed: Option<String>,
+    pub evidence: Vec<Evidence<'a>>,
+}
+
+impl Target {
+    pub fn risk<'a>(&self, notice: &'a Notice, sources: Sources<'a>) -> Risk<'a> {
+        let version = self
+            .version
+            .as_deref()
+            .and_then(|v| stacklens_domain::packages::stable(self.manager, v));
+        Risk {
+            notice,
+            fixed: version
+                .and_then(|v| notice.fixed_for(v))
+                .map(|v| v.to_string()),
+            evidence: sources.for_aliases(&notice.aliases),
+        }
+    }
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Reason {

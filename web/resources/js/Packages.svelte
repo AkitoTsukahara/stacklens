@@ -9,13 +9,15 @@
   export type PackageCheck = {
     scope: string, position: string, name: string, version: string | null,
     source: string, observed: number, inactive: boolean, revision: string | null,
+    risks: Risk[], generation: string | null,
     complete: boolean, hits: string[], unverified: string[], reason: keyof typeof reasons | null
   }
 </script>
 <script lang="ts">
   import { tick } from 'svelte'
   import type { Project } from './Projects.svelte'
-  let { packages, projects }: { projects: Project[] | null, packages: PackageCheck[] | null } = $props()
+  import PackageRisk, {type Risk, type Context} from './PackageRisk.svelte'
+  let { packages, projects, context }: { context: Context, projects: Project[] | null, packages: PackageCheck[] | null } = $props()
   let filter = $state('')
   let mode = $state('matches')
   let history = $state(false)
@@ -25,11 +27,12 @@
   const scoped = $derived((packages ?? []).filter(p => history || !p.inactive))
   const query = $derived(filter.trim().toLowerCase())
   const found = $derived(scoped.filter(p =>
-    [p.name,p.version,p.scope,p.position,...p.hits,...(p.unverified ?? [])].join(' ').toLowerCase().includes(query)))
+    [p.name,p.version,p.scope,p.position,...p.hits,...(p.risks ?? []).flatMap(r => r.evidence.map(e => e.cve)),...(p.unverified ?? [])].join(' ').toLowerCase().includes(query)))
   const matches = $derived(found.filter(p => p.hits.length))
   const incomplete = $derived(found.filter(p => !p.complete))
   const visible = $derived(mode === 'all' ? found : mode === 'incomplete' ? incomplete : matches)
   const missing = $derived([...new Set(found.filter(p => p.reason === 'notSynced' || p.reason === 'unavailable').map(p => p.source))])
+  const feeds = $derived(new Map(context.sources.map(s => [s.id,s])))
   const size = 200
   let offset = $state(0)
   const start = $derived(Math.min(offset, Math.max(0, Math.floor((visible.length-1)/size)*size)))
@@ -97,14 +100,21 @@
     <ul>
       {#each visible.slice(start,start+size) as p}
         <li><strong>{p.name} {p.version ?? '· Unknown version'}</strong>
-          {#each p.hits as id}{@render advisory(id)} {/each}
+          {#each p.risks ?? [] as risk}
+            <div class="finding">
+              {@render advisory(risk.id)}
+              <PackageRisk {risk} {context} />
+            </div>
+          {:else}
+            {#each p.hits as id}{@render advisory(id)} {/each}
+          {/each}
           {#if p.unverified?.length}
             <p>Unverified ranges · {#each p.unverified as id}{@render advisory(id)} {/each}</p>
           {/if}
           {#if p.reason}<p class="reason">{reasons[p.reason]}</p>
           {:else if !p.hits.length} · No match in saved ranges{/if}
           <p>{p.scope} {p.inactive ? '· Inactive' : ''} · {p.position}</p>
-          <small>{new Date(p.observed*1000).toLocaleString()} · {p.revision ?? 'Revision unknown'} · <a href={'#source-'+p.source}>{p.source} source and last sync</a></small>
+          <small>{new Date(p.observed*1000).toLocaleString()} · {p.revision ?? 'Revision unknown'} · <a href={'#source-'+p.source}>{p.source} source and last sync</a>{feeds.get(p.source)?.stale ? ' · Stale feed' : ''}{feeds.get(p.source)?.error ? ' · Last sync failed' : ''}</small>
         </li>
       {/each}
     </ul>
@@ -115,6 +125,7 @@
   fieldset {border:none;padding:0;margin:1rem 0 .6rem;display:flex;flex-wrap:wrap;gap:.5rem 1rem}
   legend {color:#526574;font-size:.85rem;margin-bottom:.4rem}
   input[type=radio] {accent-color:#006859}
+  .finding {border-left:3px solid #cfdee5;padding-left:.8rem;margin-top:.7rem}
   .reason {color:#913909}
   li {margin-block:1rem}
 </style>
