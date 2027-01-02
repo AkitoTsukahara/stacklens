@@ -311,7 +311,11 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
     let composer: Vec<_> = copies.into_iter().map(|c| copy_check(c, sources)).collect();
     let runtimes: Vec<_> = support.into_iter().map(runtime_check).collect();
     let os = update.map(mac_check);
+    let registry_allowed = log
+        .and_then(|s| stacklens_app::github::registry::Permission::registry_allowed(s).ok())
+        .unwrap_or(false);
     json!({
+        "registryAllowed":registry_allowed,
         "cooldown":{"days":policy.days(),"bypass":policy.bypass_security,"unavailable":unavailable},
         "deferred":deferred,
         "rechecks": rechecks,

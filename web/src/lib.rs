@@ -47,6 +47,7 @@ pub fn configure() -> ApplicationBuilder {
                     router.post("/github", github::update);
                     router.post("/github/repositories", github::repositories);
                     router.post("/github/sync", github::sync);
+                    router.post("/github/versions", github::versions);
                     router.post("/backups", backup::save);
                     router.post("/cooldown", cooldown::save);
                     router.post("/projects", projects::update);

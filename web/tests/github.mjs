@@ -78,6 +78,24 @@ export async function checkGitHub({post,dashboard,send,file,db,logs}){
   assert.equal((await dashboard()).repositories.length,1)
   await request('select_many',JSON.stringify(['demo/test','Demo/Test','org/sample']))
   assert.deepEqual((await dashboard()).repositories.map(r=>[r.name,r.active]),[['org/sample',true],['demo/test',true]])
+  const lookup=(name,headers={})=>post({'content-type':'application/json',...headers},'/github/versions',JSON.stringify({name,repo:repo.id,ecosystem:'npm',observed:'["1.0.0"]'}))
+  assert.equal((await dashboard()).checks.registryAllowed,false)
+  assert.equal(JSON.parse((await lookup('@org/lib')).body).error,'disabled')
+  for(const headers of [{host:'other'},{origin:'https://other.test'},{'x-xsrf-token':'bad'}]){
+    assert.equal((await request('registry','allow',headers)).status,403)
+    assert.equal((await lookup('@org/lib',headers)).status,403)
+  }
+  await request('registry','yes')
+  assert.equal((await dashboard()).checks.registryAllowed,false)
+  await request('registry','allow')
+  assert.equal((await dashboard()).checks.registryAllowed,true)
+  assert.equal((await lookup('@org/lib',{authorization:'Bearer '+token})).status,422)
+  for(const name of ['../bad','unobserved','@org/lib']){
+    // No request may leave the process for stale/failed or unobserved SBOMs.
+    assert.equal(JSON.parse((await lookup(name)).body).error,'unavailable')
+  }
+  await request('registry','deny')
+  assert.equal((await dashboard()).checks.registryAllowed,false)
   const prior=(await dashboard()).checks.impact.github[repo.id]
   assert.equal(prior.findings.length,1)
   assert.equal(prior.findings[0].evidence.length,1) // fixed alert excluded
@@ -96,6 +114,10 @@ export async function checkGitHub({post,dashboard,send,file,db,logs}){
   const merged=(await dashboard()).checks.impact.github[repo.id]
   assert.equal(merged.findings.length,2)
   assert.equal(merged.unsupported,1)
+  const packages=(await dashboard()).repositories[0].sbom.rows
+  assert.equal(packages[0].registry,'registry.npmjs.org')
+  assert.equal(packages[2].registry,null)
+  assert.equal(JSON.parse((await lookup('@org/lib')).body).error,'disabled')
   const match=merged.findings.find(f=>f.ids.includes('GHSA-b'))
   assert.equal(match.evidence.length,3)
   assert.equal(match.evidence.find(e=>e.alert===6).fixed,'2.0.1')

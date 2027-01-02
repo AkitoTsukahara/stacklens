@@ -16,6 +16,7 @@
   import PackageRisk from './PackageRisk.svelte'
   import PackageGaps from './PackageGaps.svelte'
   import Packages, {type PackageCheck} from './Packages.svelte'
+  import RegistryPermission from './RegistryPermission.svelte'
   import GitHubOverview from './GitHubOverview.svelte'
   import GitHub, {type Repo} from './GitHub.svelte'
   import ImpactView from './Impact.svelte'
@@ -446,6 +447,7 @@
     <p>{tr('Device scans check macOS, Homebrew, Composer and global npm locations, including configured paths. Projects are scanned separately in folders you select. StackLens never runs the tools or scripts it finds.')}</p>
     <p>{tr('Scan results stay on this Mac. The developer does not collect or reuse them. Paths, versions and decisions (including package notes and review dates) are stored in a plain-text database under')} <code>~/Library/Application Support/StackLens</code></p>
     <p>{tr('Sync contacts the selected public feed without uploading your inventory. Listing GitHub repositories sends your token to GitHub. Reading a selected repository also sends its name. Review private package names before sharing an SBOM.')}</p>
+    <p>{tr('Optional registry lookups send selected package names to npm or Packagist. Your token, repository and installed versions stay out of these requests.')}</p>
     <p>{tr('Agent prompts are prepared locally. Only copy or open a draft after reviewing the package names and versions it contains.')}</p>
     <p>{tr('Use a trusted personal Mac. Other local processes can access the dashboard. Do not forward the port. To report an issue privately, see the security policy.')}</p>
   </details>
@@ -640,6 +642,7 @@
       {#if checks?.cooldown}<Cooldown policy={checks.cooldown} />
         {#if checks.deferred?.length}<p><a href="#waiting">{tr('Back to waiting items')}</a></p>{/if}
       {/if}
+      {#if checks}<RegistryPermission allowed={checks.registryAllowed??false}/>{/if}
       <Backups data={backups} />
       {#if panel==='settings'}{@render privacy()}{/if}
     </section>
@@ -728,7 +731,7 @@
       <Projects {projects} {projectError} packages={checks?.packages??null} review={reviewScope}/>
   </div>
   <div data-panel="github" hidden={panel!=='github'}>
-      <GitHub {repositories} reviews={checks?.impact.github??{}} {githubMessage} visible={panel==='github'} />
+      <GitHub {repositories} registryAllowed={checks?.registryAllowed??false} reviews={checks?.impact.github??{}} {githubMessage} visible={panel==='github'} />
   </div>
   <div data-panel="packages" hidden={panel!=='packages'}>
       {#if checks}<Packages inspect={inspectPackage} bind:this={packageList} context={checks} projects={projects?.filter(p=>!scope || p.root===scope)??null} packages={scopedPackages} />{/if}

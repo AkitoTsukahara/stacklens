@@ -2,6 +2,7 @@ use crate::database_path;
 use laravel::prelude::*;
 use serde_json::{Value, json};
 use stacklens_app::github::data::{self, Data, History, HistoryStore, Source};
+use stacklens_app::github::registry::{self, Permission};
 use stacklens_app::github::{self, Failure, Repositories, Slug};
 use stacklens_infra::{github::GitHub, sqlite::SqliteLog};
 
@@ -119,6 +120,60 @@ pub async fn sync(request: Request) -> laravel::Result<laravel::http::Response> 
     ))
 }
 
+#[laravel::input]
+struct Lookup {
+    repo: String,
+    ecosystem: String,
+    name: String,
+    observed: String,
+}
+pub async fn versions(request: Request) -> laravel::Result<laravel::http::Response> {
+    use stacklens_infra::feeds::registry::PublicRegistry;
+    use std::cmp::Ordering;
+    if request.header("authorization").is_some() {
+        return Err(laravel::abort(422));
+    }
+    let input = request.parse::<Lookup>()?;
+    let id = input
+        .repo
+        .parse::<i64>()
+        .ok()
+        .filter(|n| *n > 0 && n.to_string() == input.repo)
+        .ok_or_else(|| laravel::abort(422))?;
+    let versions = serde_json::from_str::<Vec<String>>(&input.observed)
+        .ok()
+        .filter(|v| !v.is_empty() && v.len() <= 1024 && v.iter().all(|s| s.len() <= 512))
+        .ok_or_else(|| laravel::abort(422))?;
+    let path = database_path();
+    let result = tokio::task::spawn_blocking(move || -> github::Result<_> {
+        let package =
+            registry::Package::parse(&input.ecosystem, &input.name).ok_or(Failure::Invalid)?;
+        let log = SqliteLog::open_read_only(&path?)?.ok_or(Failure::Permission)?;
+        registry::lookup(log, &PublicRegistry, id, package, &versions)
+    })
+    .await
+    .map_err(|_| laravel::abort(500))?;
+    let payload = match result {
+        Ok(result) => {
+            let states = result
+                .comparisons
+                .iter()
+                .map(|comparison| match comparison {
+                    Some(Ordering::Less) => "behind",
+                    Some(Ordering::Equal) => "same",
+                    Some(Ordering::Greater) => "ahead",
+                    None => "unknown",
+                })
+                .collect::<Vec<_>>();
+            json!({"latest":result.latest,"states":states})
+        }
+        Err(Failure::Permission) => json!({"error":"disabled"}),
+        Err(Failure::Transport) => json!({"error":"network"}),
+        Err(_) => json!({"error":"unavailable"}),
+    };
+    Ok(response(payload))
+}
+
 pub async fn update(request: Request) -> laravel::Result<Redirect> {
     let Input { action, value } = request.parse::<Input>()?;
     let path = database_path();
@@ -142,6 +197,15 @@ pub async fn update(request: Request) -> laravel::Result<Redirect> {
                     serde_json::from_str::<Vec<String>>(&value).map_err(|_| Failure::Invalid)?;
                 github::select_many(&mut SqliteLog::open(&path?)?, &names)?;
                 Ok("Selected repositories saved.")
+            }
+            "registry" => {
+                let allow = match value.as_str() {
+                    "allow" => true,
+                    "deny" => false,
+                    _ => return Err(Failure::Invalid),
+                };
+                SqliteLog::open(&path?)?.allow_registry(allow)?;
+                Ok("Registry preference saved.")
             }
             "remove" => {
                 let id = id()?;
@@ -193,7 +257,9 @@ pub fn props(log: &SqliteLog) -> github::Result<Vec<Value>> {
 fn history(h: History) -> Value {
     let success = h.last.as_ref().map(|(at, _)| at);
     let rows=h.last.as_ref().map(|(_,data)|match data{
-        Data::Sbom(items)=>items.iter().map(|p|json!({"key":p.key,"ecosystem":p.ecosystem,"name":p.name,"version":p.version})).collect::<Vec<_>>(),
+        Data::Sbom(items)=>items.iter().map(|p|json!({"key":p.key,"registry":registry::Package::parse(&p.ecosystem,&p.name).map(|p|match p.registry(){
+            registry::Registry::Npm=>"registry.npmjs.org",registry::Registry::Packagist=>"repo.packagist.org"
+        }),"ecosystem":p.ecosystem,"name":p.name,"version":p.version})).collect::<Vec<_>>(),
         Data::Issues(items)=>items.iter().map(|i|json!({"number":i.number,"title":i.title,"createdAt":i.created_at,"isNew":i.is_new})).collect(),
         Data::Alerts(items)=>items.iter().map(|a|json!({"number":a.number,"manifest":a.manifest,"ecosystem":a.ecosystem,"name":a.name,"ids":a.ids,"state":a.state})).collect(),
     });

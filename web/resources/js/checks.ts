@@ -10,6 +10,7 @@ export function needsFeed({reason}: Pick<PackageCheck,'reason'>) {
 
 type Release = { version: string, builds: string[] }
 export type Checks = {
+  registryAllowed?: boolean
   impact: Impact
   packages: PackageCheck[] | null
   overview: Group[]
