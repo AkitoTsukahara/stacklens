@@ -58,6 +58,7 @@ export async function checkGitHub({post,dashboard,send,file,db,logs}){
   assert.equal(disabled.repositories[0].sbom.success,10)
   assert.match(disabled.repositories[0].sbom.error,/denied/)
   assert.equal(disabled.repositories[0].alerts.rows[0].number,5)
+  assert.ok(!disabled.checks.impact.github[repo.id])
   const product=disabled.checks.impact.products.find(p=>p.name==='@org/lib')
   const finding=product.groups.find(g=>g.ids.includes('GHSA-b'))
   assert.ok(finding.ids.includes('CVE-2026-1001'))
@@ -77,6 +78,28 @@ export async function checkGitHub({post,dashboard,send,file,db,logs}){
   assert.equal((await dashboard()).repositories.length,1)
   await request('select_many',JSON.stringify(['demo/test','Demo/Test','org/sample']))
   assert.deepEqual((await dashboard()).repositories.map(r=>[r.name,r.active]),[['org/sample',true],['demo/test',true]])
+  const prior=(await dashboard()).checks.impact.github[repo.id]
+  assert.equal(prior.findings.length,1)
+  assert.equal(prior.findings[0].evidence.length,1) // fixed alert excluded
+  assert.equal(prior.unverified,1)
+  assert.equal(prior.findings[0].evidence[0].version,'1.0.0')
+  assert.equal(prior.findings[0].evidence[0].fixed,'2.0.0')
+  assert.equal(prior.findings[0].evidence[0].failed,true)
+  record.run(repo.id,'alerts',20,null,JSON.stringify([
+    [6,'package-lock.json','npm','@org/lib',['CVE-2000-0001'],'open','2.0.1'],
+    [7,'Cargo.lock','rust','library',['GHSA-separate'],'open',null],
+    [8,'Cargo.lock','rust','other',['GHSA-dismissed'],'dismissed',null]
+  ]))
+  record.run(repo.id,'sbom',21,null,JSON.stringify([
+    ['a','npm','@org/lib','1.0.0'],['b','npm','@org/lib','1.2.3'],['c','cargo','library','3.0.0']
+  ]))
+  const merged=(await dashboard()).checks.impact.github[repo.id]
+  assert.equal(merged.findings.length,2)
+  assert.equal(merged.unsupported,1)
+  const match=merged.findings.find(f=>f.ids.includes('GHSA-b'))
+  assert.equal(match.evidence.length,3)
+  assert.equal(match.evidence.find(e=>e.alert===6).fixed,'2.0.1')
+  assert.ok(match.evidence.some(e=>e.severity==='Critical'))
   // Existing databases remain readable without a write migration.
   db.exec('DROP TABLE removed_repositories')
   assert.equal((await dashboard()).repositories.length,2)
@@ -93,6 +116,7 @@ export async function checkGitHub({post,dashboard,send,file,db,logs}){
   db.exec('DROP TRIGGER reject_removal')
   await request('remove',repo.id)
   const removed=await dashboard()
+  assert.ok(!removed.checks.impact.github[repo.id])
   assert.deepEqual(removed.repositories.map(r=>r.name),['demo/test'])
   assert.ok(!JSON.stringify(removed.checks.impact).includes('org/sample'))
   assert.equal(db.prepare('SELECT active FROM repositories WHERE id=?').get(repo.id).active,0)

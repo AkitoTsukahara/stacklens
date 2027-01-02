@@ -1142,6 +1142,34 @@ const emptyGitHub={attempted:null,success:null,error:null,rows:null}
 function githubRepo(name,id){
   return {id:String(id),name,active:true,issues:emptyGitHub,alerts:emptyGitHub,sbom:emptyGitHub}
 }
+test('GitHub dashboard links saved findings to the correct repository and warns about gaps',async t=>{
+  const props=fixture()
+  const shop=githubRepo('demo/frontend',1)
+  shop.sbom={...emptyGitHub,rows:[],success:100,error:'Feature disabled.'}
+  shop.alerts={...emptyGitHub,rows:[],success:100}
+  props.repositories=[shop,{...githubRepo('demo/old',2),active:false},githubRepo('demo/api',3)]
+  const row={observed:100,synced:99,position:'SPDX · a',alert:null,version:'1.2.3',severity:'Critical',fixed:'2.0.0',failed:true,stale:true}
+  const review={checked:1,unverified:1,unsupported:5,stale:true,feedFailed:false,findings:[
+    {name:'demo-lib',ecosystem:'npm',ids:['GHSA-a','CVE-2000-0001'],evidence:[row,{...row,position:'package-lock.json',alert:8,version:null,fixed:'2.0.1'}]}
+  ]}
+  props.checks.impact.github={'1':review,'2':review,'3':{...review,findings:[],checked:0,unverified:0,unsupported:0}}
+  const page=await dashboard(t,props,null,'ja-JP')
+  await page.setViewportSize({width:375,height:720})
+  const summary=page.locator('.github-overview')
+  assert.match(await summary.innerText(),/保存済みの検出\s*1.*検出のあるリポジトリ\s*1 \/ 2.*確認が不完全\s*2/s)
+  assert.ok(!(await summary.innerText()).includes('demo/old'))
+  await summary.getByText('検出を確認').click()
+  await focused(page.locator('#github-review-1'))
+  const detail=page.locator('.findings[open]')
+  assert.match(await detail.innerText(),/対象外 5.*demo-lib.*1.2.3.*緊急.*修正版 2.0.0.*前回のデータ.*2.0.1/s)
+  assert.equal(await detail.getByText(/#8/).getAttribute('href'),'https://github.com/demo/frontend/security/dependabot/8')
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  assert.equal(await page.locator('#github-review-2').count(),0)
+  await page.locator('#github-review-3').click()
+  assert.match(await page.locator('.findings').last().innerText(),/SBOM がありません/)
+  assert.doesNotMatch(await page.locator('.findings').last().innerText(),/一致なし/)
+})
+
 test('GitHub moves disabled repositories last and preserves row details and stable order',async t=>{
   const props=fixture()
   props.repositories=['one','two','three','four'].map((name,i)=>({

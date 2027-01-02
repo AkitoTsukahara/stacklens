@@ -268,6 +268,10 @@ fn alert(item: &Value) -> Result<Alert> {
         state,
         ids: ids.into_iter().collect(),
         manifest: field(&dependency["manifest_path"])?,
+        first_patched: field(
+            &item["security_vulnerability"]["first_patched_version"]["identifier"],
+        )
+        .ok(),
         ecosystem: field(&dependency["package"]["ecosystem"])?,
         name: field(&dependency["package"]["name"])?,
     })
@@ -343,7 +347,7 @@ mod tests {
         let path = dir.path().join("db");
         let mut db = SqliteLog::open(&path).unwrap();
         db.enable(&Slug::parse("org/sample").unwrap()).unwrap();
-        let item = |n| json!({"number":n,"state":"open","dependency":{"manifest_path":"package-lock.json","package":{"ecosystem":"npm","name":"@org/lib"}},"security_advisory":{"ghsa_id":"GHSA-a","cve_id":"CVE-2026-1001"}});
+        let item = |n| json!({"number":n,"state":"open","security_vulnerability":{"first_patched_version":{"identifier":"2.0.1"}},"dependency":{"manifest_path":"package-lock.json","package":{"ecosystem":"npm","name":"@org/lib"}},"security_advisory":{"ghsa_id":"GHSA-a","cve_id":"CVE-2026-1001"}});
         let spdx = json!({"sbom":{"name":"org/sample","spdxVersion":"SPDX-2.3","packages":[{"SPDXID":"SPDXRef-Repository"},{"SPDXID":"SPDXRef-id","versionInfo":"1.2.3","externalRefs":[{"referenceType":"purl","referenceLocator":"pkg:npm/%40org/lib@1.2.3"}]}]}});
         let client = Mock(RefCell::new(vec![
             page(spdx, None),
@@ -374,6 +378,7 @@ mod tests {
         };
         assert_eq!(a.len(), 2);
         assert_eq!(a[0].number, 1);
+        assert_eq!(a[0].first_patched.as_deref(), Some("2.0.1"));
         let Some((10, Data::Sbom(p))) = db.history(1, Source::Sbom).unwrap().last else {
             panic!()
         };

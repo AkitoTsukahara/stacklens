@@ -14,6 +14,26 @@ fn rows(evidence: Vec<Evidence>) -> Vec<Value> {
         .collect()
 }
 pub fn props(report: Report) -> Value {
+    let mut github = serde_json::Map::new();
+    for (id, review) in report.reviews {
+        let mut findings = Vec::new();
+        for ((ecosystem, name), product) in review.products {
+            for group in product.groups {
+                let evidence=group.evidence.into_iter().map(|e|json!({
+                    "position":e.position, "version":e.version, "alert":e.alert,
+                    "fixed":e.fixed,"severity":e.severity.map(|s|format!("{s:?}")),
+                    "observed":e.observed, "synced":e.synced,"failed":e.failed,"stale":e.stale
+                })).collect::<Vec<_>>();
+                findings.push(
+                    json!({"ecosystem":ecosystem,"name":name,"ids":group.ids,"evidence":evidence}),
+                );
+            }
+        }
+        github.insert(id.to_string(), json!({
+            "checked":review.checked,"unverified":review.unverified,"unsupported":review.unsupported,
+            "stale":review.stale,"feedFailed":review.feed_failed,"findings":findings
+        }));
+    }
     let products = report
         .products
         .into_iter()
@@ -27,5 +47,5 @@ pub fn props(report: Report) -> Value {
             json!({"name":name,"ecosystem":ecosystem,"groups":groups,"other":rows(p.other)})
         })
         .collect::<Vec<_>>();
-    json!({"githubUnreadable":report.github_unreadable,"products":products})
+    json!({"githubUnreadable":report.github_unreadable,"github":github,"products":products})
 }

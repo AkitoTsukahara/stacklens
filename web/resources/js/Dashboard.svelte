@@ -16,6 +16,7 @@
   import PackageRisk from './PackageRisk.svelte'
   import PackageGaps from './PackageGaps.svelte'
   import Packages, {type PackageCheck} from './Packages.svelte'
+  import GitHubOverview from './GitHubOverview.svelte'
   import GitHub, {type Repo} from './GitHub.svelte'
   import ImpactView from './Impact.svelte'
   import Projects, { type Project } from './Projects.svelte'
@@ -501,6 +502,9 @@
     {#if checks && showReview}
       <CheckSummary clearScope={()=>{scope=''}} {checks} {attemptedAt} projectCount={projects?.length??0} {latestProject} groups={actions.length} {unchecked} showIncomplete={()=>{scope='';showIncomplete()}} />
     {/if}
+    {#if repositories && checks?.impact.github}
+      <GitHubOverview {repositories} reviews={checks.impact.github} {jump}/>
+    {/if}
     {#if status === 'empty'}
       <section class="start">
         <h2>{tr('Start by scanning this Mac')}</h2>
@@ -724,7 +728,7 @@
       <Projects {projects} {projectError} packages={checks?.packages??null} review={reviewScope}/>
   </div>
   <div data-panel="github" hidden={panel!=='github'}>
-      <GitHub {repositories} {githubMessage} visible={panel==='github'} />
+      <GitHub {repositories} reviews={checks?.impact.github??{}} {githubMessage} visible={panel==='github'} />
   </div>
   <div data-panel="packages" hidden={panel!=='packages'}>
       {#if checks}<Packages inspect={inspectPackage} bind:this={packageList} context={checks} projects={projects?.filter(p=>!scope || p.root===scope)??null} packages={scopedPackages} />{/if}
