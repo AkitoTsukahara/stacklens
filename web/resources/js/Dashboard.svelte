@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { locationLabel, tr, describe, language, switchLanguage } from './i18n.svelte'
+  $effect(() => {
+    document.documentElement.lang = language.code
+    document.title = 'StackLens · ' + tr('Local inventory')
+  })
   import { onMount, tick } from 'svelte'
   import DependencyOverview, {type Group} from './DependencyOverview.svelte'
   import PackageRisk from './PackageRisk.svelte'
@@ -101,7 +106,7 @@
       [c.name, c.version, c.origin, c.path].join(' ').toLowerCase().includes(query)),
   })))
   let scanning = $state(false)
-  const formatTime = (seconds: number) => new Date(seconds * 1000).toLocaleString()
+  const formatTime = (seconds: number) => new Date(seconds * 1000).toLocaleString(language.code)
 
   let syncing = $state<string | null>(null)
   const feeds = $derived(new Map(checks?.sources.map(s => [s.id, s])))
@@ -255,54 +260,54 @@
 </script>
 
 {#snippet sourceLink(id: string, title: string)}
-  <a href={'#source-' + id}>{title}</a>
-  {#if feeds.get(id)?.stale}<span class="warning"> · Stale data</span>{/if}
-  {#if feeds.get(id)?.error}<span class="warning"> · {feeds.get(id)?.error}</span>{/if}
+  <a href={'#source-' + id}>{describe(title)}</a>
+  {#if feeds.get(id)?.stale}<span class="warning"> {tr('· Stale data')}</span>{/if}
+  {#if feeds.get(id)?.error}<span class="warning"> · {describe(feeds.get(id)?.error)}</span>{/if}
 {/snippet}
 
 {#snippet decisionSummary(entry: Omit<Entry,'path'> | undefined)}
   {#if entry}
-    <small>Last decision · {labels[entry.status]} · Scan #{entry.scan}
-      {#if entry.review}<span class={{warning: entry.due}}> · {entry.due ? 'Review due' : 'Review'} {entry.review} UTC</span>{/if}
+    <small>{tr('Last decision ·')} {describe(labels[entry.status])} {tr('· Scan #')}{entry.scan}
+      {#if entry.review}<span class={{warning: entry.due}}> · {entry.due ? tr('Review due') : tr('Review')} {entry.review} UTC</span>{/if}
     </small>
   {:else}
-    <small>No decision recorded</small>
+    <small>{tr('No decision recorded')}</small>
   {/if}
 {/snippet}
 
 {#snippet back(id: string, copy?: Copy)}
   {#if reviewTarget?.id === id && reviewTarget.snapshot === checks}
-    {#if copy}<p>Composer {copy.version ?? 'Version unknown'}</p><code>{copy.path}</code>{/if}
-    <button class="review" type="button" onclick={returnToReview}>Back to review</button>
+    {#if copy}<p>Composer {copy.version ?? tr('Version unknown')}</p><code>{copy.path}</code>{/if}
+    <button class="review" type="button" onclick={returnToReview}>{tr('Back to review')}</button>
   {/if}
 {/snippet}
 
 {#snippet priority(item: Checks['priorities'][number], detail: string | null)}
   <li>
-    <strong>{item.kind}</strong> · {item.name} {item.advisory ?? ''}
+    <strong>{describe(item.kind)}</strong> · {item.name} {item.advisory ?? ''}
     {#if item.path}<code>{item.path}</code>{/if}
     {#if item.package != null && item.advisory && checks?.packages?.[item.package]}
       {#if checks.packageDecisions === null}
-        <small class="warning">Package decision history unavailable</small>
+        <small class="warning">{tr('Package decision history unavailable')}</small>
       {:else}
         {@render decisionSummary(latestPackage(checks.packages[item.package],item.advisory))}
       {/if}
     {:else if item.source === 'composer' && item.advisory}
       {#if checks?.decisions === null}
-        <small class="warning">Decision history unavailable</small>
+        <small class="warning">{tr('Decision history unavailable')}</small>
       {:else}
         {@render decisionSummary(checks?.decisions?.find(d => d.path === item.path && d.advisory === item.advisory))}
       {/if}
     {/if}
-    <small>{item.reason}{item.severity ? ' · ' + item.severity : ''} · {@render sourceLink(item.source, 'Source')}
+    <small>{describe(item.reason)}{item.severity ? ' · ' + describe(item.severity) : ''} · {@render sourceLink(item.source, tr('Source'))}
       {#if item.advisory} · {@render sourceLink('kev', 'KEV')}{/if}
     </small>
     {#if item.package != null && item.advisory}
-      <button class="review" type="button" onclick={e=>inspect(item.package!,item.advisory!,e.currentTarget)}>Review details</button>
+      <button class="review" type="button" onclick={e=>inspect(item.package!,item.advisory!,e.currentTarget)}>{tr('Review details')}</button>
     {:else if detail}
-      <button class="review" type="button" onclick={e => review(detail, e.currentTarget)}>Review details</button>
+      <button class="review" type="button" onclick={e => review(detail, e.currentTarget)}>{tr('Review details')}</button>
     {:else}
-      <small>Details unavailable for this scan.</small>
+      <small>{tr('Details unavailable for this scan.')}</small>
     {/if}
   </li>
 {/snippet}
@@ -312,79 +317,82 @@
     <path d="M2 8 13 2l11 6-11 6z" fill="#dcf5ea"/><path d="m2 13 11 6 11-6M2 18l11 6 11-6"/>
   </svg>
   <strong>StackLens</strong>
-  <span>This device</span>
-  <nav aria-label="Dashboard sections">
-    <select aria-label="Jump to section" bind:this={destination}>
-      <option value="top">Local inventory</option>
-      {#if checks}<option value="dependencies">Dependency vulnerabilities</option>{/if}
-      {#if showReview}<option value="review">What to review first</option>{/if}
-      <option value="os">Operating system</option>
-      {#if checks}<option value="impact">Impact by product</option>{/if}
-      <option value="projects">Local projects</option>
-      <option value="github">GitHub · optional</option>
-      {#if checks}<option value="packages">Package checks</option>{/if}
-      {#if checks}<option value="sources">Public data</option>{/if}
+  <span>{tr('This device')}</span>
+  <nav aria-label="{tr('Dashboard sections')}">
+    <select aria-label="{tr('Jump to section')}" bind:this={destination}>
+      <option value="top">{tr('Local inventory')}</option>
+      {#if checks}<option value="dependencies">{tr('Dependency vulnerabilities')}</option>{/if}
+      {#if showReview}<option value="review">{tr('What to review first')}</option>{/if}
+      <option value="os">{tr('Operating system')}</option>
+      {#if checks}<option value="impact">{tr('Impact by product')}</option>{/if}
+      <option value="projects">{tr('Local projects')}</option>
+      <option value="github">{tr('GitHub · optional')}</option>
+      {#if checks}<option value="packages">{tr('Package checks')}</option>{/if}
+      {#if checks}<option value="sources">{tr('Public data')}</option>{/if}
       <option value="composer">Composer</option>
-      {#if checks?.rechecks?.length}<option value="rechecks">Recheck history</option>{/if}
-      {#if checks?.packageDecisions?.length}<option value="package-history">Package decisions</option>{/if}
-      {#if checks?.decisions?.length}<option value="decisions">Decision history</option>{/if}
-      {#if checks?.runtimes.length}<option value="runtimes">Runtime support</option>{/if}
-      {#if groups.length}<option value="inventory">Installed packages</option>{/if}
-      {#if comparison}<option value="changes">Package changes</option>{/if}
-      {#if comparison && comparison.state !== 'unreadable'}<option value="export">Export SBOM</option>{/if}
+      {#if checks?.rechecks?.length}<option value="rechecks">{tr('Recheck history')}</option>{/if}
+      {#if checks?.packageDecisions?.length}<option value="package-history">{tr('Package decisions')}</option>{/if}
+      {#if checks?.decisions?.length}<option value="decisions">{tr('Decision history')}</option>{/if}
+      {#if checks?.runtimes.length}<option value="runtimes">{tr('Runtime support')}</option>{/if}
+      {#if groups.length}<option value="inventory">{tr('Installed packages')}</option>{/if}
+      {#if comparison}<option value="changes">{tr('Package changes')}</option>{/if}
+      {#if comparison && comparison.state !== 'unreadable'}<option value="export">{tr('Export SBOM')}</option>{/if}
     </select>
-    <button type="button" onclick={() => reveal(destination.value)}>Go</button>
+    <button type="button" onclick={() => reveal(destination.value)}>{tr('Go')}</button>
   </nav>
+  <button type="button" class="language" onclick={switchLanguage} lang={language.code === 'ja' ? 'en' : 'ja'}>
+    {language.code === 'ja' ? 'English' : '日本語'}
+  </button>
 </header>
 <main>
   <div class="title">
     <div>
-      <h1 id="top" tabindex="-1">Local inventory</h1>
+      <h1 id="top" tabindex="-1">{tr('Local inventory')}</h1>
       {#if attemptedAt !== null}
-        <small>Last device scan · {formatTime(attemptedAt)}</small>
+        <small>{tr('Last device scan ·')} {formatTime(attemptedAt)}</small>
       {:else if status === 'empty'}
-        <small>No device scans yet. Results stay on this Mac.</small>
+        <small>{tr('No device scans yet. Results stay on this Mac.')}</small>
       {/if}
       {#if latestProject !== null}
-        <p><small><a href="#projects">Last project scan</a> · {formatTime(latestProject)}</small></p>
+        <p><small><a href="#projects">{tr('Last project scan')}</a> · {formatTime(latestProject)}</small></p>
       {:else if projects?.length}
-        <p><small><a href="#projects">No project scans yet</a></small></p>
+        <p><small><a href="#projects">{tr('No project scans yet')}</a></small></p>
       {/if}
     </div>
     <button type="button" onclick={scan} disabled={scanning || !!syncing}>
-      {scanning ? 'Scanning…' : 'Scan this Mac'}
+      {scanning ? tr('Scanning…') : tr('Scan this Mac')}
     </button>
   </div>
   <details class="privacy">
-    <summary>What does StackLens scan and share?</summary>
-    <p>Device scans check macOS, Homebrew, Composer and global npm locations, including configured paths. Projects are scanned separately in folders you select. StackLens never runs the tools or scripts it finds.</p>
-    <p>Scan results stay on this Mac. The developer does not collect or reuse them. Paths, versions and decisions (including package notes and review dates) are stored in a plain-text database under <code>~/Library/Application Support/StackLens</code></p>
-    <p>Sync contacts the selected public feed without uploading your inventory. Optional GitHub requests send the selected repository and your token to GitHub for that request. Review private package names before sharing an SBOM.</p>
-    <p>Use a trusted personal Mac. Other local processes can access the dashboard. Do not forward the port. To report an issue privately, see the security policy.</p>
+    <summary>{tr('What does StackLens scan and share?')}</summary>
+    <p>{tr('Device scans check macOS, Homebrew, Composer and global npm locations, including configured paths. Projects are scanned separately in folders you select. StackLens never runs the tools or scripts it finds.')}</p>
+    <p>{tr('Scan results stay on this Mac. The developer does not collect or reuse them. Paths, versions and decisions (including package notes and review dates) are stored in a plain-text database under')} <code>~/Library/Application Support/StackLens</code></p>
+    <p>{tr('Sync contacts the selected public feed without uploading your inventory. Optional GitHub requests send the selected repository and your token to GitHub for that request. Review private package names before sharing an SBOM.')}</p>
+    <p>{tr('Use a trusted personal Mac. Other local processes can access the dashboard. Do not forward the port. To report an issue privately, see the security policy.')}</p>
   </details>
   <div class="policies">
-    <a href="/privacy.html" hreflang="ja" target="_blank" rel="noopener noreferrer">Privacy policy</a>
-    <a href="/security.html" hreflang="ja" target="_blank" rel="noopener noreferrer">Security policy</a>
-    <small>Offline · <span lang="ja">日本語</span></small>
+    <a href="/privacy.html" hreflang="ja" target="_blank" rel="noopener noreferrer">{tr('Privacy policy')}</a>
+    <a href="/security.html" hreflang="ja" target="_blank" rel="noopener noreferrer">{tr('Security policy')}</a>
+    <small>{tr('Offline ·')} <span lang="ja">日本語</span></small>
   </div>
   {#if drafts.length}
     <section>
-      <h2 id="unsaved" tabindex="-1">Unsaved decisions</h2>
-      <small>Copy any notes you need before leaving this page. Review the current finding before entering a new decision.</small>
+      <h2 id="unsaved" tabindex="-1">{tr('Unsaved decisions')}</h2>
+      <small>{tr('Copy any notes you need before leaving this page. Review the current finding before entering a new decision.')}</small>
       {#each drafts as {draft, message}, i}
         <article>
-          <p role="alert">{message}</p>
-          <strong>{labels[draft.status]}</strong> · {draft.advisory} · Scan #{draft.scan} · Generation {draft.generation}
+          <p role="alert">{describe(message)}</p>
+          <strong>{describe(labels[draft.status])}</strong> · {draft.advisory} {tr('· Scan #')}{draft.scan} {tr('· Generation')} {draft.generation}
           <code>{draft.path}</code>
           <p class="notes">{draft.reason}</p>
-          {#if draft.review}<p>Review {draft.review} UTC</p>{/if}
-          <button type="button" onclick={() => drafts.splice(i,1)}>Dismiss draft</button>
+          {#if draft.review}<p>{tr('Review')} {draft.review} UTC</p>{/if}
+          <button type="button" onclick={() => drafts.splice(i,1)}>{tr('Dismiss draft')}</button>
         </article>
       {/each}
     </section>
   {/if}
   {#if saveFailed}
-    <p role="alert">The scan could not be saved. Check access to the local database and try again.</p>
+    <p role="alert">{tr('The scan could not be saved. Check access to the local database and try again.')}</p>
   {/if}
   <div aria-live="polite">
     {#if checks}
@@ -394,12 +402,12 @@
     {#if selected && chosen && finding && checks}
       <section class="selected">
         <h2 id="dependency-detail" tabindex="-1">{chosen.name} {chosen.version}</h2>
-        <code>{chosen.scope} · {chosen.position}</code>
-        <p>{finding.id} · {@render sourceLink(chosen.source,'Source and last sync')}</p>
+        <code>{locationLabel(chosen.scope)} · {chosen.position}</code>
+        <p>{finding.id} · {@render sourceLink(chosen.source,tr('Source and last sync'))}</p>
         <PackageRisk risk={finding} context={checks}/>
-        {#if chosen.reason}<p class="warning">Additional ranges could not be evaluated.</p>{/if}
+        {#if chosen.reason}<p class="warning">{tr('Additional ranges could not be evaluated.')}</p>{/if}
         {#if checks.packageDecisions === null}
-          <p role="alert">Package decision history unavailable. Saving disabled.</p>
+          <p role="alert">{tr('Package decision history unavailable. Saving disabled.')}</p>
         {:else if chosen.generation && chosen.scan && chosen.version}
           {#key JSON.stringify([selected.key,finding.id])}
             <Decision scan={chosen.scan} generation={chosen.generation} advisory={finding.id}
@@ -407,30 +415,29 @@
               path={[chosen.source,chosen.name,chosen.version,chosen.scope,chosen.position].join(' · ')}
               onRejected={recover} latest={latestPackage(chosen,finding.id)}/>
           {/key}
-          {#if checks.packageDecisions?.length}<p><a href="#package-history">Package decisions</a></p>{/if}
+          {#if checks.packageDecisions?.length}<p><a href="#package-history">{tr('Package decisions')}</a></p>{/if}
         {/if}
-        <button class="review" onclick={backToList}>Back to list</button>
+        <button class="review" onclick={backToList}>{tr('Back to list')}</button>
       </section>
     {/if}
     {#if checks && showReview}
       <section>
-        <h2 id="review" tabindex="-1">What to review first</h2>
-        <small>Known exploitation first, then end of life, other security fixes and routine updates.
-          Use and external exposure are unknown. PATH order does not prove use.</small>
+        <h2 id="review" tabindex="-1">{tr('What to review first')}</h2>
+        <small>{tr('Known exploitation first, then end of life, other security fixes and routine updates. Use and external exposure are unknown. PATH order does not prove use.')}</small>
         {#if !checks.priorities.length}
           {#if missingSources.length || gaps.length}
-            <p class="warning">No candidates yet · Assessment incomplete.</p>
+            <p class="warning">{tr('No candidates yet · Assessment incomplete.')}</p>
             {#if missingSources.length}
-              <p>Review the sources below and choose Sync to update them.</p>
+              <p>{tr('Review the sources below and choose Sync to update them.')}</p>
               {#each missingSources as s}
-                <p>{@render sourceLink(s.id,s.title)} · {s.syncedAt !== null ? 'Using saved data' : s.error ? 'No usable copy' : 'Never synced'}</p>
+                <p>{@render sourceLink(s.id,s.title)} · {s.syncedAt !== null ? tr('Using saved data') : s.error ? tr('No usable copy') : tr('Never synced')}</p>
               {/each}
             {/if}
             {#each gaps as [id, title]}
-              <p><a href={'#'+id}>Check {title}</a></p>
+              <p><a href={'#'+id}>{tr('Check')} {describe(title)}</a></p>
             {/each}
           {:else}
-            <p>No priority candidates for the observed versions in the saved data.</p>
+            <p>{tr('No priority candidates for the observed versions in the saved data.')}</p>
           {/if}
         {:else}
           <ol>
@@ -440,7 +447,7 @@
           </ol>
           {#if checks.priorities.length > 3}
             <details>
-              <summary>Show {checks.priorities.length - 3} more</summary>
+              <summary>{tr('Show')} {checks.priorities.length - 3} {tr('more')}</summary>
               <ol start="4">
                 {#each checks.priorities.slice(3) as item}
                   {@render priority(item, detailFor(item))}
@@ -452,36 +459,36 @@
       </section>
     {/if}
     <section>
-      <h2 id="os" tabindex="-1">Operating system</h2>
+      <h2 id="os" tabindex="-1">{tr('Operating system')}</h2>
       {@render back('os')}
       {#if status === 'empty'}
-        <p>Scan to identify your macOS version and build.</p>
+        <p>{tr('Scan to identify your macOS version and build.')}</p>
       {:else if status === 'unreadable'}
-        <p role="alert">StackLens could not read the scan history.</p>
+        <p role="alert">{tr('StackLens could not read the scan history.')}</p>
       {:else if status === 'unsupported'}
-        <p>OS inventory is available on macOS only.</p>
+        <p>{tr('OS inventory is available on macOS only.')}</p>
       {:else if status === 'invalid'}
-        <p>The macOS version or build number could not be recognized.</p>
+        <p>{tr('The macOS version or build number could not be recognized.')}</p>
       {:else if status === 'failed'}
-        <p>StackLens could not read the macOS release.</p>
+        <p>{tr('StackLens could not read the macOS release.')}</p>
       {/if}
       {#if observedAt !== null}
         {#if status !== 'observed'}
-          <p>Last successful scan · {formatTime(observedAt)}</p>
+          <p>{tr('Last successful scan ·')} {formatTime(observedAt)}</p>
         {/if}
-        <p><strong>macOS {version}</strong> · Build {build}</p>
+        <p><strong>macOS {version}</strong> {tr('· Build')} {build}</p>
         {#if checks?.os}
-          <p>{checks.os.reason}</p>
+          <p>{describe(checks.os.reason)}</p>
           {#if checks.os.sameSeries}
-            <p><strong>Same-series update</strong> · macOS {checks.os.sameSeries.version} · {checks.os.sameSeries.builds.join(', ')}</p>
+            <p><strong>{tr('Same-series update')}</strong> · macOS {checks.os.sameSeries.version} · {checks.os.sameSeries.builds.join(', ')}</p>
           {/if}
           {#if checks.os.migration}
-            <p><strong>Major upgrade</strong> · macOS {checks.os.migration.version} · {checks.os.migration.builds.join(', ')}</p>
+            <p><strong>{tr('Major upgrade')}</strong> · macOS {checks.os.migration.version} · {checks.os.migration.builds.join(', ')}</p>
           {/if}
           {#if checks.os.sameSeries || checks.os.migration}
-            <p class="warning">Candidates only. Check model compatibility and availability in Software Update.</p>
+            <p class="warning">{tr('Candidates only. Check model compatibility and availability in Software Update.')}</p>
           {/if}
-          <small>Checked {formatTime(checks.checkedAt)} · {@render sourceLink('macos', 'SOFA and last sync')}</small>
+          <small>{tr('Checked')} {formatTime(checks.checkedAt)} · {@render sourceLink('macos', tr('SOFA and last sync'))}</small>
         {/if}
       {/if}
     </section>
@@ -492,28 +499,28 @@
       {#if checks}<Packages inspect={inspectPackage} bind:this={packageList} context={checks} {projects} packages={checks.packages} />{/if}
     </div>
     {#if syncFailed}
-      <p role="alert">Could not save the sync attempt. Check database access.</p>
+      <p role="alert">{tr('Could not save the sync attempt. Check database access.')}</p>
     {/if}
     {#if checks}
       <section>
-        <h2 id="sources" tabindex="-1">Public data</h2>
-        <small>Sync downloads the selected public feed. Your inventory stays on this Mac.</small>
+        <h2 id="sources" tabindex="-1">{tr('Public data')}</h2>
+        <small>{tr('Sync downloads the selected public feed. Your inventory stays on this Mac.')}</small>
         {#each checks.sources as source}
           <article id={'source-' + source.id}>
             <div class="summary source">
-              <a href={source.url} target="_blank" rel="noreferrer">{source.title}</a>
+              <a href={source.url} target="_blank" rel="noreferrer">{describe(source.title)}</a>
               <button disabled={scanning || !!syncing} onclick={() => sync(source.id)}
-                aria-label={'Sync ' + source.title}>{syncing === source.id ? 'Syncing…' : 'Sync'}</button>
+                aria-label={tr('Sync ') + describe(source.title)}>{syncing === source.id ? tr('Syncing…') : tr('Sync')}</button>
             </div>
             {#if source.syncedAt !== null}
-              <small>Last success · {formatTime(source.syncedAt)} · Generation {source.generation}</small>
-              {#if source.stale}<p class="warning">Stale data · at least 7 days old or clock changed</p>{/if}
+              <small>{tr('Last success ·')} {formatTime(source.syncedAt)} {tr('· Generation')} {source.generation}</small>
+              {#if source.stale}<p class="warning">{tr('Stale data · at least 7 days old or clock changed')}</p>{/if}
             {:else}
-              <small>{source.error ? 'No usable copy' : 'Never synced'}</small>
+              <small>{source.error ? tr('No usable copy') : tr('Never synced')}</small>
             {/if}
             {#if source.error}
-              <p class="warning">{source.error}{source.attemptedAt !== null ? ' · ' + formatTime(source.attemptedAt) : ''}
-                {source.syncedAt !== null ? ' · Using saved data' : ''}</p>
+              <p class="warning">{describe(source.error)}{source.attemptedAt !== null ? ' · ' + formatTime(source.attemptedAt) : ''}
+                {source.syncedAt !== null ? tr(' · Using saved data') : ''}</p>
             {/if}
           </article>
         {/each}
@@ -521,35 +528,35 @@
     {/if}
     <section>
       <h2 id="composer" tabindex="-1">Composer</h2>
-      <small>Checks Composer itself against saved upstream advisories. Dependencies are outside this check.</small>
+      <small>{tr('Checks Composer itself against saved upstream advisories. Dependencies are outside this check.')}</small>
       {#if !composer}
-        <p>{status === 'empty' ? 'Checks Homebrew and local Composer PHARs.' : 'No Composer scan results available.'}</p>
+        <p>{status === 'empty' ? tr('Checks Homebrew and local Composer PHARs.') : tr('No Composer scan results available.')}</p>
       {:else}
         {#each checkedCopies as {copy, check}, index (copy.path)}
           <article>
             <div class="summary">
-              <strong>{copy.version ? 'Composer ' + copy.version : 'Version unknown'}</strong>
-              {#if copy.preferred}<span class="badge">First on PATH</span>{/if}
+              <strong>{copy.version ? 'Composer ' + copy.version : tr('Version unknown')}</strong>
+              {#if copy.preferred}<span class="badge">{tr('First on PATH')}</span>{/if}
             </div>
-            <p>{copy.origin}</p>
+            <p>{locationLabel(describe(copy.origin))}</p>
             <code>{copy.path}</code>
             {#if check}
-              <p class={{warning: check.status !== 'Checked · no matches'}}><strong>{check.status}</strong> · {check.reason}</p>
-              <small>Scan #{check.scan} · {@render sourceLink('composer', 'Composer advisories')}{check.generation ? ' · Generation ' + check.generation : ''}</small>
+              <p class={{warning: check.status !== 'Checked · no matches'}}><strong>{describe(check.status)}</strong> · {describe(check.reason)}</p>
+              <small>{tr('Scan #')}{check.scan} · {@render sourceLink('composer', tr('Composer advisories'))}{check.generation ? tr(' · Generation ') + check.generation : ''}</small>
               {#if check.findings.length}
                 <details open={check.findings.length <= 3}>
-                  <summary>Upstream matches · {check.findings.length}</summary>
+                  <summary>{tr('Upstream matches ·')} {check.findings.length}</summary>
                   {#each check.findings as f, finding (f.id)}
                     <p><a id={'finding-' + index + '-' + finding} href={f.url} target="_blank" rel="noreferrer">{f.id}</a> {f.aliases.join(', ')}</p>
                     {@render back('finding-' + index + '-' + finding, copy)}
-                    <small>{f.start ? '≥ ' + f.start : ''}{f.start && f.end ? ' and ' : ''}{f.end ? '< ' + f.end : ''} · Upstream fix {f.fixed ?? 'unknown'}</small>
-                    <p>{@render sourceLink('composer', 'CVSS · GitHub')} · {f.cvss?.toFixed(1) ?? 'Unknown'} · Advisory updated {f.updated ?? 'unknown'}</p>
+                    <small>{f.start ? '≥ ' + f.start : ''}{f.start && f.end ? tr(' and ') : ''}{f.end ? '< ' + f.end : ''} {tr('· Upstream fix')} {f.fixed ?? tr('unknown')}</small>
+                    <p>{@render sourceLink('composer', 'CVSS · GitHub')} · {f.cvss?.toFixed(1) ?? tr('Unknown')} {tr('· Advisory updated')} {f.updated ?? tr('unknown')}</p>
                     {#each f.evidence as e}
                       <p><strong>{e.cve}</strong></p>
-                      <p>{@render sourceLink('epss', 'EPSS · FIRST')} · {e.epss === null ? 'Unknown' : (e.epss * 100).toFixed(3) + '% in 30 days'} · {checks?.epssDate ?? 'No snapshot'}</p>
-                      <p>{@render sourceLink('kev', 'CISA KEV')} · {e.listedOn ? 'Exploitation confirmed · listed ' + e.listedOn : checks?.kevDate ? 'Not listed · exploitation unknown' : 'Unknown'} · {checks?.kevDate ?? 'No snapshot'}</p>
+                      <p>{@render sourceLink('epss', 'EPSS · FIRST')} · {e.epss === null ? tr('Unknown') : (e.epss * 100).toFixed(3) + tr('% in 30 days')} · {checks?.epssDate ?? tr('No snapshot')}</p>
+                      <p>{@render sourceLink('kev', 'CISA KEV')} · {e.listedOn ? tr('Exploitation confirmed · listed ') + e.listedOn : checks?.kevDate ? tr('Not listed · exploitation unknown') : tr('Unknown')} · {checks?.kevDate ?? tr('No snapshot')}</p>
                     {:else}
-                      <p>No CVE identifier. EPSS and CISA KEV could not be checked.</p>
+                      <p>{tr('No CVE identifier. EPSS and CISA KEV could not be checked.')}</p>
                     {/each}
                     {#if checks?.decisions && check.generation}
                       {#key check.scan + '-' + check.generation}
@@ -563,130 +570,130 @@
             {/if}
             {#if check?.guidance}
               <details>
-                <summary>Update this copy · {check.guidance.source === 'brew' ? 'Homebrew' : 'Manual PHAR'}</summary>
-                <p>Published stable versions · {checks?.versions[check.guidance.source]?.join(', ') ?? 'Unknown'}</p>
-                <small>{@render sourceLink(check.guidance.source, 'Distribution and last sync')} · Check compatibility and compare with each upstream fix.</small>
-                <p>{check.guidance.steps}</p>
+                <summary>{tr('Update this copy ·')} {check.guidance.source === 'brew' ? 'Homebrew' : tr('Manual PHAR')}</summary>
+                <p>{tr('Published stable versions ·')} {checks?.versions[check.guidance.source]?.join(', ') ?? tr('Unknown')}</p>
+                <small>{@render sourceLink(check.guidance.source, tr('Distribution and last sync'))} {tr('· Check compatibility and compare with each upstream fix.')}</small>
+                <p>{describe(check.guidance.steps)}</p>
                 {#if check.guidance.command}<code>{check.guidance.command}</code>{/if}
-                <a href={check.guidance.url} target="_blank" rel="noreferrer">Official instructions</a>
+                <a href={check.guidance.url} target="_blank" rel="noreferrer">{tr('Official instructions')}</a>
               </details>
             {/if}
             <details>
-              <summary>Evidence and aliases</summary>
-              <p>{copy.evidence}</p>
+              <summary>{tr('Evidence and aliases')}</summary>
+              <p>{describe(copy.evidence)}</p>
               {#each copy.aliases as alias}
                 <code>{alias}</code>
               {:else}
-                <small>No aliases recorded.</small>
+                <small>{tr('No aliases recorded.')}</small>
               {/each}
             </details>
           </article>
         {:else}
-          <p>{composer.gaps.length ? 'No copies confirmed in the locations checked.' : 'No copies found in the locations checked.'}</p>
+          <p>{composer.gaps.length ? tr('No copies confirmed in the locations checked.') : tr('No copies found in the locations checked.')}</p>
         {/each}
         {#if composer.gaps.length}
           <div class="gaps">
-            <strong>Could not verify</strong>
+            <strong>{tr('Could not verify')}</strong>
             {#each composer.gaps as gap}
-              <p>{gap.reason}</p>
+              <p>{describe(gap.reason)}</p>
               <code>{gap.path}</code>
             {/each}
           </div>
         {/if}
         {#if composer.copies.length}
-          <small>PATH reflects the scan environment. Actual usage is unknown.</small>
+          <small>{tr('PATH reflects the scan environment. Actual usage is unknown.')}</small>
         {/if}
       {/if}
     </section>
     {#if checks?.rechecks === null}
-      <p role="alert">Could not verify the history of earlier findings.</p>
+      <p role="alert">{tr('Could not verify the history of earlier findings.')}</p>
     {:else if checks?.rechecks.length}
       <section>
-        <h2 id="rechecks" tabindex="-1">Recheck history</h2>
-        <small>{@render sourceLink('composer', 'Composer advisories and last sync')}</small>
+        <h2 id="rechecks" tabindex="-1">{tr('Recheck history')}</h2>
+        <small>{@render sourceLink('composer', tr('Composer advisories and last sync'))}</small>
         <Rechecks rechecks={checks.rechecks} decisions={checks.decisions} />
       </section>
     {/if}
     {#if checks?.packageDecisions === null}
-      <p role="alert">Package decision history is unreadable.</p>
+      <p role="alert">{tr('Package decision history is unreadable.')}</p>
     {:else if checks?.packageDecisions?.length}
       <section>
-        <h2 id="package-history" tabindex="-1">Package decisions</h2>
-        <small>Saved observations, including inactive projects. A decision does not verify a fix.</small>
+        <h2 id="package-history" tabindex="-1">{tr('Package decisions')}</h2>
+        <small>{tr('Saved observations, including inactive projects. A decision does not verify a fix.')}</small>
         {#each checks.packageDecisions as entry}
           <article>
             <strong>{entry.name} {entry.version}</strong> · {entry.source} · {entry.advisory}
-            <code>{entry.scope} · {entry.position}</code>
-            <p>{labels[entry.status]}{entry.reason ? ' · '+entry.reason : ''}</p>
-            {#if entry.review}<p class={{warning:entry.due}}>{entry.due?'Review due':'Review'} {entry.review} UTC</p>{/if}
-            <small>{formatTime(entry.at)} · Scan #{entry.scan} · Generation {entry.generation}</small>
+            <code>{locationLabel(entry.scope)} · {entry.position}</code>
+            <p>{describe(labels[entry.status])}{entry.reason ? ' · '+entry.reason : ''}</p>
+            {#if entry.review}<p class={{warning:entry.due}}>{entry.due?tr('Review due'):tr('Review')} {entry.review} UTC</p>{/if}
+            <small>{formatTime(entry.at)} {tr('· Scan #')}{entry.scan} {tr('· Generation')} {entry.generation}</small>
           </article>
         {/each}
       </section>
     {/if}
     {#if checks?.decisions === null}
-      <p role="alert">Decision history is unreadable.</p>
+      <p role="alert">{tr('Decision history is unreadable.')}</p>
     {:else if checks?.decisions.length}
       <section>
-        <h2 id="decisions" tabindex="-1">Decision history</h2>
-        <small>Local decisions only. Marking an item done does not verify a fix.</small>
+        <h2 id="decisions" tabindex="-1">{tr('Decision history')}</h2>
+        <small>{tr('Local decisions only. Marking an item done does not verify a fix.')}</small>
         {#each checks.decisions as entry}
           <article>
-            <strong>{labels[entry.status]}</strong> · {entry.advisory}
+            <strong>{describe(labels[entry.status])}</strong> · {entry.advisory}
             <code>{entry.path}</code>
             {#if entry.reason}<p>{entry.reason}</p>{/if}
-            {#if entry.review}<p>Review {entry.review} UTC</p>{/if}
-            <small>{formatTime(entry.at)} · Scan #{entry.scan} · Generation {entry.generation}</small>
+            {#if entry.review}<p>{tr('Review')} {entry.review} UTC</p>{/if}
+            <small>{formatTime(entry.at)} {tr('· Scan #')}{entry.scan} {tr('· Generation')} {entry.generation}</small>
           </article>
         {/each}
       </section>
     {/if}
     {#if checks?.runtimes.length}
       <section>
-        <h2 id="runtimes" tabindex="-1">Runtime support</h2>
-        <small>Upstream schedules · {new Date(checks.checkedAt * 1000).toISOString().slice(0, 10)} UTC</small>
+        <h2 id="runtimes" tabindex="-1">{tr('Runtime support')}</h2>
+        <small>{tr('Upstream schedules ·')} {new Date(checks.checkedAt * 1000).toISOString().slice(0, 10)} UTC</small>
         {#each checks.runtimes as runtime, index}
           <article id={'runtime-' + index} tabindex="-1">
             <div class="summary">
-              <strong>{runtime.name} {runtime.version ?? 'Version unknown'}</strong>
-              <span class={{ warning: ['Unknown', 'End of life'].includes(runtime.status) }}>{runtime.status}</span>
+              <strong>{runtime.name} {runtime.version ?? tr('Version unknown')}</strong>
+              <span class={{ warning: ['Unknown', 'End of life'].includes(runtime.status) }}>{describe(runtime.status)}</span>
             </div>
             <code>{runtime.path}</code>
             {@render back('runtime-' + index)}
             {#if runtime.source === 'php'}
-              <p>Active through {runtime.transition ?? 'unknown'} · Security fixes through {runtime.end ?? 'unknown'}</p>
+              <p>{tr('Active through')} {runtime.transition ?? tr('unknown')} {tr('· Security fixes through')} {runtime.end ?? tr('unknown')}</p>
             {:else}
-              <p>Maintenance from {runtime.transition ?? 'unknown'} · End of life {runtime.end ?? 'unknown'}</p>
+              <p>{tr('Maintenance from')} {runtime.transition ?? tr('unknown')} {tr('· End of life')} {runtime.end ?? tr('unknown')}</p>
             {/if}
-            <small>{runtime.series ? 'Series ' + runtime.series : 'Series unknown'} ·
-              {@render sourceLink(runtime.source, 'Source and last sync')}</small>
+            <small>{runtime.series ? tr('Series ') + runtime.series : tr('Series unknown')} ·
+              {@render sourceLink(runtime.source, tr('Source and last sync'))}</small>
           </article>
         {/each}
       </section>
     {/if}
     {#if groups.length}
       <section>
-        <h2 id="inventory" tabindex="-1">Installed packages</h2>
-        <input type="search" aria-label="Filter installed packages" placeholder="Filter by package, version or location" bind:value={filter} />
+        <h2 id="inventory" tabindex="-1">{tr('Installed packages')}</h2>
+        <input type="search" aria-label="{tr('Filter installed packages')}" placeholder="{tr('Filter by package, version or location')}" bind:value={filter} />
         {#each visibleGroups as group}
           <details class="collection" open={!!query}>
-            <summary>{group.title} · {group.matches.length}</summary>
+            <summary>{describe(group.title)} · {group.matches.length}</summary>
             {#each group.matches as copy}
               <details class="package">
-                <summary>{copy.name} <span>{copy.version ?? 'Version unknown'}</span></summary>
-                <p>{copy.origin}</p>
+                <summary>{copy.name} <span>{copy.version ?? tr('Version unknown')}</span></summary>
+                <p>{locationLabel(describe(copy.origin))}</p>
                 <code>{copy.path}</code>
-                <small>{copy.evidence}</small>
+                <small>{describe(copy.evidence)}</small>
               </details>
             {:else}
-              <small>{query ? 'No matches.' : 'No packages confirmed.'}</small>
+              <small>{query ? tr('No matches.') : tr('No packages confirmed.')}</small>
             {/each}
           </details>
           {#if group.inventory.gaps.length}
             <div class="gaps">
-              <strong>Could not verify · {group.title}</strong>
+              <strong>{tr('Could not verify ·')} {describe(group.title)}</strong>
               {#each group.inventory.gaps as gap}
-                <p>{gap.reason}</p><code>{gap.path}</code>
+                <p>{describe(gap.reason)}</p><code>{gap.path}</code>
               {/each}
             </div>
           {/if}
@@ -695,57 +702,57 @@
     {/if}
     {#if comparison}
       <section>
-        <h2 id="changes" tabindex="-1">Package changes</h2>
+        <h2 id="changes" tabindex="-1">{tr('Package changes')}</h2>
         {#if comparison.state === 'first'}
-          <p>No earlier scan to compare. Scan again to see changes.</p>
+          <p>{tr('No earlier scan to compare. Scan again to see changes.')}</p>
         {:else if comparison.state === 'invalid'}
-          <p role="alert">Choose two saved scans in order. <a href="/#changes">Show latest scans</a></p>
+          <p role="alert">{tr('Choose two saved scans in order.')} <a href="/#changes">{tr('Show latest scans')}</a></p>
         {:else if comparison.state === 'unreadable'}
-          <p role="alert">Could not load the selected scans.</p>
+          <p role="alert">{tr('Could not load the selected scans.')}</p>
         {/if}
         {#if scans.length >= 2}
           <form method="get" action="/#changes">
-            <label>From
+            <label>{tr('From')}
               <select name="before" bind:value={() => before, selectFrom} required>
                 {#each scans as scan, i}
                   <option value={scan.id} disabled={i === 0}>#{scan.id} · {formatTime(scan.at)}</option>
                 {/each}
               </select>
             </label>
-            <label>To
+            <label>{tr('To')}
               <select name="after" bind:value={after} required>
                 {#each scans as scan, i}
                   <option value={scan.id} disabled={i >= boundary}>#{scan.id} · {formatTime(scan.at)}</option>
                 {/each}
               </select>
             </label>
-            <button type="submit">Compare</button>
+            <button type="submit">{tr('Compare')}</button>
           </form>
         {/if}
         {#if comparison.state === 'compared'}
           <p>
-            <strong>{comparison.changes.length} confirmed {comparison.changes.length === 1 ? 'change' : 'changes'}</strong>
+            <strong>{comparison.changes.length} {tr('confirmed')} {comparison.changes.length === 1 ? tr('change') : tr('changes')}</strong>
             · #{comparison.before} → #{comparison.after}
           </p>
           {#each comparison.changes as change}
             <article>
-              <strong>{change.kind} · {change.name}</strong> · {change.origin}
+              <strong>{describe(change.kind)} · {change.name}</strong> · {locationLabel(describe(change.origin))}
               {#if change.previous}
                 <p>{change.previous.version} → {change.version}</p>
                 {#if change.previous.path !== change.path}
-                  <code>From {change.previous.path}</code>
+                  <code>{tr('From')} {change.previous.path}</code>
                 {/if}
               {:else}
-                <p>{change.version ?? 'Version unknown'}</p>
+                <p>{change.version ?? tr('Version unknown')}</p>
               {/if}
               <code>{change.path}</code>
             </article>
           {/each}
           {#if comparison.warnings.length}
             <div class="gaps">
-              <strong>Incomplete comparison</strong>
+              <strong>{tr('Incomplete comparison')}</strong>
               {#each comparison.warnings as warning}
-                <p>{warning.message}</p>
+                <p>{describe(warning.message)}</p>
                 {#each warning.paths as path}<code>{path}</code>{/each}
               {/each}
             </div>
@@ -755,23 +762,23 @@
     {/if}
     {#if comparison && comparison.state !== 'unreadable'}
       <section>
-        <h2 id="export" tabindex="-1">Export SBOM</h2>
-        <p>Download the selected device scan as CycloneDX 1.6 JSON. Local project scans and GitHub data are excluded.</p>
+        <h2 id="export" tabindex="-1">{tr('Export SBOM')}</h2>
+        <p>{tr('Download the selected device scan as CycloneDX 1.6 JSON. Local project scans and GitHub data are excluded.')}</p>
         <form method="get" action="/sbom">
-          <label>Saved scan
+          <label>{tr('Saved scan')}
             <select name="scan" required>
               {#each comparison.scans as scan}
                 <option value={scan.id}>#{scan.id} · {formatTime(scan.at)}</option>
               {/each}
             </select>
           </label>
-          <button type="submit">Download JSON</button>
+          <button type="submit">{tr('Download JSON')}</button>
         </form>
-        <small>Includes package names and known versions. Local paths are excluded. Review private package names before sharing.</small>
+        <small>{tr('Includes package names and known versions. Local paths are excluded. Review private package names before sharing.')}</small>
       </section>
     {/if}
   </div>
-  <footer>Stored locally · Checks use saved public data. No automatic updates.</footer>
+  <footer>{tr('Stored locally · Checks use saved public data. No automatic updates.')}</footer>
 </main>
 
 <style>
@@ -782,7 +789,13 @@
   header { position: sticky; top: 0; z-index: 2; background: #f5f7fa; padding-block: .7rem; color: #006859; border-bottom: 1px solid #d6dfe7; flex-wrap: nowrap; }
   nav { margin-left: auto; display: flex; align-items: center; gap: .4rem; min-width: 0; font-size: .9rem; }
   nav select { min-width: 0; margin: 0; padding: .5rem; }
-  nav button { padding: .5rem .8rem; }
+  .language { background: white; color: #006859; border: 1px solid #92bdb3; white-space: nowrap; }
+  @media(max-width: 44rem) {
+    nav { order: 1; width: 100%; }
+    nav select { flex: 1; }
+    .language { margin-left: auto; }
+  }
+  .language, nav button { padding: .5rem .8rem; }
   .review { margin-top: .4rem; font-size: .85rem; padding: .4rem .8rem; }
   @media (max-width: 40rem) {
     header span { display: none; }

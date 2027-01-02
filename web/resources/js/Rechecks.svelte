@@ -9,6 +9,7 @@
 </script>
 
 <script lang="ts">
+  import { tr, describe } from './i18n.svelte'
   import { labels, type Entry } from './Decision.svelte'
   let { rechecks, decisions }: { rechecks: Recheck[], decisions: Entry[] | null } = $props()
   const rows = $derived(rechecks.map(({ id, observations }) => ({
@@ -18,23 +19,23 @@
   })))
 </script>
 
-<p>Listed by installation. A match refers to the upstream version range. Distribution patches may differ.</p>
+<p>{tr('Listed by installation. A match refers to the upstream version range. Distribution patches may differ.')}</p>
 {#each rows as row}
   <details>
-    <summary>{row.latest.status} · {row.id} · {row.latest.version ?? 'Version unknown'}</summary>
+    <summary>{describe(row.latest.status)} · {row.id} · {row.latest.version ?? tr('Version unknown')}</summary>
     {#if row.decision}
-      <p>Last decision · {labels[row.decision.status]}{row.decision.due ? ' · Review due' : ''}</p>
+      <p>{tr('Last decision ·')} {describe(labels[row.decision.status])}{row.decision.due ? tr(' · Review due') : ''}</p>
     {/if}
     {#if row.initial.scan !== row.latest.scan}
-      <a href={'/?before=' + row.initial.scan + '&after=' + row.latest.scan + '#changes'}>Compare scans #{row.initial.scan} and #{row.latest.scan}</a>
+      <a href={'/?before=' + row.initial.scan + '&after=' + row.latest.scan + '#changes'}>{tr('Compare scans #')}{row.initial.scan} {tr('and #')}{row.latest.scan}</a>
     {:else}
-      <p>Same scan · only public data changed</p>
+      <p>{tr('Same scan · only public data changed')}</p>
     {/if}
     <ol>
       {#each row.observations as observation}
         <li>
-          <strong>{observation.status}</strong> · Scan #{observation.scan} · Generation {observation.generation ?? 'unknown'}
-          <p>Observed {observation.version ?? 'unknown'} · Tracked fix {observation.fixed ?? 'unknown'}</p>
+          <strong>{describe(observation.status)}</strong> {tr('· Scan #')}{observation.scan} {tr('· Generation')} {observation.generation ?? tr('unknown')}
+          <p>{tr('Observed')} {observation.version ?? tr('unknown')} {tr('· Tracked fix')} {observation.fixed ?? tr('unknown')}</p>
           <code>{observation.path}</code>
         </li>
       {/each}

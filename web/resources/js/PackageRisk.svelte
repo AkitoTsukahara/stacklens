@@ -10,23 +10,24 @@
   }
 </script>
 <script lang="ts">
+  import { tr, describe } from './i18n.svelte'
   let { risk, context }: {risk: Risk, context: Context} = $props()
 </script>
 {#snippet feed(id: string, label: string)}
-  <a href={'#source-'+id}>{label}</a>{context.sources.find(s => s.id === id)?.stale ? ' · Stale' : ''}{context.sources.find(s => s.id === id)?.error ? ' · Sync failed' : ''}
+  <a href={'#source-'+id}>{describe(label)}</a>{context.sources.find(s => s.id === id)?.stale ? tr(' · Stale') : ''}{context.sources.find(s => s.id === id)?.error ? tr(' · Sync failed') : ''}
 {/snippet}
 <div class="risk">
-  <span data-level={risk.severity}>{risk.severity}</span>
-  CVSS v3 {risk.cvss?.toFixed(1) ?? 'unknown'} · Upstream fix <strong>{risk.fixed ?? 'unknown'}</strong>
+  <span data-level={describe(risk.severity)}>{describe(risk.severity)}</span>
+  CVSS v3 {risk.cvss?.toFixed(1) ?? tr('unknown')} {tr('· Upstream fix')} <strong>{risk.fixed ?? tr('unknown')}</strong>
   {#if risk.cvss === null}
-    <small>{risk.severity === 'Unknown' ? 'No rating in saved data. Refresh older feeds to check.' : 'Severity reported by GitHub.'}</small>
+    <small>{risk.severity === 'Unknown' ? tr('No rating in saved data. Refresh older feeds to check.') : tr('Severity reported by GitHub.')}</small>
   {/if}
   {#each risk.evidence as e}
     <p><strong>{e.cve}</strong></p>
-    <small>{@render feed('epss','EPSS')} · {e.epss === null ? 'Unknown' : (e.epss * 100).toFixed(3) + '% in 30 days'} · {context.epssDate ?? 'No snapshot'}</small>
-    <small>{@render feed('kev','CISA KEV')} · {e.listedOn ? 'Exploitation confirmed · listed ' + e.listedOn : context.kevDate ? 'Not listed · exploitation unknown' : 'Unknown'} · {context.kevDate ?? 'No snapshot'}</small>
+    <small>{@render feed('epss','EPSS')} · {e.epss === null ? tr('Unknown') : (e.epss * 100).toFixed(3) + tr('% in 30 days')} · {context.epssDate ?? tr('No snapshot')}</small>
+    <small>{@render feed('kev','CISA KEV')} · {e.listedOn ? tr('Exploitation confirmed · listed ') + e.listedOn : context.kevDate ? tr('Not listed · exploitation unknown') : tr('Unknown')} · {context.kevDate ?? tr('No snapshot')}</small>
   {:else}
-    <small>No CVE identifier. EPSS and KEV unknown.</small>
+    <small>{tr('No CVE identifier. EPSS and KEV unknown.')}</small>
   {/each}
 </div>
 <style>
