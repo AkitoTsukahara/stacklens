@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount, tick } from 'svelte'
   import Packages, {type PackageCheck} from './Packages.svelte'
   import GitHub, {type Repo} from './GitHub.svelte'
   import ImpactView, {type Impact} from './Impact.svelte'
@@ -103,10 +104,31 @@
 
   const checkedCopies = $derived(composer?.copies.map(copy => ({copy, check: copyChecks.get(copy.path)})) ?? [])
 
+  onMount(() => {
+    if (location.hash === '#changes') {
+      const frame = requestAnimationFrame(() => {
+        const heading = document.getElementById('changes')
+        heading?.focus({preventScroll: true})
+        heading?.scrollIntoView()
+      })
+      return () => cancelAnimationFrame(frame)
+    }
+  })
+
   function sync(id: string) {
     if (syncing || scanning) return
     syncing = id
-    router.post('/sync/' + id, {}, { onFinish: () => { syncing = null } })
+    router.post('/sync/' + id, {}, {
+      preserveScroll: true,
+      onFinish: async () => {
+        syncing = null
+        await tick()
+        // Priority rows above the source can change height during a refresh.
+        const row = document.getElementById('source-' + id)
+        row?.querySelector('button')?.focus({preventScroll: true})
+        row?.scrollIntoView({block: 'nearest'})
+      },
+    })
   }
 
   function scan() {
@@ -407,7 +429,7 @@
     {/if}
     {#if comparison}
       <section>
-        <h2 id="changes">Package changes</h2>
+        <h2 id="changes" tabindex="-1">Package changes</h2>
         {#if comparison.state === 'first'}
           <p>No earlier scan to compare. Scan again to see changes.</p>
         {:else if comparison.state === 'invalid'}
@@ -415,7 +437,7 @@
         {:else if comparison.state === 'unreadable'}
           <p role="alert">Could not load the selected scans.</p>
         {:else if comparison.state === 'compared'}
-          <form method="get" action="/">
+          <form method="get" action="/#changes">
             <label>From
               <select name="before">
                 {#each comparison.scans as scan, i}
