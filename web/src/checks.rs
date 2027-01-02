@@ -165,6 +165,12 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
     if let Some(store) = log {
         impact.github(store, &feeds);
     }
+    let epss = snapshot::<EpssFeed>(log, now);
+    let kev = snapshot::<KevFeed>(log, now);
+    let sources = Sources {
+        epss: epss.data.as_deref(),
+        kev: kev.data.as_ref(),
+    };
     let targets = log
         .map(|db| packages::targets(db, history))
         .transpose()
@@ -184,11 +190,19 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
                 Reason::Assessment(Gap::Identity) => "identity",
                 Reason::Assessment(Gap::Ranges) => "ranges",
             });
+            let risks=check.hits.iter().map(|notice| {
+                let risk=p.risk(notice,sources);
+                let evidence = risk.evidence.iter().map(|e|json!({
+                    "cve":e.cve,"epss":e.probability,"listedOn":e.listed_on
+                })).collect::<Vec<_>>();
+                json!({"id":notice.id,"fixed":risk.fixed,"severity":format!("{:?}",notice.severity),
+                    "cvss":notice.cvss.map(|s|s as f64/10.),"evidence":evidence})
+            }).collect::<Vec<_>>();
             let hits = check.hits.iter().map(|a| &a.id).collect::<Vec<_>>();
             rows.push(json!({
                 "source":feed.id,"scope":p.scope,"observed":p.observed,"revision":p.revision,
                 "inactive":p.inactive,"position":p.position,"name":p.name,"version":p.version,
-                "complete":reason.is_none(),"reason":reason,"hits":hits,"unverified":check.unverified
+                "complete":reason.is_none(),"reason":reason,"hits":hits,"risks":risks,"generation":feed.generation.map(|v|v.to_string()),"unverified":check.unverified
             }));
         }
         rows
@@ -202,12 +216,7 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
             .as_ref()
             .map(|v| v.iter().map(ToString::to_string).collect::<Vec<_>>())
     };
-    let epss = snapshot::<EpssFeed>(log, now);
-    let kev = snapshot::<KevFeed>(log, now);
-    let sources = Sources {
-        epss: epss.data.as_deref(),
-        kev: kev.data.as_ref(),
-    };
+
     let copies = report::composer(history, &advisories);
     impact.copies(history, &copies, &advisories);
     let php = snapshot::<PhpFeed>(log, now);

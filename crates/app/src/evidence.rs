@@ -41,8 +41,10 @@ pub struct Sources<'a> {
 
 impl<'a> Sources<'a> {
     pub fn for_advisory(self, advisory: &'a Advisory) -> Vec<Evidence<'a>> {
-        advisory
-            .aliases
+        self.for_aliases(&advisory.aliases)
+    }
+    pub fn for_aliases(self, aliases: &'a [String]) -> Vec<Evidence<'a>> {
+        aliases
             .iter()
             .filter(|id| is_cve(id))
             .map(|id| Evidence {

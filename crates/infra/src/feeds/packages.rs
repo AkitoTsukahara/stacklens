@@ -6,6 +6,7 @@ use stacklens_app::catalog::{
 };
 use stacklens_domain::{
     asset::Manager,
+    cvss::{Severity, base},
     packages::{Index, Notice, Range, stable},
 };
 use std::io::{Cursor, Read};
@@ -36,7 +37,23 @@ ecosystem!(Npm, Manager::Npm, "npm", "npm", 384);
 
 // Keep the cache small and independently decodable from the archive format.
 type Events = Vec<(String, String)>;
-type Row = (String, String, Vec<String>, Vec<Events>);
+type LegacyRow = (String, String, Vec<String>, Vec<Events>);
+type Row = (
+    String,
+    String,
+    Vec<String>,
+    Vec<Events>,
+    Option<u8>,
+    Option<String>,
+);
+fn score(value: &Value) -> Option<u8> {
+    value
+        .as_array()?
+        .iter()
+        .filter(|v| v["type"] == "CVSS_V3")
+        .filter_map(|v| base(v["score"].as_str()?))
+        .max()
+}
 fn extract(bytes: Vec<u8>, ecosystem: &str) -> Result<Vec<u8>, SyncError> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| Invalid)?;
     if archive.len() > 500_000 {
@@ -93,18 +110,36 @@ fn extract(bytes: Vec<u8>, ecosystem: &str) -> Result<Vec<u8>, SyncError> {
                 }
                 ranges.push(events);
             }
-            rows.push((name.into(), id.into(), aliases.clone(), ranges));
+            let severity = if item["severity"].is_array() {
+                &item["severity"]
+            } else {
+                &doc["severity"]
+            };
+            let cvss = score(severity);
+            let label = doc["database_specific"]["severity"]
+                .as_str()
+                .filter(|s| s.len() <= 12 && cvss.is_none())
+                .map(str::to_owned);
+            rows.push((name.into(), id.into(), aliases.clone(), ranges, cvss, label));
         }
     }
     serde_json::to_vec(&rows).map_err(|_| Invalid)
 }
 fn decode(bytes: &[u8], manager: Manager) -> Result<Index, SyncError> {
-    let rows: Vec<Row> = serde_json::from_slice(bytes).map_err(|_| Invalid)?;
+    let rows: Vec<Row> = serde_json::from_slice(bytes)
+        .or_else(|_| {
+            serde_json::from_slice::<Vec<LegacyRow>>(bytes).map(|old| {
+                old.into_iter()
+                    .map(|(n, id, a, r)| (n, id, a, r, None, None))
+                    .collect()
+            })
+        })
+        .map_err(|_| Invalid)?;
     let mut index = Index {
         manager,
         packages: Default::default(),
     };
-    for (name, id, aliases, events) in rows {
+    for (name, id, aliases, events, cvss, label) in rows {
         if !manager.valid_name(&name) {
             continue;
         }
@@ -115,7 +150,12 @@ fn decode(bytes: &[u8], manager: Manager) -> Result<Index, SyncError> {
         {
             return Err(Invalid);
         }
+        if cvss.is_some_and(|n| n > 100) {
+            return Err(Invalid);
+        }
         let mut notice = Notice {
+            cvss,
+            severity: Severity::classify(cvss, label.as_deref()),
             id,
             aliases,
             ranges: vec![],
@@ -129,6 +169,23 @@ fn decode(bytes: &[u8], manager: Manager) -> Result<Index, SyncError> {
             }
         }
         index.packages.entry(name).or_default().push(notice);
+    }
+    // Multiple affected blocks for the same product and GHSA describe one advisory.
+    for notices in index.packages.values_mut() {
+        notices.sort_by(|a, b| a.id.cmp(&b.id));
+        notices.dedup_by(|a, b| {
+            if a.id != b.id {
+                return false;
+            }
+            b.ranges.append(&mut a.ranges);
+            b.aliases.append(&mut a.aliases);
+            b.aliases.sort();
+            b.aliases.dedup();
+            b.incomplete |= a.incomplete;
+            b.cvss = b.cvss.max(a.cvss);
+            b.severity = b.severity.max(a.severity);
+            true
+        })
     }
     if index.packages.is_empty() {
         return Err(Invalid);
@@ -189,7 +246,7 @@ mod tests {
             let mut z = zip::ZipWriter::new(Cursor::new(vec![]));
             z.start_file("GHSA-test.json", zip::write::SimpleFileOptions::default())
                 .unwrap();
-            z.write_all(br#"{"id":"GHSA-test","aliases":["CVE-2020-1234"],"affected":[{"package":{"ecosystem":"Packagist","name":"a/b"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.0.0"}]}]},{"package":{"ecosystem":"npm","name":"other"}}]}"#).unwrap();
+            z.write_all(br#"{"id":"GHSA-test","severity":[{"type":"CVSS_V3","score":"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}],"aliases":["CVE-2020-1234"],"affected":[{"package":{"ecosystem":"Packagist","name":"a/b"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.0.0"}]}]},{"package":{"ecosystem":"npm","name":"other"}}]}"#).unwrap();
             Ok(z.finish().unwrap().into_inner())
         }
     }
@@ -206,10 +263,31 @@ mod tests {
         let index = offline::<Packagist>(&db).unwrap().current.unwrap().data;
         assert_eq!(index.packages.len(), 1);
         let check = |v| index.assess(Manager::Composer, "a/b", Some(v));
+        assert_eq!(check("v1.0.0").hits[0].cvss, Some(98));
+        assert_eq!(check("v1.0.0").hits[0].severity, Severity::Critical);
         assert_eq!(check("v1.0.0").hits[0].aliases[0], "CVE-2020-1234");
         assert!(check("2.0.0").hits.is_empty());
         assert!(check("dev-main").gap.is_some());
         assert!(Npm::prepare(vec![1, 2]).is_err());
+    }
+    #[test]
+    fn legacy_and_multiple_intervals() {
+        let old = decode(
+            br#"[["a","GHSA-x",[],[[["introduced","0"]]]]]"#,
+            Manager::Npm,
+        )
+        .unwrap();
+        assert_eq!(old.packages["a"][0].severity, Severity::Unknown);
+        let index=decode(br#"[["a","GHSA-x",[],[[["introduced","0"],["fixed","1.2.0"]]],null,"HIGH"],["a","GHSA-x",[],[[["introduced","2.0.0"],["fixed","2.1.0"]]],null,"HIGH"]]"#,Manager::Npm).unwrap();
+        assert_eq!(index.packages["a"].len(), 1);
+        let hit = &index.packages["a"][0];
+        assert_eq!(hit.severity, Severity::High);
+        for (version, fixed) in [("1.1.0", "1.2.0"), ("2.0.0", "2.1.0")] {
+            assert_eq!(
+                hit.fixed_for(stable(Manager::Npm, version).unwrap()),
+                stable(Manager::Npm, fixed)
+            );
+        }
     }
     #[test]
     #[ignore = "optional local copies of public OSV archives"]

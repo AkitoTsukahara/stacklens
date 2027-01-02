@@ -485,3 +485,28 @@ test('device and project scan times are independent of registration',async t => 
   await title.getByText(/Last device scan/).waitFor()
   assert.doesNotMatch(await title.innerText(),/project scan/)
 })
+
+function dependency(scope, overrides={}) {
+  const risk={id:'GHSA-demo-1234-5678',severity:'Critical',cvss:9.8,fixed:'2.0.0',evidence:[
+    {cve:'CVE-2000-0001',epss:0.0123,listedOn:null},
+    {cve:'CVE-2000-0002',epss:null,listedOn:'2025-12-31'}
+  ],...overrides}
+  return {name:'@demo/parser',version:'1.2.0',source:'npm',position:'package-lock.json · node_modules/@demo/parser',
+    scope,observed:1,generation:'1',inactive:false,hits:[risk.id],risks:[risk],complete:true,unverified:[]}
+}
+test('package evidence keeps CVEs separate, including missing data and stale sources',async t=>{
+  const props=fixture()
+  props.checks.packages=[dependency('/demo/one'),dependency('/demo/two',{id:'GHSA-zzzz-zzzz-zzzz',severity:'Unknown',cvss:null,fixed:null,evidence:[]})]
+  Object.assign(props.checks.sources.find(s=>s.id==='npm'),{syncedAt:10,stale:true,error:'Failed'})
+  Object.assign(props.checks,{epssDate:'2026-01-01',kevDate:'2026-01-02'})
+  const page=await dashboard(t,props)
+  const list=page.locator('#packages').locator('..')
+  await list.getByText(/No rating in saved data/).waitFor()
+  await list.getByLabel('Filter packages').fill('CVE-2000-0001')
+  const row=list.locator('li')
+  assert.equal(await row.count(),1)
+  const text=await row.innerText()
+  assert.match(text,/Critical.*CVSS v3 9.8.*Upstream fix 2.0.0/s)
+  assert.match(text,/0001.*1.230%.*Not listed.*0002.*EPSS · Unknown.*confirmed.*2025-12-31/s)
+  assert.match(text,/Stale feed.*Last sync failed/)
+})
