@@ -162,15 +162,30 @@ fn field(value: &Value) -> Result<String> {
         .ok_or(Invalid)
 }
 fn sbom(repo: &Slug, doc: &Value) -> Result<Data> {
-    if !doc["name"]
-        .as_str()
-        .is_some_and(|n| n.eq_ignore_ascii_case(repo.name()))
+    // Compare the entire owner/name. GitHub prefixes current SPDX document
+    // names with com.github. Older exports use the unprefixed slug.
+    let name = doc["name"].as_str().ok_or(Invalid)?;
+    if !(name.eq_ignore_ascii_case(repo.name())
+        || name
+            .strip_prefix("com.github.")
+            .is_some_and(|n| n.eq_ignore_ascii_case(repo.name())))
         || !doc["spdxVersion"]
             .as_str()
             .is_some_and(|v| v.starts_with("SPDX-2."))
     {
         return Err(Invalid);
     }
+    // Modern exports give the repository a generated SPDXID. Match only
+    // the described repository, never a dependency with a similar prefix.
+    let described: BTreeSet<_> = doc["relationships"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| {
+            r["relationshipType"] == "DESCRIBES" && r["spdxElementId"] == "SPDXRef-DOCUMENT"
+        })
+        .filter_map(|r| r["relatedSpdxElement"].as_str())
+        .collect();
     let mut packages = vec![];
     for pkg in doc["packages"]
         .as_array()
@@ -178,7 +193,8 @@ fn sbom(repo: &Slug, doc: &Value) -> Result<Data> {
         .ok_or(Invalid)?
     {
         let key = field(&pkg["SPDXID"])?;
-        if key == "SPDXRef-Repository" {
+        if key == "SPDXRef-Repository" || (described.contains(key.as_str()) && pkg["name"] == name)
+        {
             continue;
         }
         let purl = pkg["externalRefs"]
@@ -292,6 +308,35 @@ mod tests {
             next: next.map(|s| Next::After(s.to_owned())),
         })
     }
+    #[test]
+    fn current_spdx_matches_the_exact_repo_and_excludes_only_the_described_root() {
+        let repo = Slug::parse("org/sample").unwrap();
+        let mut doc = json!({
+            "name": "com.github.Org/Sample", "spdxVersion":"SPDX-2.3",
+            "relationships":[{"spdxElementId":"SPDXRef-DOCUMENT","relationshipType":"DESCRIBES","relatedSpdxElement":"SPDXRef-github-org-sample-main-abc123"}],
+            "packages":[
+                {"SPDXID":"SPDXRef-github-org-sample-main-abc123","name":"com.github.Org/Sample","versionInfo":"main"},
+                {"SPDXID":"SPDXRef-github-org-sample-utils","name":"org/sample-utils","versionInfo":"1.2.3",
+                 "externalRefs":[{"referenceType":"purl","referenceLocator":"pkg:github/org/sample-utils@1.2.3"}]}
+            ]
+        });
+        let Data::Sbom(items) = sbom(&repo, &doc).unwrap() else {
+            panic!()
+        };
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].name, "org/sample-utils");
+        doc["packages"].as_array_mut().unwrap().pop();
+        assert_eq!(sbom(&repo, &doc), Ok(Data::Sbom(vec![])));
+        for invalid in [
+            "com.github.org/sample-other",
+            "com.github.other/sample",
+            "xcom.github.org/sample",
+        ] {
+            doc["name"] = json!(invalid);
+            assert_eq!(sbom(&repo, &doc), Err(Invalid));
+        }
+    }
+
     #[test]
     fn selected_spdx_and_paginated_alerts_keep_last_success() {
         let dir = tempfile::tempdir().unwrap();
