@@ -45,6 +45,7 @@ pub fn configure() -> ApplicationBuilder {
                     router.get("/policy.css", policies::policy_style);
                     router.get("/mark.svg", policies::mark);
                     router.post("/github", github::update);
+                    router.post("/github/repositories", github::repositories);
                     router.post("/backups", backup::save);
                     router.post("/cooldown", cooldown::save);
                     router.post("/projects", projects::update);

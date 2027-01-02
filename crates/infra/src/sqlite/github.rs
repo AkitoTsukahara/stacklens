@@ -6,6 +6,15 @@ CREATE TABLE IF NOT EXISTS github_history(
  id INTEGER PRIMARY KEY, repo INTEGER NOT NULL REFERENCES repositories, source TEXT NOT NULL, at INTEGER NOT NULL,
  failure TEXT, payload TEXT,CHECK((failure IS NULL)!=(payload IS NULL)));
 CREATE INDEX IF NOT EXISTS github_attempts ON github_history(repo,source,id);";
+impl Selection for SqliteLog {
+    fn enable_all(&mut self, slugs: &[Slug]) -> Result<()> {
+        let tx = self.0.transaction().map_err(|_| Failure::Storage)?;
+        for slug in slugs {
+            tx.execute("INSERT INTO repositories(slug,active) VALUES(?,1) ON CONFLICT(slug) DO UPDATE SET active=1",[slug.name()]).map_err(|_|Failure::Storage)?;
+        }
+        tx.commit().map_err(|_| Failure::Storage)
+    }
+}
 impl Repositories for SqliteLog {
     fn repositories(&self) -> Result<Vec<Repository>> {
         if !self
@@ -31,7 +40,7 @@ impl Repositories for SqliteLog {
             .map_err(|_| Failure::Storage)
     }
     fn enable(&mut self, slug: &Slug) -> Result<()> {
-        self.0.execute("INSERT INTO repositories(slug,active) VALUES(?,1) ON CONFLICT(slug) DO UPDATE SET active=1",[slug.name()]).map(|_|()).map_err(|_|Failure::Storage)
+        self.enable_all(std::slice::from_ref(slug))
     }
     fn disable(&mut self, id: i64) -> Result<()> {
         self.0

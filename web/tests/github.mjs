@@ -4,6 +4,16 @@ import {readFileSync} from 'node:fs'
 export async function checkGitHub({post,dashboard,send,file,db,logs}){
   const token = 'github_pat_only_a_fake_value'
   const request = (action,value,headers={}) => post({'content-type':'application/json',...headers},'/github',JSON.stringify({action,value}))
+  const list=(page,headers={})=>post({'content-type':'application/json',...headers},'/github/repositories',JSON.stringify({page}))
+  for (const headers of [{host:'other'}, {origin:'https://other.test'}, {'x-xsrf-token':'bad'}]){
+    assert.equal((await list('1',headers)).status,403)
+  }
+  assert.equal((await list('0')).status,422)
+  assert.equal((await list('1001')).status,422)
+  const missing=await list('1')
+  assert.equal(missing.headers['cache-control'],'no-store')
+  assert.match(JSON.parse(missing.body).error,/token/)
+  await request('select_many',JSON.stringify(['demo/would-save','../bad']))
   assert.deepEqual((await dashboard()).repositories,[])
   for (const headers of [{host:'other'}, {origin:'https://other.test'}, {'x-xsrf-token':'bad'}]) {
     assert.equal((await request('enable','org/sample',headers)).status,403)
@@ -54,6 +64,11 @@ export async function checkGitHub({post,dashboard,send,file,db,logs}){
   const sbom=await send('/sbom?scan=1')
   assert.equal(sbom.status,200)
   assert.ok(!sbom.body.includes("問い合わせ"))
+  db.exec("CREATE TRIGGER reject_selection BEFORE INSERT ON repositories WHEN NEW.slug='demo/fail' BEGIN SELECT RAISE(ABORT, 'fixture'); END")
+  await request('select_many',JSON.stringify(['demo/test','demo/fail']))
+  assert.equal((await dashboard()).repositories.length,1)
+  await request('select_many',JSON.stringify(['demo/test','Demo/Test','org/sample']))
+  assert.deepEqual((await dashboard()).repositories.map(r=>[r.name,r.active]),[['org/sample',true],['demo/test',true]])
   for(const output of [readFileSync(file),JSON.stringify(disabled),logs(),sbom.body]){
     assert.equal(output.includes(token),false)
   }

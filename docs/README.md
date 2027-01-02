@@ -136,6 +136,8 @@ HTTP の回帰テストは `web/` で `npm run build`、`cargo build --locked`�
 
 ## 個人のGitHub連携
 
+`POST /github/repositories` は一覧取得時に限り、入力された一時トークンで GitHub の [GET /user/repos](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user) を参照する。返すのは検証済みのリポジトリ名と次ページの有無だけ。ページ番号から固定ホストの URL を組み立て、応答内のリンクには接続しない。一覧は Inertia の履歴や SQLite に入れず、`POST /github` の select_many で選択した名前だけをトランザクションで登録する。
+
 [権限と解除方法](#github-の権限と解除)を確認する。初期設定では無効とし、GitHubアカウントがなくても端末のスキャンを利用できるようにする。利用者が選んだリポジトリに限り、必要最小限の読み取り権限で依存関係、SBOM、Dependabotアラートを取得する。取得結果は端末内に保存し、ローカルの資産情報をGitHubへ送信しない。
 
 リポジトリの依存関係と端末で確認した実体は別々に保持する。同じアドバイザリから影響先を横断して参照できるようにし、取得日時と対象リビジョンを表示する。権限不足や機能の無効化で取得できない場合は未確認とする。IssueやPRの作成、アラートの変更は行わない。

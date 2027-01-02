@@ -1,6 +1,6 @@
 mod data;
 use serde_json::Value;
-use stacklens_app::github::{Access, Failure, Result, Slug};
+use stacklens_app::github::{Access, Candidates, Directory, Failure, Result, Slug};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 
@@ -34,6 +34,41 @@ trait ReadApi {
 impl ReadApi for GitHub {
     fn get(&self, repo: &Slug, suffix: &str) -> Result<Response> {
         let url = format!("https://api.github.com/repos/{}{suffix}", repo.name());
+        self.request(url)
+    }
+}
+
+impl Directory for GitHub {
+    fn page(&self, number: u32) -> Result<Candidates> {
+        let response=self.request(format!("https://api.github.com/user/repos?sort=full_name&direction=asc&per_page=100&page={number}"))?;
+        parse_candidates(response, number)
+    }
+}
+
+fn parse_candidates(response: Response, number: u32) -> Result<Candidates> {
+    let more = match response.next {
+        Some(Next::Page(n)) if number.checked_add(1) == Some(n) => true,
+        None => false,
+        _ => return Err(Failure::Invalid),
+    };
+    let rows = response.body.as_array().ok_or(Failure::Invalid)?;
+    if rows.len() > 100 {
+        return Err(Failure::Limit);
+    }
+    let names = rows
+        .iter()
+        .map(|r| {
+            r["full_name"]
+                .as_str()
+                .and_then(Slug::parse)
+                .ok_or(Failure::Invalid)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(Candidates { names, more })
+}
+
+impl GitHub {
+    fn request(&self, url: String) -> Result<Response> {
         const MAX: usize = 16 * 1024 * 1024;
         let mut child = Command::new("/usr/bin/curl")
             .env_clear()
@@ -131,6 +166,26 @@ impl Access for GitHub {
         Ok(())
     }
 }
+#[test]
+fn directory_retains_only_valid_names_and_follows_only_page_numbers() {
+    let reply = br#"HTTP/1.1 200 OK
+Link: <https://example.org/user/repos?page=2>; rel="next"
+
+[{"full_name":"Demo/Shop","description":"private","clone_url":"ignore"}]"#;
+    let wire = String::from_utf8_lossy(reply).replace('\n', "\r\n");
+    let result = parse_candidates(parse_response(wire.as_bytes()).unwrap(), 1).unwrap();
+    assert_eq!(result.names[0].name(), "demo/shop");
+    assert!(result.more);
+    assert!(parse_candidates(parse_response(wire.as_bytes()).unwrap(), 2).is_err());
+    assert!(
+        parse_candidates(
+            parse_response(wire.replace("Demo/Shop", "../bad").as_bytes()).unwrap(),
+            1
+        )
+        .is_err()
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

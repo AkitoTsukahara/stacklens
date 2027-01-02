@@ -444,7 +444,7 @@
     <summary>{tr('What does StackLens scan and share?')}</summary>
     <p>{tr('Device scans check macOS, Homebrew, Composer and global npm locations, including configured paths. Projects are scanned separately in folders you select. StackLens never runs the tools or scripts it finds.')}</p>
     <p>{tr('Scan results stay on this Mac. The developer does not collect or reuse them. Paths, versions and decisions (including package notes and review dates) are stored in a plain-text database under')} <code>~/Library/Application Support/StackLens</code></p>
-    <p>{tr('Sync contacts the selected public feed without uploading your inventory. Optional GitHub requests send the selected repository and your token to GitHub for that request. Review private package names before sharing an SBOM.')}</p>
+    <p>{tr('Sync contacts the selected public feed without uploading your inventory. Listing GitHub repositories sends your token to GitHub. Reading a selected repository also sends its name. Review private package names before sharing an SBOM.')}</p>
     <p>{tr('Agent prompts are prepared locally. Only copy or open a draft after reviewing the package names and versions it contains.')}</p>
     <p>{tr('Use a trusted personal Mac. Other local processes can access the dashboard. Do not forward the port. To report an issue privately, see the security policy.')}</p>
   </details>
@@ -724,7 +724,7 @@
       <Projects {projects} {projectError} packages={checks?.packages??null} review={reviewScope}/>
   </div>
   <div data-panel="github" hidden={panel!=='github'}>
-      <GitHub {repositories} {githubMessage} />
+      <GitHub {repositories} {githubMessage} visible={panel==='github'} />
   </div>
   <div data-panel="packages" hidden={panel!=='packages'}>
       {#if checks}<Packages inspect={inspectPackage} bind:this={packageList} context={checks} projects={projects?.filter(p=>!scope || p.root===scope)??null} packages={scopedPackages} />{/if}

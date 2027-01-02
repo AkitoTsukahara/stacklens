@@ -1,4 +1,18 @@
 export const japanese = {
+  "Choose from GitHub": "GitHub の一覧から選ぶ",
+  "Close list": "一覧を閉じる",
+  "Fetch repository names visible to this token. Only the names you confirm are saved. Issues are fetched separately.": "このトークンで参照できるリポジトリ名を GitHub から取得します。登録を確定した名前だけを保存します。Issue は別途取得してください。",
+  "Fetch list": "一覧を取得",
+  "Load more repositories": "続きを取得",
+  "Loading repositories…": "一覧を取得中…",
+  "Search repositories": "リポジトリを検索",
+  "Selected": "選択中",
+  "Select filtered": "絞り込み結果をすべて選択",
+  "Clear selection": "選択を解除",
+  "Already registered": "登録済み",
+  "No matching repositories.": "検索に一致するリポジトリがありません。",
+  "Register selected": "選択したリポジトリを登録",
+  "No repositories returned. Check the repository access granted to your token.": "候補がありません。トークンの対象リポジトリを確認してください。",
   "Scan lockfiles in subfolders": "サブフォルダのロックファイルもスキャン",
   "Changing this scans the project now and saves the scope for future scans. Up to 8 levels. Skips hidden folders, dependencies, build outputs and links.": "変更するとすぐに再スキャンし、次回もこの設定を使います。最大 8 階層まで探索し、隠しフォルダや依存物・ビルド出力のフォルダ、リンクは除外します。",
   "Some subfolders were not checked. Check permissions or add a smaller folder separately.": "未確認のサブフォルダがあります。読み取り権限を確認するか、範囲を絞って別途登録してください。",
@@ -166,7 +180,7 @@ export const japanese = {
   "What does StackLens scan and share?": "スキャンの対象と外部に送信する情報",
   "Device scans check macOS, Homebrew, Composer and global npm locations, including configured paths. Projects are scanned separately in folders you select. StackLens never runs the tools or scripts it finds.": "端末のスキャンでは、指定したパスを含めて macOS、Homebrew、Composer、グローバル npm の導入先を確認します。プロジェクトは選択したフォルダで別途スキャンします。検出したツールやスクリプトは実行しません。",
   "Scan results stay on this Mac. The developer does not collect or reuse them. Paths, versions and decisions (including package notes and review dates) are stored in a plain-text database under": "結果はこの Mac に保存され、開発者が収集・二次利用することはありません。パス、バージョン、対応判断（理由や見直し期限を含む）を平文のデータベースに保存します。保存先は",
-  "Sync contacts the selected public feed without uploading your inventory. Optional GitHub requests send the selected repository and your token to GitHub for that request. Review private package names before sharing an SBOM.": "同期時は選択した公開データの配布元に接続します。資産一覧は送信しません。任意の GitHub 連携では、選択したリポジトリの情報とその操作用のトークンを GitHub に送信します。SBOM の共有前に非公開のパッケージ名が含まれていないか確認してください。",
+  "Sync contacts the selected public feed without uploading your inventory. Listing GitHub repositories sends your token to GitHub. Reading a selected repository also sends its name. Review private package names before sharing an SBOM.": "同期時は選択した公開データの配布元に接続します。資産一覧は送信しません。GitHub の一覧取得では今回のトークンを GitHub に送信し、個別の取得では選択したリポジトリ名も送信します。SBOM の共有前に非公開のパッケージ名が含まれていないか確認してください。",
   "Use a trusted personal Mac. Other local processes can access the dashboard. Do not forward the port. To report an issue privately, see the security policy.": "信頼できる個人の Mac でお使いください。同じ Mac の他のプロセスからも画面にアクセスできます。ポート転送は避けてください。非公開での報告方法はセキュリティポリシーをご覧ください。",
   "Privacy policy": "プライバシーポリシー",
   "Security policy": "セキュリティポリシー",
@@ -438,6 +452,7 @@ export const japanese = {
 
 // Only for display fields supplied by StackLens. Never translate arbitrary asset data.
 export const messages: Readonly<Record<string, string>> = {
+  "Selected repositories saved. Fetch issues separately.": "選択したリポジトリを登録しました。Issue は各リポジトリで取得してください。",
   "A stable release version is required.": "安定版のバージョンが必要です。",
   "Access denied. Check repository permissions and rate limits.": "アクセスが拒否されました。リポジトリの権限と利用回数の制限を確認してください。",
   "Access disabled. Saved results retained.": "連携を無効にしました。過去の結果は保持されます。",

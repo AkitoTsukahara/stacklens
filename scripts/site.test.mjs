@@ -23,6 +23,7 @@ test('Pages ships only static public files and all internal references resolve',
     assert.equal(new Set(anchors).size,anchors.length,name)
     for(const [,element,link] of page.matchAll(/<(\w+)\b[^>]*?\s(?:src|href)="([^"]+)"/g)) {
       if(element==='a' && (link.startsWith('https://github.com/AkitoTsukahara/') ||
+          link==='https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user' ||
           link.startsWith('https://docs.github.com/en/pages/'))) continue
       const url=new URL(link,'https://example.org/stacklens/'+name)
       assert.equal(url.origin,'https://example.org')
