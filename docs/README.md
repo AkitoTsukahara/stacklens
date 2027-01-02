@@ -274,6 +274,12 @@ v0.1.5 以降に同期した OSV の CVSS v3.0・3.1 基本ベクトルを [FIRS
 - [asdf](https://asdf-vm.com/manage/configuration.html) と共有可能な .tool-versions の php・nodejs（node も許容）を記載順に ~/.asdf/installs/{php,nodejs} と比較する。ファイルから管理元を断定しない。
 - [nvm](https://github.com/nvm-sh/nvm#nvmrc) の .nvmrc と ~/.nvm/versions/node を比較。端末スキャンでは確認した Node.js の各 prefix を既存の npm グローバル収集にも渡す。
 
+## GitHub の SBOM と最新版の比較（開発版）
+
+「設定とプライバシー」で外部への最新版照会を許可する。既定はオフ。許可だけでは通信しない。「GitHub 連携」→「依存パッケージの最新版を確認」で個別または「すべて選択」を使い、非公開名を除外して「送信する名前と送信先を確認」を開く。「選択した名前を送信して確認」を押すと、複数リポジトリの同じ名前を送信先ごとにまとめて 1 件ずつ照会する。キャンセル・画面移動で後続を止める。3 件連続で通信に失敗した場合も中断する。結果は画面内に限り、許可設定は端末の DB に保存する。
+
+対象は有効なリポジトリで直近の SBOM 取得に成功し、名前を検証できた npm・Composer パッケージ。ローカルの `POST /github/versions` は照会ごとに設定と登録・取得済みの名前を検証する。GitHub トークン、リポジトリ名、導入版は外部に渡さない。[npm](https://github.com/npm/registry/blob/main/docs/REGISTRY-API.md) では latest タグ、[Packagist](https://packagist.org/apidoc) ではタグ付きの版から最大の安定版を調べる。比較先は 3 要素の安定版に限定し、観測版が範囲指定などで比較できない場合は未確認にする。更新の推奨や実行は行わない。[プライバシー](../site/privacy.html#registries)・[セキュリティ](../site/security.html)も参照。
+
 ## GitHub の権限と解除
 
 「GitHub」で owner/repository を選択。初期は選択なし。選択・解除・通常のスキャン・画面表示では GitHub 連携の通信は行わない。公開フィードの匿名同期とは独立。個人用の [fine-grained PAT](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) を選択リポジトリ限定・短期で発行する。

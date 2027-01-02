@@ -1,6 +1,7 @@
 use super::SqliteLog;
 use stacklens_app::github::*;
 pub const SCHEMA:&str="
+CREATE TABLE IF NOT EXISTS registry_consent(id INTEGER PRIMARY KEY CHECK(id=1));
 CREATE TABLE IF NOT EXISTS repositories(id INTEGER PRIMARY KEY,slug TEXT UNIQUE NOT NULL,active INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS removed_repositories(repo INTEGER PRIMARY KEY REFERENCES repositories);
 CREATE TABLE IF NOT EXISTS github_history(
@@ -244,5 +245,91 @@ impl HistoryStore for SqliteLog {
             failure: error.as_deref().map(failure),
             last,
         })
+    }
+}
+
+impl registry::Permission for SqliteLog {
+    fn registry_allowed(&self) -> Result<bool> {
+        if !self
+            .0
+            .table_exists(None, "registry_consent")
+            .map_err(|_| Failure::Storage)?
+        {
+            return Ok(false);
+        }
+        self.0
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM registry_consent WHERE id=1)",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|_| Failure::Storage)
+    }
+    fn allow_registry(&mut self, allowed: bool) -> Result<()> {
+        let sql = if allowed {
+            "INSERT OR IGNORE INTO registry_consent(id) VALUES(1)"
+        } else {
+            "DELETE FROM registry_consent"
+        };
+        self.0
+            .execute(sql, [])
+            .map(|_| ())
+            .map_err(|_| Failure::Storage)
+    }
+}
+
+#[cfg(test)]
+mod registry_tests {
+    use super::*;
+    use registry::{Package, Permission, Releases, lookup};
+    use std::cell::Cell;
+
+    struct Fake(Cell<usize>);
+    impl Releases for Fake {
+        fn versions(&self, package: &Package<'_>) -> Result<Vec<String>> {
+            self.0.set(self.0.get() + 1);
+            assert_eq!(package.name(), "demo-lib");
+            Ok(vec!["2.0.0".to_owned()])
+        }
+    }
+    #[test]
+    fn lookup_only_for_allowed_active_and_observed_dependency() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("db");
+        let mut db = SqliteLog::open(&path).unwrap();
+        db.enable(&Slug::parse("example/shop").unwrap()).unwrap();
+        let packages = Data::Sbom(vec![Component {
+            key: "id".into(),
+            ecosystem: "npm".into(),
+            name: "demo-lib".into(),
+            version: Some("1.0.0".into()),
+        }]);
+        db.record(1, Source::Sbom, 1, &Ok(packages)).unwrap();
+        let remote = Fake(Cell::new(0));
+        let check = |name: &str| {
+            lookup(
+                SqliteLog::open_read_only(&path).unwrap().unwrap(),
+                &remote,
+                1,
+                Package::parse("npm", name).unwrap(),
+                &["1.0.0".into()],
+            )
+        };
+        assert!(check("demo-lib").is_err());
+        db.allow_registry(true).unwrap();
+        assert!(check("not-in-sbom").is_err());
+        assert_eq!(
+            check("demo-lib").unwrap().comparisons,
+            [Some(std::cmp::Ordering::Less)]
+        );
+        db.disable(1).unwrap();
+        assert!(check("demo-lib").is_err());
+        db.enable(&Slug::parse("example/shop").unwrap()).unwrap();
+        db.record(1, Source::Sbom, 2, &Err(Failure::Permission))
+            .unwrap();
+        assert!(check("demo-lib").is_err());
+        db.allow_registry(false).unwrap();
+        assert!(!db.registry_allowed().unwrap());
+        assert_eq!(remote.0.get(), 1);
     }
 }

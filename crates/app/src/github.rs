@@ -1,6 +1,7 @@
 //! Listing names is explicit and transient. Repository data reads require
 //! an active selection.
 pub mod data;
+pub mod registry;
 use crate::history::HistoryError;
 
 #[derive(Clone, Debug, Eq, PartialEq)]

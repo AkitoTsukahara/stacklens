@@ -1142,6 +1142,107 @@ const emptyGitHub={attempted:null,success:null,error:null,rows:null}
 function githubRepo(name,id){
   return {id:String(id),name,active:true,issues:emptyGitHub,alerts:emptyGitHub,sbom:emptyGitHub}
 }
+test('registry checks require permission and explicit selection, deduplicate names and compare each version',async t=>{
+  const props=fixture()
+  const npm=(name,version)=>({name,version,registry:'registry.npmjs.org',ecosystem:'npm',key:name})
+  const composer={name:'example/shop',version:'1.0.0',registry:'repo.packagist.org',ecosystem:'composer',key:'shop'}
+  const repo=(id,rows)=>({...githubRepo('demo/item'+id,id),sbom:{rows,success:100,error:null}})
+  props.repositories=[repo(1,[npm('@demo/ui','1.2.0'),composer,{...npm('unknown','1'),registry:null}]),
+    repo(2,[npm('@demo/ui','2.0.0'),npm('private','1.0.0')]),{...repo(3,[npm('disabled','0.1.0')]),active:false}]
+  const changes=[]
+  const page=await dashboard(t,props,(url,body)=>{
+    assert.equal(url,'/github')
+    assert.equal(body.action,'registry')
+    props.githubFailed=false
+    props.checks.registryAllowed=body.value==='allow'
+    changes.push(body.value)
+  },'ja-JP')
+  const queries=[]
+  await page.route('**/github/versions',route=>{
+    const request=route.request()
+    assert.equal(request.headers().authorization,undefined)
+    assert.equal(request.method(),'POST')
+    const params=request.postDataJSON()
+    queries.push(params)
+    return route.fulfill({json:params.name==='@demo/ui'?{latest:'2.0.0',states:['behind','same']}:{error:'unavailable'}})
+  })
+  await page.setViewportSize({width:375,height:740})
+  await visit(page,'github')
+  const versions=page.locator('details.versions')
+  await versions.locator('summary').first().click()
+  assert.equal(await versions.getByRole('checkbox').count(),0)
+  await versions.getByText('設定で外部へのバージョン照会を許可する').click()
+  const allow=page.locator('#registry-permission input')
+  await allow.waitFor()
+  assert.ok(!await allow.isChecked())
+  await allow.click()
+  await page.locator('#registry-permission a[href="#github"]').click()
+  await versions.locator('summary').first().click()
+  const send=versions.getByRole('button',{name:/選択した名前を送信して確認/})
+  assert.ok(await send.isDisabled())
+  await versions.getByText(/すべて選択.*3/).click()
+  await versions.getByText('選択を解除').click()
+  assert.ok(await send.isDisabled())
+  await versions.getByText(/すべて選択.*3/).click()
+  await versions.getByLabel('private').uncheck()
+  await versions.getByText('送信する名前と送信先を確認').click()
+  const outgoing=await versions.locator('.outgoing').innerText()
+  assert.match(outgoing,/registry.npmjs.org\/@demo\/ui/)
+  assert.match(outgoing,/repo.packagist.org\/example\/shop/)
+  assert.ok(!outgoing.includes('private'))
+  assert.deepEqual(queries,[])
+  await send.click()
+  await versions.getByText(/バージョン照会.*2 \/ 2/).waitFor()
+  assert.deepEqual(queries.map(p=>p.name),['@demo/ui','example/shop'])
+  assert.deepEqual(JSON.parse(queries[0].observed),['1.2.0','2.0.0'])
+  assert.match(await versions.innerText(),/1.2.0.*2.0.0.*更新あり.*同じ版/s)
+  await versions.getByLabel('新しい版があるものだけ表示').check()
+  assert.equal(await versions.locator('.package').count(),1)
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  await visit(page,'settings')
+  await allow.click()
+  await page.locator('#registry-permission a[href="#github"]').waitFor({state:'detached'})
+  await visit(page,'github')
+  await versions.locator('summary').first().click()
+  assert.equal(await versions.getByRole('checkbox').count(),0)
+  assert.deepEqual(changes,['allow','deny'])
+  assert.equal(queries.length,2)
+})
+
+test('cancelling an external check stops the rest of the selection',async t=>{
+  const props=fixture()
+  props.checks.registryAllowed=true
+  const repo=githubRepo('demo/project',1)
+  repo.sbom={success:123,error:null,rows:['alpha','beta'].map(name=>({
+    name,key:name,ecosystem:'npm',registry:'registry.npmjs.org',version:'1.0.0'
+  }))}
+  props.repositories=[repo]
+  const page=await dashboard(t,props)
+  const requests=[]
+  let finish
+  const wait=new Promise(resolve=>{finish=resolve})
+  await page.route('**/github/versions',async route=>{
+    requests.push(route.request().postDataJSON().name)
+    await wait
+    await route.fulfill({json:{latest:'1.2.0',states:['behind']}})
+  })
+  await visit(page,'github')
+  const versions=page.locator('details.versions')
+  await versions.locator('summary').first().click()
+  await versions.getByText(/Select all packages/).click()
+  const first=page.waitForRequest('**/github/versions')
+  await versions.getByText(/Send selected names and check/).click()
+  await first
+  await versions.getByText('Cancel').click()
+  finish()
+  await versions.getByText(/Sync stopped/).waitFor()
+  assert.deepEqual(requests,['alpha'])
+  await visit(page,'top')
+  await visit(page,'github')
+  await versions.locator('summary').first().click()
+  assert.ok(await versions.getByText(/Send selected names and check/).isDisabled())
+})
+
 test('GitHub dashboard links saved findings to the correct repository and warns about gaps',async t=>{
   const props=fixture()
   const shop=githubRepo('demo/frontend',1)

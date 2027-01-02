@@ -71,6 +71,9 @@ test('both policies are linked before installation and only load bundled resourc
     assert.ok(policy.includes("default-src 'none'"))
     assert.ok(policy.includes('<meta name="referrer" content="no-referrer">'))
   }
+  for(const page of [privacy,security]){
+    for(const expected of ['初期設定はオフ','registry.npmjs.org','repo.packagist.org','すべて選択'])assert.ok(page.includes(expected))
+  }
   assert.ok(privacy.includes('<h1 id="policy">プライバシーポリシー</h1>'))
   assert.ok(privacy.includes('二次利用') && privacy.includes('外部に送信しません'))
   for (const css of ['style.css','policy.css','docs.css']) {

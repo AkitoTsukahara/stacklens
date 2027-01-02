@@ -1,6 +1,6 @@
 <script module lang="ts">
   type History<T> = {attempted:number | null, success:number | null, error:string | null, rows:T[] | null}
-  type Package = {key:string, ecosystem:string, name:string, version:string | null}
+  type Package = {registry:string|null,key:string, ecosystem:string, name:string, version:string | null}
   type Alert = {number:number, manifest:string, ecosystem:string, name:string, ids:string[], state:string}
   type Issue = {number:number, title:string, createdAt:number, isNew:boolean}
   export type Repo = {issues:History<Issue>, id:string, name:string, active:boolean, sbom:History<Package>, alerts:History<Alert>}
@@ -9,14 +9,16 @@
   import { tr, describe, language } from './i18n.svelte'
   import { notify } from './Notice.svelte'
   import { router } from '@inertiajs/svelte'
+  import RegistryVersions from './RegistryVersions.svelte'
   import GitHubFindings, { type Review } from './GitHubFindings.svelte'
   import RepositoryPicker from './RepositoryPicker.svelte'
-  let { repositories, reviews, githubMessage, visible }: {reviews:Record<string,Review>,visible:boolean, repositories:Repo[] | null, githubMessage:string | null} = $props()
+  let { repositories, reviews, registryAllowed, githubMessage, visible }: {registryAllowed:boolean,reviews:Record<string,Review>,visible:boolean, repositories:Repo[] | null, githubMessage:string | null} = $props()
   const ordered = $derived([...(repositories ?? [])].sort((a,b)=>Number(b.active)-Number(a.active)))
   let name = $state('')
   let changing = $state(false)
   let syncing = $state(false)
-  const busy = $derived(changing || syncing)
+  let lookingUp = $state(false)
+  const busy = $derived(changing || syncing || lookingUp)
   let limits = $state<Record<string,number>>({})
   let target = $state('')
   let confirming = $state('')
@@ -56,7 +58,14 @@
     <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">{tr('Create a token on GitHub')} <span aria-hidden="true">↗</span></a>
     <small>{tr('Choose only the repositories you need. Use read-only Metadata to list them and read-only Issues to fetch issues.')}</small>
   </p>
-  {#if visible && repositories}<RepositoryPicker {repositories} bind:busy={syncing}/>{/if}
+  {#if visible && repositories}
+    <fieldset disabled={lookingUp||changing}><RepositoryPicker {repositories} bind:busy={syncing}/></fieldset>
+    {#if repositories.some(r=>r.active)}
+      {#key repositories}
+        <RegistryVersions {repositories} allowed={registryAllowed} disabled={syncing||changing} bind:busy={lookingUp}/>
+      {/key}
+    {/if}
+  {/if}
   <details>
     <summary>{tr('Enter a repository manually')}</summary>
     <form onsubmit={e=>{e.preventDefault();change('enable',name)}}>
@@ -144,6 +153,7 @@
 </section>
 <style>
   section {overflow-wrap:anywhere}
+  fieldset {padding:0;border:0;margin:0;min-width:0}
   small {display:block;color:#526574;margin-top:.5rem}
   .issues strong {display:inline-block;padding:0 .5rem;border-radius:.35rem;background:#d7f4e8;color:#005747}
   .issues ul {list-style:none;padding:0}

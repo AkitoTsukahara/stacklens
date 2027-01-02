@@ -4,6 +4,7 @@ pub mod distribution;
 pub mod evidence;
 pub mod macos;
 pub mod packages;
+pub mod registry;
 pub mod runtime;
 
 use stacklens_app::catalog::{Download, Feed, SyncError};
