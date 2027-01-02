@@ -1056,7 +1056,7 @@ test('folder picker is explicit, cancel is inert, only confirmation registers a 
   const changes=[]
   const page=await dashboard(t,props,(url,data)=>{
     changes.push({url,data})
-    props.projects.push({id:'1',root:data.value,active:true,latest:null})
+    props.projects.push({id:'1',root:data.value,active:true,subfolders:true,searchIncomplete:false,latest:null})
   })
   const results=[{path:null},{path:'/demo/日本語 project'},{unavailable:true}]
   await page.context().addCookies([{url:origin,name:'XSRF-TOKEN',value:'test%3D'}])
@@ -1077,6 +1077,7 @@ test('folder picker is explicit, cancel is inert, only confirmation registers a 
   assert.deepEqual(changes,[])
   await page.getByText('Register folder').click()
   await page.locator('#project-1').waitFor()
+  assert.ok(await page.getByLabel('Scan lockfiles in subfolders').isChecked())
   assert.deepEqual(changes,[{url:'/projects',data:{action:'add',value:'/demo/日本語 project'}}])
   await add.click()
   await page.getByText(/Could not open the folder picker/).waitFor()

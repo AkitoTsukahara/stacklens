@@ -39,7 +39,7 @@ pub async fn update(request: Request) -> laravel::Result<Redirect> {
         match input.action.as_str() {
             "add" => {
                 let root = resolve(&value).ok_or(HistoryError)?;
-                SqliteLog::open(&path?)?.select(&root)
+                projects::register(&mut SqliteLog::open(&path?)?, &root)
             }
             "remove" => {
                 let id = value

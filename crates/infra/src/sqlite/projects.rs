@@ -47,8 +47,23 @@ impl Projects for SqliteLog {
             })
             .map_err(|_| HistoryError)
     }
-    fn select(&mut self, root: &str) -> Result<()> {
-        self.0.execute("INSERT INTO projects(root,active) VALUES(?,1) ON CONFLICT(root) DO UPDATE SET active=1",[root]).map(|_|()).map_err(|_|HistoryError)
+    fn select(&mut self, root: &str, initial: Search) -> Result<()> {
+        let tx = self.0.transaction().map_err(|_| HistoryError)?;
+        // Re-adding an active path must preserve its saved scope and any gaps.
+        let changed = tx
+            .execute(
+                "INSERT INTO projects(root,active) VALUES(?,1)
+             ON CONFLICT(root) DO UPDATE SET active=1 WHERE projects.active=0",
+                [root],
+            )
+            .map_err(|_| HistoryError)?;
+        if let (1, Search::Subfolders { incomplete }) = (changed, initial) {
+            tx.execute(
+                "INSERT INTO project_search(project,incomplete) SELECT id,? FROM projects WHERE root=?",
+                params![incomplete, root],
+            ).map_err(|_| HistoryError)?;
+        }
+        tx.commit().map_err(|_| HistoryError)
     }
     fn deselect(&mut self, id: i64) -> Result<()> {
         let tx = self.0.transaction().map_err(|_| HistoryError)?;
