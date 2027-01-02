@@ -427,6 +427,7 @@ export const messages: Readonly<Record<string, string>> = {
   "Low": "低",
   "None": "なし",
   "Package coverage": "パッケージの確認範囲",
+  "macOS releases · SOFA": "macOS のリリース · SOFA",
   "macOS release": "macOS リリース",
   "Composer checks": "Composer の照合",
   "Runtime support": "ランタイムのサポート",

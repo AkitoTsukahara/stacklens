@@ -42,8 +42,8 @@
   {#if githubMessage}<p role="status">{describe(githubMessage)}</p>{/if}
   {#if !repositories}<p role="alert">{tr('Could not read GitHub history.')}</p>{/if}
   {#each repositories ?? [] as repo}
-    {@const fresh = repo.issues.rows?.filter(i=>i.isNew).length ?? 0}
-    {@const limit = limits[repo.id] ?? 25}
+    {const fresh = $derived(repo.issues.rows?.filter(i=>i.isNew).length ?? 0)}
+    {const limit = $derived(limits[repo.id] ?? 25)}
     <article>
       <strong>{repo.name}</strong>
       {#if repo.active}
