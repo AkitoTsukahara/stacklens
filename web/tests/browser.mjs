@@ -110,6 +110,37 @@ for (const locale of ['ja-JP','en-US']) test('first visit to offline restore ins
   assert.deepEqual(requests,['/scans','/sync/macos','/backups','/backups'])
 })
 
+test('project controls stay separated',async t=>{
+  const props=fixture()
+  props.projects=[{id:'1',active:true,root:'/demo/shop',latest:{at:1785650400,head:'ab12cd',tools:[],locks:[]}}]
+  for(const locale of ['ja-JP','en-US']){
+    const page=await dashboard(t,props,null,locale)
+    await visit(page,'projects')
+    const row=page.locator('#project-1')
+    for(const width of [1280,375,320]){
+      await page.setViewportSize({width,height:720})
+      const boxes=await row.locator('button').evaluateAll(buttons=>buttons.map(b=>{
+        const {left,right,top,bottom}=b.getBoundingClientRect()
+        return {left,right,top,bottom}
+      }))
+      const [a,b]=boxes
+      assert.equal(boxes.length,2)
+      assert.ok(Math.max(b.left-a.right,b.top-a.bottom)>=16,locale+' '+width)
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    }
+    // Simulate an even narrower column so the second control wraps.
+    await row.locator('.project-actions').evaluate(el=>{el.style.width='9rem'})
+    const gap=await row.locator('button').evaluateAll(([first,second])=>
+      second.getBoundingClientRect().top-first.getBoundingClientRect().bottom)
+    assert.ok(gap>=16)
+    const review=row.getByRole('button',{name:locale==='ja-JP'?'検出を確認':'Review findings'})
+    const remove=row.getByRole('button',{name:locale==='ja-JP'?'削除':'Remove'})
+    await review.focus()
+    await review.press('Tab')
+    await focused(remove)
+  }
+})
+
 test('sync retains the source and keyboard focus across layout changes and failures', async t => {
   const props = fixture()
   let count = 0

@@ -87,9 +87,12 @@
   {#each projects ?? [] as p}
     <article id={'project-'+p.id} tabindex="-1">
       <strong>{p.root}</strong>
-      {#if p.active}<button disabled={busy || choosing} onclick={() => change('remove', p.id)}>{tr('Remove')}</button>
+      {#if p.active}
+        <div class="project-actions">
+          {#if p.latest && packages}<button onclick={()=>review(p.root)}>{tr('Review findings')}</button>{/if}
+          <button class="remove" disabled={busy || choosing} onclick={() => change('remove', p.id)}>{tr('Remove')}</button>
+        </div>
       {:else}<small>{tr('Inactive · last recorded data')}</small>{/if}
-      {#if p.active && p.latest && packages}<button class="manual" onclick={()=>review(p.root)}>{tr('Review findings')}</button>{/if}
       {#if p.latest}
         <p>{new Date(p.latest.at * 1000).toLocaleString(language.code)} {tr('· Working tree, may include uncommitted changes')}</p>
         <small>{tr('Revision unverified ·')} {#if p.latest.head}{tr('HEAD for context only ·')} {p.latest.head}{:else}{tr('HEAD unavailable ·')} {describe(p.latest.headReason)}{/if}</small>
@@ -136,6 +139,9 @@
   button.manual { background:#edf5f3; color:#006451 }
   button.manual:hover { background:#daeee8 }
   article { margin-block:1rem }
+  .project-actions { display:flex; flex-wrap:wrap; align-items:center; gap:1rem; margin-block:1rem }
+  .project-actions button.remove { margin-inline-start:auto; background:white; border:1px solid #e0b0ae; color:#972e2b }
+  .project-actions button.remove:hover { background:#fff1f0 }
   details label {display:block;margin:1rem 0}
   input[type=search] {display:block;width:100%;padding:.5rem;margin-top:.5rem;font:inherit}
   li {margin-bottom:.5rem}
