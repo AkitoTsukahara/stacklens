@@ -1142,6 +1142,59 @@ test('UX recovery retains a draft per exact observation and supports browser bac
   assert.equal(await detail.locator('textarea').inputValue(),'')
 })
 
+test('repository picker loads names only on request and saves just the confirmed selection',async t=>{
+  const props=fixture()
+  const empty={attempted:null,success:null,error:null,rows:null}
+  props.repositories=[{id:'1',name:'demo/registered',active:true,issues:empty,alerts:empty,sbom:empty}]
+  const saved=[]
+  const page=await dashboard(t,props,(path,body)=>{
+    assert.equal(path,'/github')
+    assert.equal(body.action,'select_many')
+    saved.push(...JSON.parse(body.value))
+    props.githubFailed=false
+    props.githubMessage='Selected repositories saved. Fetch issues separately.'
+  },'ja-JP')
+  await page.setViewportSize({width:375,height:730})
+  await page.context().addCookies([{name:'XSRF-TOKEN',value:'test%3D',url:origin}])
+  const calls=[]
+  const token='github_pat_only_a_fake_value'
+  const replies=[{error:'GitHub request failed or rate limited.'},{names:['demo/shop','demo/registered','other/lib'],more:true},{names:['demo/docs','demo/shop'],more:false}]
+  await page.route('**/github/repositories',route=>{
+    const req=route.request()
+    assert.equal(req.headers().authorization,'Bearer '+token)
+    assert.equal(req.headers()['x-xsrf-token'],'test=')
+    calls.push(req.postDataJSON())
+    return route.fulfill({json:replies.shift()})
+  })
+  await visit(page,'github')
+  const picker=page.locator('.picker')
+  await picker.getByText('GitHub の一覧から選ぶ').click()
+  assert.deepEqual(calls,[])
+  const password=picker.locator('input[type=password]')
+  await password.fill(token)
+  await picker.getByText('一覧を取得',{exact:true}).click()
+  await picker.getByRole('alert').waitFor()
+  assert.equal(await password.inputValue(),'')
+  await password.fill(token)
+  await picker.getByText('一覧を取得',{exact:true}).click()
+  await picker.getByText('demo/docs',{exact:true}).waitFor()
+  assert.deepEqual(calls,[{page:'1'},{page:'1'},{page:'2'}])
+  assert.ok(await picker.getByLabel(/demo\/registered/).isDisabled())
+  assert.equal(await picker.getByRole('checkbox').count(),4)
+  await picker.getByLabel('other/lib').check()
+  await picker.locator('input[type=search]').fill('Shop')
+  await picker.getByLabel('demo/shop').check()
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  assert.deepEqual(saved,[])
+  const post=page.waitForRequest(r=>r.url()===origin+'/github')
+  await picker.getByRole('button',{name:/選択したリポジトリを登録/}).click()
+  assert.equal((await post).headers().authorization,undefined)
+  await picker.locator('.candidates').waitFor({state:'detached'})
+  assert.deepEqual(saved,['other/lib','demo/shop'])
+  const state=await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,history.state]))
+  assert.ok(!state.includes(token) && !state.includes('demo/docs'))
+})
+
 test('UX GitHub errors stay on the selected repository and tokens are cleared',async t=>{
   const props=fixture()
   const empty={attempted:null,success:null,rows:null,error:null}

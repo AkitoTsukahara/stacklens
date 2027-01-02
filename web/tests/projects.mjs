@@ -172,7 +172,7 @@ export async function checkProjects({cwd, post, dashboard, db, cache, stop, star
   db.exec("ALTER TABLE package_decisions RENAME COLUMN broken TO reason")
 
   mkdirSync(join(a,'scripts'))
-  writeFileSync(join(a,'scripts/package-lock.json'),npmLock)
+  writeFileSync(join(a,'scripts/package-lock.json'),npmLock.replace('"1.0.0"','"1.0.0-next.24"'))
   writeFileSync(join(a,'scripts/composer.lock'),lock('1.0.1'))
   db.exec("DROP TABLE project_search")
   assert.equal((await dashboard()).projects[0].subfolders,false)
@@ -191,7 +191,7 @@ export async function checkProjects({cwd, post, dashboard, db, cache, stop, star
     assert.equal(data.projects[0].latest.locks.length,4)
     const nested=data.checks.packages.filter(p=>p.scope===one.root && p.position.startsWith('scripts/'))
     assert.deepEqual(nested.map(p=>p.source).sort(),['npm','npm','packagist'])
-    assert.ok(nested.some(p=>p.position.startsWith('scripts/package-lock.json · ') && p.version==='1.0.0'))
+    assert.ok(nested.some(p=>p.position.startsWith('scripts/package-lock.json · ') && p.version==='1.0.0-next.24' && p.reason!=='version'))
   }
   await update('subfolders',one.id)
   await scoped()

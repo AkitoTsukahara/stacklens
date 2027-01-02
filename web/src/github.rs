@@ -25,6 +25,38 @@ fn message(e: Failure) -> &'static str {
         Failure::Inactive => "Select an active repository first.",
     }
 }
+#[laravel::input]
+struct ListInput {
+    page: String,
+}
+
+pub async fn repositories(request: Request) -> laravel::Result<laravel::http::Response> {
+    let input = request.parse::<ListInput>()?;
+    let number = input
+        .page
+        .parse::<u32>()
+        .ok()
+        .filter(|n| n.to_string() == input.page && (1..=1000).contains(n))
+        .ok_or_else(|| laravel::abort(422))?;
+    let token = request
+        .header("authorization")
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .unwrap_or_default()
+        .to_owned();
+    let result =
+        tokio::task::spawn_blocking(move || github::candidates(&GitHub::new(token)?, number))
+            .await
+            .map_err(|_| laravel::abort(500))?;
+    let payload = match result {
+        Ok(page) => {
+            json!({"names":page.names.iter().map(Slug::name).collect::<Vec<_>>(),"more":page.more})
+        }
+        Err(e) => json!({"error":message(e)}),
+    };
+    Ok(laravel::http::Response::new(payload.to_string())
+        .with_header("content-type", "application/json")
+        .with_header("x-content-type-options", "nosniff"))
+}
 pub async fn update(request: Request) -> laravel::Result<Redirect> {
     let Input { action, value } = request.parse::<Input>()?;
     let path = database_path();
@@ -46,6 +78,12 @@ pub async fn update(request: Request) -> laravel::Result<Redirect> {
                 let slug = Slug::parse(&value).ok_or(Failure::Invalid)?;
                 SqliteLog::open(&path?)?.enable(&slug)?;
                 Ok("Repository selected. No data fetched.")
+            }
+            "select_many" => {
+                let names =
+                    serde_json::from_str::<Vec<String>>(&value).map_err(|_| Failure::Invalid)?;
+                github::select_many(&mut SqliteLog::open(&path?)?, &names)?;
+                Ok("Selected repositories saved. Fetch issues separately.")
             }
             "disable" => {
                 let id = id()?;

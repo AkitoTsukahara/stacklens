@@ -1,4 +1,5 @@
-//! Authenticated reads are explicit and bound to an active repository selection.
+//! Listing names is explicit and transient. Repository data reads require
+//! an active selection.
 pub mod data;
 use crate::history::HistoryError;
 
@@ -65,6 +66,40 @@ pub fn selected(store: &impl Repositories, id: i64) -> Result<Slug> {
         .map(|r| r.slug)
         .ok_or(Failure::Inactive)
 }
+pub struct Candidates {
+    pub names: Vec<Slug>,
+    pub more: bool,
+}
+
+pub trait Directory {
+    fn page(&self, number: u32) -> Result<Candidates>;
+}
+
+pub fn candidates(directory: &impl Directory, number: u32) -> Result<Candidates> {
+    if !(1..=1000).contains(&number) {
+        return Err(Failure::Limit);
+    }
+    directory.page(number)
+}
+
+pub trait Selection {
+    fn enable_all(&mut self, slugs: &[Slug]) -> Result<()>;
+}
+
+pub fn select_many(store: &mut impl Selection, names: &[String]) -> Result<()> {
+    if names.is_empty() || names.len() > 100 {
+        return Err(Failure::Limit);
+    }
+    let mut slugs = vec![];
+    for name in names {
+        let slug = Slug::parse(name).ok_or(Failure::Invalid)?;
+        if !slugs.contains(&slug) {
+            slugs.push(slug)
+        }
+    }
+    store.enable_all(&slugs)
+}
+
 pub trait Access {
     fn check(&self, repo: &Slug) -> Result<()>;
 }
@@ -79,6 +114,34 @@ mod tests {
     struct Fake {
         active: bool,
         calls: Cell<u32>,
+    }
+    impl Directory for Fake {
+        fn page(&self, number: u32) -> Result<Candidates> {
+            self.calls.set(number);
+            Err(Failure::Permission)
+        }
+    }
+    impl Selection for Fake {
+        fn enable_all(&mut self, slugs: &[Slug]) -> Result<()> {
+            assert_eq!(slugs, [Slug::parse("org/demo").unwrap()]);
+            self.active = true;
+            Ok(())
+        }
+    }
+    #[test]
+    fn only_explicit_valid_selections_are_saved() {
+        let mut fake = Fake::default();
+        assert!(matches!(candidates(&fake, 0), Err(Failure::Limit)));
+        assert_eq!(fake.calls.get(), 0);
+        assert!(matches!(candidates(&fake, 1), Err(Failure::Permission)));
+        assert_eq!(select_many(&mut fake, &[]), Err(Failure::Limit));
+        assert_eq!(
+            select_many(&mut fake, &["org/demo".into(), "../bad".into()]),
+            Err(Failure::Invalid)
+        );
+        assert!(!fake.active);
+        select_many(&mut fake, &["org/demo".into(), "Org/DEMO".into()]).unwrap();
+        assert!(fake.active);
     }
     impl Repositories for Fake {
         fn repositories(&self) -> Result<Vec<Repository>> {

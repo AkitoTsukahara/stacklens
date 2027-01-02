@@ -9,7 +9,8 @@
   import { tr, describe, language } from './i18n.svelte'
   import { notify } from './Notice.svelte'
   import { router } from '@inertiajs/svelte'
-  let { repositories, githubMessage }: {repositories:Repo[] | null, githubMessage:string | null} = $props()
+  import RepositoryPicker from './RepositoryPicker.svelte'
+  let { repositories, githubMessage, visible }: {visible:boolean, repositories:Repo[] | null, githubMessage:string | null} = $props()
   let name = $state('')
   let busy = $state(false)
   let limits = $state<Record<string,number>>({})
@@ -42,6 +43,7 @@
 <section>
   <h2 id="github" tabindex="-1">{tr('GitHub · optional')}</h2>
   <p>{tr('Select a repository, then enter a fine-grained token for each read. Tokens are never saved. Disabling access keeps previous results.')}</p>
+  {#if visible && repositories}<RepositoryPicker {repositories}/>{/if}
   <form onsubmit={e=>{e.preventDefault();change('enable',name)}}>
     <label>{tr('Repository')} <input required placeholder="owner/repository" bind:value={name} /></label>
     <button disabled={busy}>{tr('Select')}</button>

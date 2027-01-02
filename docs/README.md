@@ -136,6 +136,8 @@ HTTP の回帰テストは `web/` で `npm run build`、`cargo build --locked`�
 
 ## 個人のGitHub連携
 
+`POST /github/repositories` は一覧取得時に限り、入力された一時トークンで GitHub の [GET /user/repos](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user) を参照する。返すのは検証済みのリポジトリ名と次ページの有無だけ。ページ番号から固定ホストの URL を組み立て、応答内のリンクには接続しない。一覧は Inertia の履歴や SQLite に入れず、`POST /github` の select_many で選択した名前だけをトランザクションで登録する。
+
 [権限と解除方法](#github-の権限と解除)を確認する。初期設定では無効とし、GitHubアカウントがなくても端末のスキャンを利用できるようにする。利用者が選んだリポジトリに限り、必要最小限の読み取り権限で依存関係、SBOM、Dependabotアラートを取得する。取得結果は端末内に保存し、ローカルの資産情報をGitHubへ送信しない。
 
 リポジトリの依存関係と端末で確認した実体は別々に保持する。同じアドバイザリから影響先を横断して参照できるようにし、取得日時と対象リビジョンを表示する。権限不足や機能の無効化で取得できない場合は未確認とする。IssueやPRの作成、アラートの変更は行わない。
@@ -248,13 +250,13 @@ Homebrew の公式 Formula で確認した安定版が対象。端末の時計�
 
 Infra に rustix と sha2 を追加。標準のパス検査と open を分けると途中のリンク差し替えが起き得るため、ディレクトリ記述子を起点に openat と NOFOLLOW で各要素を開く。標準の Hash は永続化用の安定したファイル識別値を保証しないため、sha2 を使う。
 
-同じ読み取りで [Composer](https://getcomposer.org/doc/01-basic-usage.md) の packages / packages-dev と [npm](https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json/) lockfileVersion 2・3 の packages を解析する。固定版は数字3要素（Composer の先頭 v を許容）。別名、開発ブランチ、プレリリース、ローカル参照などは版未確認。npm は node_modules 配下の位置を保持し、ワークスペースの任意パスや配布 URL は取り込まない。ロック内容はインストール済みの証明には使わない。
+同じ読み取りで [Composer](https://getcomposer.org/doc/01-basic-usage.md) の packages / packages-dev と [npm](https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json/) lockfileVersion 2・3 の packages を解析する。Composer は数字 3 要素の安定版（先頭 v を許容）。npm は [SemVer 2.0.0](https://semver.org/spec/v2.0.0.html) のプレリリースとビルド情報を含む元の文字列を保持する。別名、開発ブランチ、ローカル参照などは版未確認。npm は node_modules 配下の位置を保持し、ワークスペースの任意パスや配布 URL は取り込まない。ロック内容はインストール済みの証明には使わない。
 
 ## パッケージ照合
 
 Public data の Packagist / npm で [OSV のエコシステム別 ZIP](https://google.github.io/osv.dev/data/) を個別に同期する。大容量のため手動のみ。上限は順に 64 / 384 MiB、180 秒。標準ライブラリと flate2 には ZIP コンテナの解析がないため、Infra に zip の Deflate 対応のみ追加。ディスクに展開せず 50 万項目、GHSA 1 件 1 MiB、展開合計 128 MiB、抽出後 4 MiB を上限とする。
 
-対象は撤回されていない GHSA の [OSV ranges](https://ossf.github.io/osv-schema/) の SEMVER / ECOSYSTEM。導入版と last_affected は含み fixed は含まない。エコシステム・名前の完全一致と安定版の3要素で判定する。比較不能、列挙版のみ、データなしは未確認。MAL 等の他の ID は対象外。該当なしはこの範囲での結果。端末スキャンのグローバル環境とプロジェクトごとの直近の観測を、保存済みの公開情報でオフライン照合する。過去の入力はスキャン履歴・同期世代ごとの抽出データに保持。再同期失敗は前回成功分を維持する。
+対象は撤回されていない GHSA の [OSV ranges](https://ossf.github.io/osv-schema/) の SEMVER / ECOSYSTEM。導入版と last_affected は含み fixed は含まない。エコシステムと名前の完全一致を前提に、Composer は安定版、npm はプレリリースを含む SemVer の優先順位で比較する。ビルド情報は順位に含めない。比較不能、列挙版のみ、データなしは未確認。MAL 等の他の ID は対象外。該当なしはこの範囲での結果。端末スキャンのグローバル環境とプロジェクトごとの直近の観測を、保存済みの公開情報でオフライン照合する。過去の入力はスキャン履歴・同期世代ごとの抽出データに保持。再同期失敗は前回成功分を維持する。
 
 v0.1.5 以降に同期した OSV の CVSS v3.0・3.1 基本ベクトルを [FIRST の計算式](https://www.first.org/cvss/v3.1/specification-document) で評価する。基本値がないときは GitHub の公表区分があれば表示する。旧キャッシュも照合に使えるが、重大度を取得するには再同期する。修正版は該当区間の fixed が明確な場合だけ示す。導入可否や他の脆弱性の修正は保証しない。EPSS と KEV は Composer 本体と同様に CVE ごとに照合する。
 
