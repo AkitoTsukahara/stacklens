@@ -52,6 +52,10 @@ pre button { display:block; margin:0 0 8px auto; background:#304439; color:white
 dl>div { display:grid; grid-template-columns:34% 1fr; gap:18px; border-bottom:1px solid var(--line); padding:14px 0 }
 dt { font-weight:650 }
 dd { margin:0 }
+.permissions { width:100%; table-layout:fixed; border-collapse:collapse; margin-block:16px }
+.permissions th,.permissions td { padding:8px 16px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top }
+.permissions thead { background:#ebf4e4 }
+.permissions tbody th { font-weight:500 }
 article details { border-bottom:1px solid var(--line) }
 article summary { padding:18px 0; font-weight:650 }
 .steps,footer { border-top:1px solid var(--line); margin-top:38px; padding-top:22px; justify-content:space-between; flex-wrap:wrap }
