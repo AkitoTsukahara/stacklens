@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod backup;
 mod checks;
 mod comparison;
 mod cooldown;
@@ -44,6 +45,7 @@ pub fn configure() -> ApplicationBuilder {
                     router.get("/policy.css", policies::policy_style);
                     router.get("/mark.svg", policies::mark);
                     router.post("/github", github::update);
+                    router.post("/backups", backup::save);
                     router.post("/cooldown", cooldown::save);
                     router.post("/projects", projects::update);
                     router.post("/projects/pick", projects::pick);
@@ -242,6 +244,7 @@ fn inventory_props(observations: Observations) -> Value {
 
 async fn index(request: Request) -> laravel::Result<Page> {
     let path = database_path();
+    let backups = backup::props().await;
     let pair = request.query::<comparison::Pair>().await?.ids()?;
     let result = tokio::task::spawn_blocking(move || {
         let Some(log) = SqliteLog::open_read_only(&path?)? else {
@@ -303,6 +306,8 @@ async fn index(request: Request) -> laravel::Result<Page> {
         props! {
             status => status,
             repositories => repositories,
+            backups => backups,
+            backupResult => request.session()?.get::<String>("backup_result"),
             cooldownSaved => request.session()?.get::<bool>("cooldown_saved"),
             githubFailed => request.session()?.get::<bool>("github_failed"),
             githubMessage => request.session()?.get::<String>("github_message"),

@@ -217,6 +217,7 @@ async function verify(){
   await post('/scans')
   receipt(2)
   const after=await dashboard()
+  assert.deepEqual(after.backups,{packaged:true,ids:[]})
   const check=path=>after.checks.composer.find(c=>c.path===path)
   assert.equal(check(brew).findings.length,1)
   assert.equal(check(phar).findings.length,0)
@@ -238,9 +239,26 @@ async function verify(){
   assert.equal(statSync(database).mode & 0o777,0o600)
   const missing=await send('/sbom?scan=999')
   assert.equal(missing.status,404)
+  const launcher=join(root,'replacement',basename(archive,'.tar.gz'),'stacklens')
+  const cli=(...args)=>execFileSync(launcher,args,{env:{HOME:home,PATH:'/usr/bin:/bin'},cwd:root,encoding:'utf8',stdio:'pipe'}).trim()
+  assert.throws(()=>cli('backup'),/Another instance/)
   db.close()
   db=undefined
   await stop()
+  const snapshot=cli('backup')
+  assert.match(snapshot,/^sl-\d{10}-\d{3}$/)
+  assert.equal(cli('backups'),snapshot)
+  assert.throws(()=>cli('restore',snapshot),/Usage/)
+  db=new DatabaseSync(database)
+  db.exec('CREATE TABLE after_snapshot(value TEXT)')
+  db.close()
+  db=undefined
+  assert.match(cli('restore',snapshot,'--confirm'),/Previous database saved/)
+  assert.equal(cli('backups').split('\n').length,2)
+  db=new DatabaseSync(database)
+  assert.equal(db.prepare("SELECT count(*) n FROM sqlite_master WHERE name='after_snapshot'").get().n,0)
+  db.close()
+  db=undefined
   for(const value of [secret,key]){
     for(const output of [readFileSync(database),log,JSON.stringify(broken),sbom.body,missing.body]){
       assert.ok(!output.includes(value),'unexpected credential in output')
@@ -249,6 +267,9 @@ async function verify(){
   for(const output of [sbom.body,log,missing.body]){
     assert.ok(!output.includes(home),'unexpected home path')
   }
+  rmSync(state,{recursive:true})
+  assert.match(cli('restore',snapshot,'--confirm'),/Restored/)
+  assert.equal(readFileSync(join(state,'.env'),'utf8').trim(),'APP_KEY=base64:'+key)
   rmSync(join(root,'replacement'),{recursive:true})
   assert.ok(existsSync(database))
   rmSync(state,{recursive:true})

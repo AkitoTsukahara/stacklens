@@ -75,6 +75,41 @@ async function focused(locator) {
   }))
 }
 
+for (const locale of ['ja-JP','en-US']) test('first visit to offline restore instructions · '+locale, async t=>{
+  const props={...fixture(),attemptedAt:null,observedAt:null,status:'empty',comparison:null,composer:null,backups:{packaged:true,ids:[]}}
+  const requests=[]
+  const ids=['sl-1785650401-000','sl-1785650400-000']
+  const page=await dashboard(t,props,path=>{
+    requests.push(path)
+    if(path==='/scans') Object.assign(props,{status:'observed',attemptedAt:100,observedAt:100,version:'15.1',build:'fixture'})
+    if(path==='/sync/macos') props.checks.sources.at(-1).syncedAt=120
+    if(path==='/backups'){
+      if(props.backupResult==='failed') {props.backups.ids=ids;props.backupResult=ids[0]}
+      else props.backupResult='failed'
+    }
+  },locale)
+  if(locale==='ja-JP') await page.setViewportSize({width:375,height:730})
+  await page.locator('.start summary').first().click()
+  assert.deepEqual(requests,[])
+  await page.locator('button.scan').click()
+  await page.locator('.start').waitFor({state:'detached'})
+  assert.deepEqual(requests,['/scans'])
+  await visit(page,'sources')
+  await page.locator('#source-macos button').click()
+  await page.waitForFunction(()=>!document.querySelector('#source-macos button').disabled)
+  await visit(page,'settings')
+  const backups=page.locator('.backups')
+  await backups.locator('button').click()
+  await backups.getByText(/空き容量|free space/).waitFor()
+  await backups.locator('button').click()
+  await backups.locator('summary').click()
+  assert.match(await backups.locator('details code').innerText(),/sl-1785650401-000/)
+  await backups.locator('select').selectOption(ids[1])
+  assert.equal(await backups.locator('details code').innerText(),'stacklens restore '+ids[1]+' --confirm')
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  assert.deepEqual(requests,['/scans','/sync/macos','/backups','/backups'])
+})
+
 test('sync retains the source and keyboard focus across layout changes and failures', async t => {
   const props = fixture()
   let count = 0

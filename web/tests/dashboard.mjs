@@ -113,6 +113,13 @@ test('only a local, session-protected POST records a scan', async t => {
   options.env.STACKLENS_NPM_PREFIXES = npmRoot
   await start()
   assert.equal((await dashboard()).status, 'empty')
+  const snapshots = join(cwd,'storage/backups')
+  assert.deepEqual((await dashboard()).backups, {packaged:false,ids:[]})
+  assert.ok([404,405].includes((await send('/backups')).status))
+  assert.ok([404,405].includes((await post({},'/restore')).status))
+  assert.equal((await post({},'/backups')).status,303)
+  assert.equal((await dashboard()).backupResult,'empty')
+  assert.ok(!existsSync(snapshots))
   for (const [asset,type] of Object.entries({
     'privacy.html':'text/html','security.html':'text/html','style.css':'text/css',
     'policy.css':'text/css','mark.svg':'image/svg+xml',
@@ -192,7 +199,22 @@ test('only a local, session-protected POST records a scan', async t => {
     const npm = saved.groups.find(g => g.title === 'npm global packages')
     assert.ok(npm.inventory.copies.some(c => c.name === '@fixture/cli'))
   }
+  for(const headers of [{host:'other'},{origin:'https://example.org'},{'x-xsrf-token':'invalid'}]){
+    assert.equal((await post(headers,'/backups')).status,403)
+  }
+  assert.ok(!existsSync(snapshots))
+  assert.equal((await post({},'/backups')).status,303)
+  const page = await dashboard()
+  const id = page.backupResult
+  assert.match(id,/^sl-\d{10}-\d{3}$/)
+  assert.deepEqual(page.backups.ids,[id])
+  assert.ok(!JSON.stringify(page).includes(readFileSync(join(snapshots,id,'app-key'),'utf8').trim().split(':')[1]))
+  const archiveCommand = (...args)=>execFileSync(binary,args,{...options,stdio:'pipe',encoding:'utf8'})
+  assert.throws(()=>archiveCommand('restore',id,'--confirm'),/Cannot lock/)
   await stop()
+  assert.equal(archiveCommand('backups').trim(),id)
+  assert.throws(()=>archiveCommand('restore',id),/Usage/)
+  assert.match(archiveCommand('restore',id,'--confirm'),/Previous database saved/)
   await start()
   assert.equal((await dashboard()).attemptedAt, saved.attemptedAt)
   const db = new DatabaseSync(file)

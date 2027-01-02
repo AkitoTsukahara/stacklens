@@ -9,8 +9,8 @@ launcher=$(/usr/bin/readlink -f "$0") || fail 'Cannot resolve the launcher path.
 app=$(/usr/bin/dirname "$launcher")
 case "$#:${1-}" in
     1:--version) exec /bin/cat "$app/VERSION" ;;
-    0:) ;;
-    *) fail 'Usage: ./stacklens [--version]' ;;
+    0:|1:backup|1:backups|3:restore) ;;
+    *) fail 'Usage: ./stacklens [--version|backup|backups|restore ID --confirm]' ;;
 esac
 case "$HOME" in /*) ;; *) fail 'An absolute HOME is required.' ;; esac
 [ "$(/usr/bin/id -u)" != 0 ] || fail 'Run as your normal user, without sudo.'
@@ -40,6 +40,10 @@ for file in .env storage/stacklens.sqlite storage/stacklens.sqlite-journal stora
             /bin/chmod -N "$file" && /bin/chmod 600 "$file" || fail 'Check private file ownership and permissions.'
     fi
 done
+# Never generate a new key before a restore into an empty data directory.
+if [ "$#" -ne 0 ]; then
+    exec /usr/bin/env -i HOME="$HOME" PATH=/usr/bin:/bin "$app/bin/server" "$@"
+fi
 if [ ! -e .env ]; then
     [ ! -s storage/stacklens.sqlite ] || fail 'Missing application key. Restore the data directory from backup.'
     key=$(/usr/bin/openssl rand -base64 32) || fail 'Could not create an application key.'

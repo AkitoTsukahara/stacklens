@@ -12,7 +12,7 @@
 <section aria-label={tr('Check next steps')}>
   <div class="steps">
     <a href="#os">{tr('Device scan')}<small>{attemptedAt ? tr('Last device scan ·')+' '+date(attemptedAt) : tr('No device scans yet. Results stay on this Mac.')}</small></a>
-    <a href="#projects">{tr('Project scan')}<small>{latestProject ? tr('Last project scan')+' · '+date(latestProject) : projectCount ? tr('No project scans yet') : tr('Select folders')}</small></a>
+    <a href="#projects">{tr('Project scan')}<small>{latestProject ? tr('Last project scan')+' · '+date(latestProject) : projectCount ? tr('No project scans yet') : tr('Optional · selected folders')}</small></a>
     <a href="#sources">{tr('Public data')}<small>{tr('Most recent sync')} · {date(last)} · {checks.sources.filter(s=>s.syncedAt!==null).length}/{checks.sources.length}</small></a>
   </div>
   <div class="totals">
