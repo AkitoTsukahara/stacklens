@@ -95,6 +95,13 @@ test('the Japanese demo and download instructions match the release channels', (
   assert.ok(html.indexOf('公証') < html.indexOf('brew tap'))
 })
 
+test('the introduction connects routine checks to updates and dependency risks', () => {
+  assert.ok(home.includes('更新チェックを、<br><em>手軽な習慣に。</em>'))
+  for (const text of ['依存パッケージ','更新漏れ','既知の脆弱性','自動で更新することはありません']) {
+    assert.ok(home.includes(text),text)
+  }
+})
+
 test('the landing page stays short and both pages identify the current version', () => {
   const manifest=readFileSync(new URL('../web/Cargo.toml',import.meta.url),'utf8')
   const version=manifest.match(/^version = "([0-9.]+)"$/m)[1]
