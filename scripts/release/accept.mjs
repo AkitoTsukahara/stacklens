@@ -188,6 +188,21 @@ async function verify(){
   assert.match(restored.repositories[0].alerts.error,/denied/)
   assert.equal(restored.repositories[0].alerts.success,11)
   assert.equal(restored.repositories[0].active,false)
+  // Check after replacement so the original archive can predate package decisions.
+  const dependency=restored.checks.packages.find(p=>p.name==='@demo/lib' && p.scope===project)
+  const {source,name,version:observed,scope,position,scan,generation,risks}=dependency
+  assert.equal(risks[0].severity,'Unknown')
+  assert.equal(risks[0].fixed,'2.0.0')
+  assert.ok(restored.checks.overview.some(g=>g.id===risks[0].id))
+  const decision={source,name,version:observed,scope,position,scan,generation,advisory:risks[0].id,status:'planned',reason:'dependency fixture'}
+  for(const headers of [...denied,{'x-xsrf-token':'wrong'}])await post('/package-decisions',decision,headers,403)
+  assert.deepEqual((await dashboard()).checks.packageDecisions,[])
+  await post('/package-decisions',decision)
+  await post('/package-decisions',decision)
+  const recorded=await dashboard()
+  assert.equal(recorded.checks.packageDecisions.length,1)
+  assert.equal(recorded.checks.packageDecisions[0].scope,project)
+  assert.deepEqual(recorded.checks.overview,restored.checks.overview)
   const group=restored.checks.impact.products.find(p=>p.name==='@demo/lib').groups[0]
   assert.equal(group.evidence.length,3)
   assert.ok(group.evidence.some(e=>e.inactive&&e.failed&&e.status==='fixed'))
@@ -203,6 +218,7 @@ async function verify(){
   const sbom=await send('/sbom?scan=2')
   assert.equal(sbom.status,200)
   const doc=JSON.parse(sbom.body)
+  assert.ok(!sbom.body.includes('dependency fixture'))
   assert.equal(doc.bomFormat,'CycloneDX')
   assert.ok(doc.components.some(c=>c.name==='composer'&&c.version==='2.8.2'))
   writeFileSync(phar,'malformed')

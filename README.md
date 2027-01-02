@@ -4,15 +4,15 @@ StackLens is a local-first security dashboard for developers. Its goal is to hel
 
 [Website (Japanese)](https://akitotsukahara.github.io/stacklens/) · [Privacy policy (Japanese)](https://akitotsukahara.github.io/stacklens/privacy.html) · [Security policy](https://github.com/AkitoTsukahara/stacklens/security/policy) · [日本語](README.ja.md) · [Product design (Japanese)](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
 
-## Install v0.1.4
+## Install v0.1.5
 
-For a single trusted user on macOS 15 or 26, Intel (x86_64) or Apple Silicon (arm64). Open Terminal in native mode, outside Rosetta. No administrator account, developer tools, GitHub account or background service required. Use a new, empty folder and the [official release](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.4). Use the CPU archive, not GitHub's automatic source download.
+For a single trusted user on macOS 15 or 26, Intel (x86_64) or Apple Silicon (arm64). Open Terminal in native mode, outside Rosetta. No administrator account, developer tools, GitHub account or background service required. Use a new, empty folder and the [official release](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.5). Use the CPU archive, not GitHub's automatic source download.
 
 **Trust and availability.** The binary has an ad hoc signature. There is no Apple Developer ID signature or notarization. Gatekeeper or device policy may prevent startup. If blocked, stop and keep security protections enabled. See [Apple's guidance](https://support.apple.com/en-us/102445).
 
 ### Homebrew
 
-Review the [tap formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) before trusting it. Skip the trust line only if your Homebrew lacks that command. When upgrading from v0.1.0 through v0.1.3, stop the old server and back up all of `~/Library/Application Support/StackLens` first. Both methods share the same key and history.
+Review the [tap formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) before trusting it. Skip the trust line only if your Homebrew lacks that command. When upgrading from v0.1.0 through v0.1.4, stop the old server and back up all of `~/Library/Application Support/StackLens` first. Both methods share the same key and history.
 
 ~~~sh
 brew tap akitotsukahara/stacklens
@@ -28,8 +28,8 @@ Open [127.0.0.1:8000](http://127.0.0.1:8000/). Stop with Ctrl+C. Next time run `
 
 ~~~sh
 arch=$(uname -m)
-archive="stacklens-0.1.4-macos-$arch.tar.gz"
-base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.4"
+archive="stacklens-0.1.5-macos-$arch.tar.gz"
+base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.5"
 curl -fLO --proto '=https' --proto-redir '=https' "$base/$archive" &&
 curl -fLO --proto '=https' --proto-redir '=https' "$base/SHA256SUMS" &&
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
@@ -44,7 +44,7 @@ gh attestation verify "$archive" --repo AkitoTsukahara/stacklens \
 
 ~~~sh
 tar -xzf "$archive" &&
-cd "stacklens-0.1.4-macos-$arch" &&
+cd "stacklens-0.1.5-macos-$arch" &&
 ./stacklens --version &&
 ./stacklens
 ~~~
@@ -59,6 +59,8 @@ Device and project scans stay on your Mac. StackLens does not upload scan result
 2. In **Public data**, sync Composer advisories while online. Pick other feeds separately for updates, runtime support or prioritization. Anonymous requests expose your IP and the requested feed to its publisher. Scanning and matching send no inventory. Entire feeds can be large, especially npm (over 200 MB).
 3. Example with fictitious versions. Suppose two copies of Composer 2.8.1 match an advisory fixed in 2.8.2. Record a decision for the manual copy, update only that copy yourself, disconnect and scan again. Check the same path and feed generation for **Fixed version verified**. The Homebrew copy can still match upstream. Distribution patches require separate confirmation. A missing or unreadable file, changed feed or a decision marked Done cannot prove a fix.
 4. In **Local projects** add an absolute folder, then **Scan projects**. StackLens reads composer.lock and package-lock.json v2/v3, mise, asdf and nvm selectors at its root. It checks default installation locations. HEAD is only context for a working tree. Compare stable three-part versions against saved Packagist and npm GHSA ranges from OSV. See **Impact by product** for each environment, location and source. Locks do not prove installation. Aliases, dynamic selectors, prereleases and unsupported formats can remain unverified. No match is limited to coverage. Check errors and dates. A failed sync keeps the previous data. Feeds aged seven days or affected by clock rollback are marked stale.
+
+**Dependency vulnerabilities** counts one finding per ecosystem, package and GHSA across active local projects and global environments. Filter by severity and expand a row to inspect affected locations, observed versions and upstream fixes. Unknown severity and unverified packages are separate. GitHub snapshots stay in **Impact by product**. After upgrading, manually sync the npm or Packagist feed in **Public data** for severity information. EPSS and CISA KEV use their own saved feeds.
 
 **Package checks** shows global environments and active projects. Choose **Include inactive projects** to see retained history. Page through results in groups of 200 and check for unreadable lockfiles and unverified advisory ranges.
 
