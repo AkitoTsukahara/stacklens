@@ -265,3 +265,7 @@ Fetch SBOM は Dependency Graph の SPDX 2.x からパッケージ識別子・�
 ## ダッシュボードの操作テスト
 
 Web のビルド後、web/ から Google Chrome のある環境で `node --test tests/browser.mjs` を実行する。開発用の playwright-core でビルド済みの画面を操作し、固定の Inertia 応答を返す。ユーザーのサーバー、DB、公開フィードには接続しない。公開情報の同期後は操作した行へ、履歴の比較後は選択した 2 回を含む URL の #changes へフォーカスを戻す。
+
+### nodebrew の npm グローバル環境
+
+端末スキャンで ~/.nodebrew/node/vX.Y.Z 直下の bin/node が通常ファイルなら、各版の lib/node_modules を調べる。版ディレクトリの列挙は 256 件、他の prefix と合わせて 64 環境まで。current のリンクは追わず、同じ実体の明示指定は重複させない。独自の配置は STACKLENS_NPM_PREFIXES に実体の絶対パスをコロン区切りで指定して起動する。検出は実行中の版を示さない。
