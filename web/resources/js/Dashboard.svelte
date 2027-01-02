@@ -106,11 +106,13 @@
 
   onMount(() => {
     if (location.hash === '#changes') {
-      const frame = requestAnimationFrame(() => {
+      // Inertia restores the saved scroll position on its first frame after reload.
+      let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(showComparison) })
+      function showComparison() {
         const heading = document.getElementById('changes')
         heading?.focus({preventScroll: true})
         heading?.scrollIntoView()
-      })
+      }
       return () => cancelAnimationFrame(frame)
     }
   })
