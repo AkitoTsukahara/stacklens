@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { architectures, archive, formula, repository, version } from './metadata.mjs'
 
 const tag = 'v' + version
@@ -67,7 +68,22 @@ export function checkRelease(release, sha, hashes) {
   return missing
 }
 
-function publish(sha, id, dir, notes) {
+// GitHub may acknowledge a write before its list endpoint reflects it.
+// Never retry a write or treat an error response as an empty release.
+export async function waitForRelease(read, expected, complete, pause = sleep) {
+  const { sha, hashes, body, id } = expected
+  for (const delay of [0, 1000, 2000, 4000, 8000, 15000]) {
+    if (delay) await pause(delay)
+    const release = read()
+    if (!release) continue
+    requireThat(release.body?.replaceAll('\r\n', '\n').trim() === body, 'Release notes or candidate changed')
+    const missing = checkRelease(release, sha, hashes)
+    if (!complete || !missing.length) return { release, missing }
+  }
+  throw Error('Check GitHub release state, then resume with: node scripts/release/ship.mjs --publish ' + tag + ' ' + id)
+}
+
+async function publish(sha, id, dir, notes) {
   gh('run', 'download', id, '-D', dir, '-p', 'macos-*')
   const paths = files.map((file, i) => join(dir, 'macos-' + architectures[i], file))
   const sums = paths.map((path, i) => digest(path) + '  ' + files[i] + '\n').join('')
@@ -87,12 +103,12 @@ function publish(sha, id, dir, notes) {
     requireThat(!git('ls-remote', '--tags', base + '.git', 'refs/tags/' + tag), 'Existing tag')
     gh('release', 'create', tag, '--target', sha, '--draft', '--title', 'StackLens ' + tag + ' · macOS', '--notes', body)
   }
-  const release = find()
-  requireThat(release.body.replaceAll('\r\n', '\n').trim() === body, 'Release notes or candidate changed')
-  for (const file of checkRelease(release, sha, hashes)) {
+  const expected = { sha, hashes, body, id }
+  const { missing } = await waitForRelease(find, expected, false)
+  for (const file of missing) {
     gh('release', 'upload', tag, paths[assets.indexOf(file)])
   }
-  requireThat(!checkRelease(find(), sha, hashes).length, 'Upload incomplete')
+  const { release } = await waitForRelease(find, expected, true)
   if (release.draft) {
     checkMain(sha)
     requireThat(!git('ls-remote', '--tags', base + '.git', 'refs/tags/' + tag), 'Existing tag')
@@ -143,7 +159,7 @@ if (import.meta.main) {
   const id = verify(sha, false, resume)
   const dir = mkdtempSync(join(tmpdir(), 'stacklens-ship-'))
   try {
-    const ruby = publish(sha, id, dir, notes)
+    const ruby = await publish(sha, id, dir, notes)
     checkMain(sha)
     updateTap(ruby)
     verify(sha, true)
