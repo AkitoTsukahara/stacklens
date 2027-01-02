@@ -3,6 +3,7 @@
 set -euo pipefail
 archive=$1
 sha=$2
+version=$(node scripts/release/metadata.mjs version)
 work=$(mktemp -d)
 pid=
 cleanup() {
@@ -16,7 +17,7 @@ app="$PWD/$(basename "$archive" .tar.gz)"
 export HOME="$PWD/fresh home"
 mkdir "$HOME"
 state="$HOME/Library/Application Support/StackLens"
-test "$("$app/stacklens" --version)" = "StackLens 0.1.0 $(uname -m) $sha"
+test "$("$app/stacklens" --version)" = "StackLens $version $(uname -m) $sha"
 mkdir "brew prefix"
 ln -s "$app/stacklens" "brew prefix/absolute"
 ln -s absolute "brew prefix/stacklens"

@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const archive=resolve(process.argv[2])
+const previous=process.argv[3] ? resolve(process.argv[3]) : archive
 const root=realpathSync(mkdtempSync(join(tmpdir(),'stacklens-check-')))
 const home=join(root,'fresh home')
 const state=join(home,'Library/Application Support/StackLens')
@@ -56,11 +57,11 @@ async function post(path,data={},headers={},expected=303){
   else assert.equal(response.status,expected,path)
   assert.ok(!response.body.includes(secret))
 }
-async function start(directory){
+async function start(directory, source=archive){
   const install=join(root,directory)
   mkdirSync(install)
-  execFileSync('/usr/bin/tar',['-xzf',archive,'-C',install])
-  const app=join(install,basename(archive,'.tar.gz'),'stacklens')
+  execFileSync('/usr/bin/tar',['-xzf',source,'-C',install])
+  const app=join(install,basename(source,'.tar.gz'),'stacklens')
   const env={HOME:home,PATH:'/usr/bin:/bin:/usr/sbin:/sbin',STACKLENS_COMPOSER_PATHS:phar,
     APP_DEBUG:'true',SERVER_HOST:'0.0.0.0',SERVER_PORT:'9876',DATABASE_URL:'sqlite://wrong.sqlite'}
   cookies.clear()
@@ -127,7 +128,7 @@ async function verify(){
     lockfileVersion:3,packages:{'node_modules/@demo/lib':{version:'1.0.0',resolved:'https://test:'+secret+'@example.org/lib'}}
   }))
   writeFileSync(join(project,'.nvmrc'),'v20.1.0')
-  await start('first install')
+  await start('first install',previous)
   const initial=await dashboard()
   assert.equal(initial.status,'empty')
   assert.deepEqual(initial.repositories,[])

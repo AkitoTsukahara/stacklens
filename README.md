@@ -4,16 +4,32 @@ StackLens is a local-first security dashboard for developers. Its goal is to hel
 
 [日本語](README.ja.md) · [Product design (Japanese)](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
 
-## Install v0.1.0
+## Install v0.1.1
 
-For a single trusted user on macOS 15 or 26, Intel (x86_64) or Apple Silicon (arm64). Open Terminal in native mode, outside Rosetta. No administrator account, developer tools, GitHub account or background service required. Use a new, empty folder and the [official release](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.0). Use the CPU archive, not GitHub's automatic source download.
+For a single trusted user on macOS 15 or 26, Intel (x86_64) or Apple Silicon (arm64). Open Terminal in native mode, outside Rosetta. No administrator account, developer tools, GitHub account or background service required. Use a new, empty folder and the [official release](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.1). Use the CPU archive, not GitHub's automatic source download.
 
 **Trust and availability.** The binary has an ad hoc signature. There is no Apple Developer ID signature or notarization. Gatekeeper or device policy may prevent startup. If blocked, stop and keep security protections enabled. See [Apple's guidance](https://support.apple.com/en-us/102445).
 
+### Homebrew
+
+Review the [tap formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) before trusting it. Skip the trust line only if your Homebrew lacks that command. When migrating from v0.1.0, stop the old server and back up all of `~/Library/Application Support/StackLens` first. Both methods share the same key and history.
+
+~~~sh
+brew tap akitotsukahara/stacklens
+brew trust --formula akitotsukahara/stacklens/stacklens
+brew install --formula akitotsukahara/stacklens/stacklens
+stacklens --version
+stacklens
+~~~
+
+Open [127.0.0.1:8000](http://127.0.0.1:8000/). Stop with Ctrl+C. Next time run `stacklens`. Stop and back up before `brew update` and `brew upgrade stacklens`. Use `brew uninstall stacklens` to remove the program while keeping data. Remove the tap with `brew untap akitotsukahara/stacklens`.
+
+### Direct archive
+
 ~~~sh
 arch=$(uname -m)
-archive="stacklens-0.1.0-macos-$arch.tar.gz"
-base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.0"
+archive="stacklens-0.1.1-macos-$arch.tar.gz"
+base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.1"
 curl -fLO --proto '=https' --proto-redir '=https' "$base/$archive" &&
 curl -fLO --proto '=https' --proto-redir '=https' "$base/SHA256SUMS" &&
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
@@ -28,7 +44,7 @@ gh attestation verify "$archive" --repo AkitoTsukahara/stacklens \
 
 ~~~sh
 tar -xzf "$archive" &&
-cd "stacklens-0.1.0-macos-$arch" &&
+cd "stacklens-0.1.1-macos-$arch" &&
 ./stacklens --version &&
 ./stacklens
 ~~~
