@@ -1,6 +1,6 @@
 <script module lang="ts">
   export type Project = {
-    id: string, root: string, active: boolean,
+    id: string, root: string, active: boolean, subfolders:boolean, searchIncomplete:boolean,
     latest: { tools: {file:string, manager:string, tool:string, requested:string | null, installed:string[], candidates:string[], status:string}[], at: number, head: string | null, headReason: string | null,
       locks: { name: string, digest: string | null, state: string, incomplete: boolean, packages: {name: string, version: string | null, position: string, dev: boolean}[] }[] } | null
   }
@@ -87,9 +87,25 @@
   {#each projects ?? [] as p}
     <article id={'project-'+p.id} tabindex="-1">
       <strong>{p.root}</strong>
-      {#if p.active}<button disabled={busy || choosing} onclick={() => change('remove', p.id)}>{tr('Remove')}</button>
+      {#if p.active}
+        <label class="recursive">
+          <input type="checkbox" checked={p.subfolders} disabled={busy || choosing}
+            onchange={e=>{
+              const include=e.currentTarget.checked
+              e.currentTarget.checked=!!p.subfolders
+              change(include?'subfolders':'root',p.id)
+            }} />
+          {tr('Scan lockfiles in subfolders')}
+        </label>
+        <small>{tr('Changing this scans the project now and saves the scope for future scans. Up to 8 levels. Skips hidden folders, dependencies, build outputs and links.')}</small>
+        {#if p.searchIncomplete}
+          <p role="alert">{tr('Some subfolders were not checked. Check permissions or add a smaller folder separately.')}</p>
+        {/if}
+        <div class="project-actions">
+          {#if p.latest && packages}<button onclick={()=>review(p.root)}>{tr('Review findings')}</button>{/if}
+          <button class="remove" disabled={busy || choosing} onclick={() => change('remove', p.id)}>{tr('Remove')}</button>
+        </div>
       {:else}<small>{tr('Inactive · last recorded data')}</small>{/if}
-      {#if p.active && p.latest && packages}<button class="manual" onclick={()=>review(p.root)}>{tr('Review findings')}</button>{/if}
       {#if p.latest}
         <p>{new Date(p.latest.at * 1000).toLocaleString(language.code)} {tr('· Working tree, may include uncommitted changes')}</p>
         <small>{tr('Revision unverified ·')} {#if p.latest.head}{tr('HEAD for context only ·')} {p.latest.head}{:else}{tr('HEAD unavailable ·')} {describe(p.latest.headReason)}{/if}</small>
@@ -136,6 +152,11 @@
   button.manual { background:#edf5f3; color:#006451 }
   button.manual:hover { background:#daeee8 }
   article { margin-block:1rem }
+  .recursive { display:flex; align-items:center; gap:.5rem; margin:1rem 0 .5rem }
+  .recursive input { margin:0; width:1rem; height:1rem; flex-shrink:0; accent-color:#006859 }
+  .project-actions { display:flex; flex-wrap:wrap; align-items:center; gap:1rem; margin-block:1rem }
+  .project-actions button.remove { margin-inline-start:auto; background:white; border:1px solid #e0b0ae; color:#972e2b }
+  .project-actions button.remove:hover { background:#fff1f0 }
   details label {display:block;margin:1rem 0}
   input[type=search] {display:block;width:100%;padding:.5rem;margin-top:.5rem;font:inherit}
   li {margin-bottom:.5rem}

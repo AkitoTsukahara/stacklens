@@ -1,8 +1,9 @@
 use rustix::fs::{CWD, Mode, OFlags, openat};
+mod discovery;
 mod locks;
 pub mod picker;
 pub(crate) mod tools;
-use stacklens_app::projects::{HeadIssue, Lock, Revision, Snapshot, WorkingTree};
+use stacklens_app::projects::{HeadIssue, Lock, Revision, Search, Snapshot, WorkingTree};
 use std::{fs::File, io::Read, path::Path};
 
 pub struct Local;
@@ -94,7 +95,7 @@ fn context(root: &Path) -> Revision {
         .ok_or(HeadIssue::Unsupported)
 }
 impl WorkingTree for Local {
-    fn observe(&self, root: &str, at: i64) -> Snapshot {
+    fn observe(&self, root: &str, at: i64, subfolders: bool) -> (Snapshot, Search) {
         let root = Path::new(root);
         let locks = ["composer.lock", "package-lock.json"].map(|file| {
             let name = file.to_owned();
@@ -108,12 +109,23 @@ impl WorkingTree for Local {
                 },
             }
         });
-        Snapshot {
-            at,
-            head: context(root),
-            locks: locks.into(),
-            selections: tools::collect(root),
-        }
+        let mut locks = Vec::from(locks);
+        let search = if subfolders {
+            Search::Subfolders {
+                incomplete: discovery::collect(root, &mut locks),
+            }
+        } else {
+            Search::Root
+        };
+        (
+            Snapshot {
+                at,
+                head: context(root),
+                locks,
+                selections: tools::collect(root),
+            },
+            search,
+        )
     }
 }
 
@@ -155,7 +167,8 @@ mod tests {
         std::fs::remove_dir(&root).unwrap();
         assert!(
             Local
-                .observe(&selected, 10)
+                .observe(&selected, 10, true)
+                .0
                 .locks
                 .iter()
                 .all(|l| l.state.contains("unavailable"))
@@ -164,7 +177,8 @@ mod tests {
         std::os::unix::fs::symlink(tmp.path(), &root).unwrap();
         assert!(
             Local
-                .observe(&selected, 11)
+                .observe(&selected, 11, true)
+                .0
                 .locks
                 .iter()
                 .all(|l| l.digest.is_none())

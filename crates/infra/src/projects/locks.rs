@@ -7,7 +7,7 @@ pub fn parse(name: String, data: &[u8]) -> Lock {
     let result = serde_json::from_slice::<Value>(data)
         .map_err(|_| "Invalid JSON")
         .and_then(|v| {
-            if name == "composer.lock" {
+            if name.rsplit('/').next() == Some("composer.lock") {
                 composer(&v)
             } else {
                 npm(&v)

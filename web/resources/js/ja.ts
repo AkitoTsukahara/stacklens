@@ -1,4 +1,7 @@
 export const japanese = {
+  "Scan lockfiles in subfolders": "サブフォルダのロックファイルもスキャン",
+  "Changing this scans the project now and saves the scope for future scans. Up to 8 levels. Skips hidden folders, dependencies, build outputs and links.": "変更するとすぐに再スキャンし、次回もこの設定を使います。最大 8 階層まで探索し、隠しフォルダや依存物・ビルド出力のフォルダ、リンクは除外します。",
+  "Some subfolders were not checked. Check permissions or add a smaller folder separately.": "未確認のサブフォルダがあります。読み取り権限を確認するか、範囲を絞って別途登録してください。",
   "Backup and restore": "バックアップと復元",
   "Save history, settings and the app key on this Mac. Backups are not encrypted. Keep them private and copy the entire backup folder to a secure drive.": "履歴・設定・アプリキーをこの Mac に保存します。暗号化されていないため、共有せず、安全な別のドライブにもフォルダごとコピーしてください。",
   "Saving backup…": "バックアップ中…",

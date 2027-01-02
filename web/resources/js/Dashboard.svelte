@@ -126,7 +126,7 @@
     jump(name?'packages':'dependencies')
   }
   let packageList = $state<Packages>()
-  const lockGaps = $derived(!projects || projects.some(p=>p.active && p.latest?.locks.some(l=>l.incomplete)))
+  const lockGaps = $derived(!projects || projects.some(p=>p.active && (p.searchIncomplete || p.latest?.locks.some(l=>l.incomplete))))
   const unchecked = $derived(checks?.packages?.filter(p => !p.inactive && !p.complete) ?? [])
   const incompletePackages = $derived(!checks?.packages || unchecked.length > 0)
   const held = $derived(checks?.priorities.filter(i=>i.hold) ?? [])
