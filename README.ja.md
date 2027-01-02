@@ -4,15 +4,17 @@ StackLensは、開発者が自分のMacと個人のGitHubリポジトリを見�
 
 [コンセプトと Q&A](https://akitotsukahara.github.io/stacklens/) · [プライバシーポリシー](https://akitotsukahara.github.io/stacklens/privacy.html) · [セキュリティポリシー](https://akitotsukahara.github.io/stacklens/security.html) · [English](README.md) · [プロダクトの設計方針](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
 
-## v0.1.5 の導入
+ブラウザーの言語が日本語なら、初回から日本語で表示します。画面上部の **日本語** または **English** で切り替えられます。選択はこのブラウザーに保存されます。保存を禁止している場合はページを開いている間だけ有効です。
 
-macOS 15・26 の Intel（x86_64）と Apple Silicon（arm64）で、個人の信頼できる Mac が対象です。Rosetta を使わずターミナルを開き、新しい空のフォルダで実行します。管理者権限や開発ツール、GitHub アカウントは不要です。[公式リリース](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.5) の CPU 別アーカイブを使用してください。GitHub が自動生成する Source code は実行用ではありません。
+## v0.1.6 の導入
+
+macOS 15・26 の Intel（x86_64）と Apple Silicon（arm64）で、個人の信頼できる Mac が対象です。Rosetta を使わずターミナルを開き、新しい空のフォルダで実行します。管理者権限や開発ツール、GitHub アカウントは不要です。[公式リリース](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.6) の CPU 別アーカイブを使用してください。GitHub が自動生成する Source code は実行用ではありません。
 
 **署名について**　実行ファイルにはアドホック署名を付けています。Apple の Developer ID 署名・公証はありません。Gatekeeper や端末管理の方針で起動を拒否された場合は、保護機能を解除せず停止してください。[Apple の説明](https://support.apple.com/ja-jp/102445)も参照してください。
 
 ### Homebrew で導入する
 
-[専用 Tap の Formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) を確認し、信頼できる場合に実行します。Homebrew が `trust` に未対応の場合だけ、その行を省きます。v0.1.0〜v0.1.4 から移る場合は先に終了し、`~/Library/Application Support/StackLens` 全体をバックアップします。以前の履歴と鍵は同じ場所から読み込みます。
+[専用 Tap の Formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) を確認し、信頼できる場合に実行します。Homebrew が `trust` に未対応の場合だけ、その行を省きます。v0.1.0〜v0.1.5 から移る場合は先に終了し、`~/Library/Application Support/StackLens` 全体をバックアップします。以前の履歴と鍵は同じ場所から読み込みます。
 
 ~~~sh
 brew tap akitotsukahara/stacklens
@@ -28,8 +30,8 @@ stacklens
 
 ~~~sh
 arch=$(uname -m)
-archive="stacklens-0.1.5-macos-$arch.tar.gz"
-base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.5"
+archive="stacklens-0.1.6-macos-$arch.tar.gz"
+base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.6"
 curl -fLO --proto '=https' --proto-redir '=https' "$base/$archive" &&
 curl -fLO --proto '=https' --proto-redir '=https' "$base/SHA256SUMS" &&
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
@@ -44,7 +46,7 @@ gh attestation verify "$archive" --repo AkitoTsukahara/stacklens \
 
 ~~~sh
 tar -xzf "$archive" &&
-cd "stacklens-0.1.5-macos-$arch" &&
+cd "stacklens-0.1.6-macos-$arch" &&
 ./stacklens --version &&
 ./stacklens
 ~~~
@@ -53,24 +55,26 @@ cd "stacklens-0.1.5-macos-$arch" &&
 
 ## 初回スキャンとオフラインでの再確認
 
-端末や登録プロジェクトのスキャン結果は Mac 内に保存されます。StackLens は結果を外部に送信せず、開発者が収集・二次利用することもありません。公開データの同期と任意の GitHub 連携は通信を伴います。初回スキャン前に **Privacy policy** と **Security policy** から両ポリシーの日本語全文をオフラインで確認できます。StackLens 自体の脆弱性は [GitHub の非公開窓口](https://github.com/AkitoTsukahara/stacklens/security/advisories/new) にご報告ください。
+端末や登録プロジェクトのスキャン結果は Mac 内に保存されます。StackLens は結果を外部に送信せず、開発者が収集・二次利用することもありません。公開データの同期と任意の GitHub 連携は通信を伴います。初回スキャン前に **プライバシーポリシー** と **セキュリティポリシー** から両ポリシーの日本語全文をオフラインで確認できます。StackLens 自体の脆弱性は [GitHub の非公開窓口](https://github.com/AkitoTsukahara/stacklens/security/advisories/new) にご報告ください。
 
-1. **Scan this Mac** を押します。macOS のメタデータ、標準の Homebrew Cellar、PATH と指定先の Composer PHAR、Composer のホーム、グローバル npm の prefix（nodebrew の標準配置を含む）を読みます。画面を開くだけではスキャンしません。プロジェクトのスクリプト実行や自動更新も行いません。
-2. オンラインのときに **Public data** で Composer のアドバイザリを同期します。更新候補、サポート期限、優先順位の情報は必要なものを個別に同期します。匿名の一括取得では配布元に IP アドレスと選択した情報源が伝わります。スキャンや照合で資産一覧は送りません。特に npm は 200 MB を超えることがあります。
-3. 架空の例として、Composer 2.8.1 が 2 箇所にあり、修正版が 2.8.2 とします。手動配置版に判断を記録し、そのコピーだけ自分で更新します。オフラインで再スキャンし、同じパスと情報源の世代で **Fixed version verified** を確認します。Homebrew 版には上流の検出が残ります。配布元独自の修正は別途確認します。ファイルの消失・読取失敗、情報源の変更、Done への変更だけでは解消を確認できません。
-4. **Local projects** に絶対パスでフォルダを登録し **Scan projects** を押します。直下の composer.lock、package-lock.json v2・v3 と mise・asdf・nvm の指定を読み、標準の導入場所と比較します。作業ツリーの HEAD は参考情報です。Packagist・npm は保存した OSV の GHSA の範囲と数字3要素の安定版を照合します。**Impact by product** で環境、位置、情報源を確認できます。ロックだけでは導入済みとは限りません。別名・動的指定・プレリリース・未対応形式は未確認となり得ます。該当なしは確認した範囲内の結果です。同期失敗時は前回成功分を保持し、7日以上経過した場合や時計が戻った場合は古い情報と表示します。
+1. **この Mac をスキャン** を押します。macOS のメタデータ、標準の Homebrew Cellar、PATH と指定先の Composer PHAR、Composer のホーム、グローバル npm の prefix（nodebrew の標準配置を含む）を読みます。画面を開くだけではスキャンしません。プロジェクトのスクリプト実行や自動更新も行いません。
+2. オンラインのときに **公開データ** で Composer のアドバイザリを同期します。更新候補、サポート期限、優先順位の情報は必要なものを個別に同期します。匿名の一括取得では配布元に IP アドレスと選択した情報源が伝わります。スキャンや照合で資産一覧は送りません。特に npm は 200 MB を超えることがあります。
+3. 架空の例として、Composer 2.8.1 が 2 箇所にあり、修正版が 2.8.2 とします。手動配置版に判断を記録し、そのコピーだけ自分で更新します。オフラインで再スキャンし、同じパスと情報源の世代で **修正版を確認済み** を確認します。Homebrew 版には上流の検出が残ります。配布元独自の修正は別途確認します。ファイルの消失・読取失敗、情報源の変更、Done への変更だけでは解消を確認できません。
+4. **ローカルプロジェクト** に絶対パスでフォルダを登録し **プロジェクトをスキャン** を押します。直下の composer.lock、package-lock.json v2・v3 と mise・asdf・nvm の指定を読み、標準の導入場所と比較します。作業ツリーの HEAD は参考情報です。Packagist・npm は保存した OSV の GHSA の範囲と数字3要素の安定版を照合します。**製品別の影響範囲** で環境、位置、情報源を確認できます。ロックだけでは導入済みとは限りません。別名・動的指定・プレリリース・未対応形式は未確認となり得ます。該当なしは確認した範囲内の結果です。同期失敗時は前回成功分を保持し、7日以上経過した場合や時計が戻った場合は古い情報と表示します。
 
-**Dependency vulnerabilities** は登録中のローカルプロジェクトとグローバル環境を対象に、エコシステム・パッケージ名・GHSA ごとに 1 件と数えます。重大度で絞り込み、行を開いて影響先と現在の版、上流の修正版を確認できます。重大度不明と照合未確認は別に表示します。GitHub の履歴は **Impact by product** で確認します。旧版から更新後は **Public data** で利用する npm または Packagist を手動で再同期してください。EPSS と CISA KEV も個別に同期します。
+**依存パッケージの脆弱性** は登録中のローカルプロジェクトとグローバル環境を対象に、エコシステム・パッケージ名・GHSA ごとに 1 件と数えます。重大度で絞り込み、行を開いて影響先と現在の版、上流の修正版を確認できます。重大度不明と照合未確認は別に表示します。GitHub の履歴は **製品別の影響範囲** で確認します。旧版から更新後は **公開データ** で利用する npm または Packagist を手動で再同期してください。EPSS と CISA KEV も個別に同期します。
 
-**Package checks** はグローバル環境と登録中のプロジェクトを表示します。解除済みの記録も確認するには **Include inactive projects** を選びます。検索結果は 200 件ずつ移動できます。ロックの読み取り失敗と、範囲を評価できなかったアドバイザリも確認してください。
+**パッケージ照合** はグローバル環境と登録中のプロジェクトを表示します。解除済みの記録も確認するには **無効なプロジェクトも含める** を選びます。検索結果は 200 件ずつ移動できます。ロックの読み取り失敗と、範囲を評価できなかったアドバイザリも確認してください。
 
-**Inspect finding** または **Review decision** から、導入先ごとに状態・理由・見直し期限を記録できます。**Package decisions** の履歴はこの Mac に残り、Done に変更しても検出は消えません。理由に秘密情報を入力しないでください。
+**検出内容を見る** または **対応を確認** から、導入先ごとに状態・理由・見直し期限を記録できます。**パッケージの対応判断** の履歴はこの Mac に残り、「対応済み」に変更しても検出は消えません。理由に秘密情報を入力しないでください。
 
 対応判断の保存が拒否されると、そのページに下書きが残ります。再読み込み前に必要なメモを控えて、最新の検出内容を確認してください。
 
 ## GitHub 連携（任意）
 
-対象の owner/repository を選びます。登録だけでは通信しません。そのリポジトリに限定した短期の fine-grained PAT を取得のたびに入力します。接続確認には Metadata、SPDX SBOM には Contents、アラートには Dependabot alerts の読み取り権限を必要な分だけ付けます。api.github.com へはトークンと対象のリポジトリ・取得条件を送ります。アプリはトークンを保存しません。ブラウザーのパスワード保存は避けてください。Disable で以後の取得を止め、履歴は保持します。GitHub の Developer settings でトークンを失効させ、ブラウザーに保存した資格情報も別途削除します。取得時点の違いやリビジョン不明を考慮し、GitHub の状態でローカルの検出を自動的に閉じることはありません。
+**Issue を取得** を使う場合は、対象リポジトリの Issues に読み取り権限を付けます。未完了の Issue を新しい順に表示し、PR は含めません。初回は一覧を記録し、次回から前回の取得成功以降に新しく起票されたものを「新着」と表示します。自動通知はありません。失敗しても前回の一覧を残します。番号、題名、起票日時、新着の印は端末の DB に平文で保存します。本文・投稿者・コメントは保存しません。
+
+対象の owner/repository を選びます。登録だけでは通信しません。そのリポジトリに限定した短期の fine-grained PAT を取得のたびに入力します。接続確認には Metadata、SPDX SBOM には Contents、アラートには Dependabot alerts の読み取り権限を必要な分だけ付けます。api.github.com へはトークンと対象のリポジトリ・取得条件を送ります。アプリはトークンを保存しません。ブラウザーのパスワード保存は避けてください。**無効にする** で以後の取得を止め、履歴は保持します。GitHub の Developer settings でトークンを失効させ、ブラウザーに保存した資格情報も別途削除します。取得時点の違いやリビジョン不明を考慮し、GitHub の状態でローカルの検出を自動的に閉じることはありません。
 
 ## バックアップ・更新・削除
 

@@ -29,6 +29,8 @@ cp web/public/build/manifest.json "$app/public/build/"
 cp web/public/build/assets/*.js web/public/build/assets/*.css "$app/public/build/assets/"
 cp LICENSE README.md README.ja.md "$app/"
 node scripts/release/notices.mjs "$app/licenses" "$target"
+# Our binary releases use rustup with rust-docs. Other toolchains package docs separately.
+cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$app/licenses/RUST-LIBRARY.html"
 if LC_ALL=C grep -aFrl -e "$HOME/" -e '/Users/' -e '/private/var/folders/' -e 'BEGIN PRIVATE KEY' "$app"; then
   echo 'Potential build path or credential in staged files' >&2
   exit 1

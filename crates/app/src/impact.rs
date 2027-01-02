@@ -195,6 +195,7 @@ impl Report {
                 let failed = history.failure.is_some();
                 let scope = format!("GitHub · {}", repo.slug.name());
                 match data {
+                    Data::Issues(_) => continue,
                     Data::Alerts(alerts) => {
                         for a in alerts {
                             self.product(&a.ecosystem, &a.name).add(

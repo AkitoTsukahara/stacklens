@@ -52,12 +52,12 @@ pub async fn update(request: Request) -> laravel::Result<Redirect> {
                 SqliteLog::open(&path?)?.disable(id)?;
                 Ok("Access disabled. Saved results retained.")
             }
-            "sbom" | "alerts" => {
+            "sbom" | "alerts" | "issues" => {
                 let client = GitHub::new(token)?;
-                let source = if action == "sbom" {
-                    Source::Sbom
-                } else {
-                    Source::Alerts
+                let source = match action.as_str() {
+                    "sbom" => Source::Sbom,
+                    "issues" => Source::Issues,
+                    _ => Source::Alerts,
                 };
                 let id = id()?;
                 let mut db = SqliteLog::open(&path?)?;
@@ -84,13 +84,15 @@ pub fn props(log: &SqliteLog) -> github::Result<Vec<Value>> {
     log.repositories()?.into_iter().map(|r|{
         let sbom=history(log.history(r.id,Source::Sbom)?);
         let alerts=history(log.history(r.id,Source::Alerts)?);
-        Ok(json!({"id":r.id.to_string(),"name":r.slug.name(),"active":r.active,"sbom":sbom,"alerts":alerts}))
+        let issues=history(log.history(r.id,Source::Issues)?);
+        Ok(json!({"issues":issues,"id":r.id.to_string(),"name":r.slug.name(),"active":r.active,"sbom":sbom,"alerts":alerts}))
     }).collect()
 }
 fn history(h: History) -> Value {
     let success = h.last.as_ref().map(|(at, _)| at);
     let rows=h.last.as_ref().map(|(_,data)|match data{
         Data::Sbom(items)=>items.iter().map(|p|json!({"key":p.key,"ecosystem":p.ecosystem,"name":p.name,"version":p.version})).collect::<Vec<_>>(),
+        Data::Issues(items)=>items.iter().map(|i|json!({"number":i.number,"title":i.title,"createdAt":i.created_at,"isNew":i.is_new})).collect(),
         Data::Alerts(items)=>items.iter().map(|a|json!({"number":a.number,"manifest":a.manifest,"ecosystem":a.ecosystem,"name":a.name,"ids":a.ids,"state":a.state})).collect(),
     });
     json!({"attempted":h.attempted,"error":h.failure.map(message),"success":success,"rows":rows})

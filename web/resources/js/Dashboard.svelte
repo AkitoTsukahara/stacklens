@@ -190,6 +190,9 @@
     return runtime < 0 ? null : 'runtime-' + runtime
   }
 
+  const newIssues = $derived((repositories ?? []).reduce((count,repo) =>
+    count + (repo.active && !repo.issues.error ? repo.issues.rows?.filter(issue=>issue.isNew).length ?? 0 : 0), 0))
+
   function reveal(id: string) {
     const target = document.getElementById(id)
     if (!target) return
@@ -363,6 +366,9 @@
       {scanning ? tr('Scanning…') : tr('Scan this Mac')}
     </button>
   </div>
+  {#if newIssues}
+    <button type="button" class="review" onclick={()=>reveal('github')}>{tr('New GitHub issues at last fetch')} · {newIssues}</button>
+  {/if}
   <details class="privacy">
     <summary>{tr('What does StackLens scan and share?')}</summary>
     <p>{tr('Device scans check macOS, Homebrew, Composer and global npm locations, including configured paths. Projects are scanned separately in folders you select. StackLens never runs the tools or scripts it finds.')}</p>
@@ -791,11 +797,13 @@
   nav select { min-width: 0; margin: 0; padding: .5rem; }
   .language { background: white; color: #006859; border: 1px solid #92bdb3; white-space: nowrap; }
   @media(max-width: 44rem) {
+    :global(html) { scroll-padding-top: 8rem; }
+    header { flex-wrap: wrap; }
     nav { order: 1; width: 100%; }
     nav select { flex: 1; }
     .language { margin-left: auto; }
   }
-  .language, nav button { padding: .5rem .8rem; }
+  .language, nav button { white-space: nowrap; padding: .5rem .8rem; }
   .review { margin-top: .4rem; font-size: .85rem; padding: .4rem .8rem; }
   @media (max-width: 40rem) {
     header span { display: none; }

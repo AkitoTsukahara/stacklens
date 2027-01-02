@@ -1,7 +1,7 @@
 // Ship the upstream license texts, including alternative licenses and notices.
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
-import { readFileSync, readdirSync, statSync, copyFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 
 const [destination, target] = process.argv.slice(2)
 const metadata = JSON.parse(execFileSync('cargo', [
@@ -38,5 +38,3 @@ for (const [key,p] of Object.entries(lock.packages)) {
   include(key.split('node_modules/').at(-1),p.version,p.license,join('web',key))
 }
 writeFileSync(join(destination,'THIRD-PARTY.txt'),lines.join('\n'))
-const sysroot=execFileSync('rustc',['--print','sysroot'],{encoding:'utf8'}).trim()
-copyFileSync(join(sysroot,'share/doc/rust/COPYRIGHT-library.html'),join(destination,'RUST-LIBRARY.html'))

@@ -15,15 +15,27 @@ export async function checkGitHub({post,dashboard,send,file,db,logs}){
   assert.equal(repo.active,true)
   await request('verify',repo.id)
   assert.match((await dashboard()).githubMessage,/token/)
+  assert.equal(repo.issues.rows,null)
+  for(const headers of [{host:'other'}, {origin:'https://other.test'}, {'x-xsrf-token':'bad'}]){
+    assert.equal((await request('issues',repo.id,headers)).status,403)
+  }
+  await request('issues',repo.id)
+  assert.match((await dashboard()).githubMessage,/token/)
   await request('disable',repo.id)
   await request('verify',repo.id,{authorization:'Bearer '+token})
-  for(const action of ['alerts','sbom']) await request(action,repo.id,{authorization:'Bearer '+token})
+  for(const action of ['alerts','sbom','issues']) await request(action,repo.id,{authorization:'Bearer '+token})
   assert.equal(db.prepare('SELECT COUNT(*) n FROM github_history').get().n,0)
   const record=db.prepare('INSERT INTO github_history(repo,source,at,failure,payload) VALUES(?,?,?,?,?)')
   record.run(repo.id,'sbom',10,null,JSON.stringify([['SPDXRef-lib','npm','@org/lib','1.0.0']]))
   record.run(repo.id,'alerts',11,null,JSON.stringify([[5,'package-lock.json','npm','@org/lib',['GHSA-b','CVE-2026-1001'],'fixed']]))
   record.run(repo.id,'sbom',12,'permission',null)
+  const title='問い合わせ <表示用> & example'
+  record.run(repo.id,'issues',13,null,JSON.stringify([[12,title,12,true]]))
+  record.run(repo.id,'issues',14,'permission',null)
   const disabled=await dashboard()
+  assert.deepEqual(disabled.repositories[0].issues.rows,[{number:12,title,createdAt:12,isNew:true}])
+  assert.match(disabled.repositories[0].issues.error,/denied/)
+  assert.ok(!(await send('/')).body.includes('<表示用>'))
   assert.equal(disabled.repositories[0].sbom.rows[0].name,'@org/lib')
   assert.equal(disabled.repositories[0].sbom.success,10)
   assert.match(disabled.repositories[0].sbom.error,/denied/)
@@ -41,6 +53,7 @@ export async function checkGitHub({post,dashboard,send,file,db,logs}){
   assert.match(disabled.githubMessage,/active repository/)
   const sbom=await send('/sbom?scan=1')
   assert.equal(sbom.status,200)
+  assert.ok(!sbom.body.includes("問い合わせ"))
   for(const output of [readFileSync(file),JSON.stringify(disabled),logs(),sbom.body]){
     assert.equal(output.includes(token),false)
   }

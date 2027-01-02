@@ -4,15 +4,17 @@ StackLens is a local-first security dashboard for developers. Its goal is to hel
 
 [Website (Japanese)](https://akitotsukahara.github.io/stacklens/) · [Privacy policy (Japanese)](https://akitotsukahara.github.io/stacklens/privacy.html) · [Security policy](https://github.com/AkitoTsukahara/stacklens/security/policy) · [日本語](README.ja.md) · [Product design (Japanese)](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
 
-## Install v0.1.5
+StackLens starts in Japanese for Japanese browsers and English otherwise. Select **日本語** or **English** in the header. The preference stays in this browser, or on the current page if storage is blocked.
 
-For a single trusted user on macOS 15 or 26, Intel (x86_64) or Apple Silicon (arm64). Open Terminal in native mode, outside Rosetta. No administrator account, developer tools, GitHub account or background service required. Use a new, empty folder and the [official release](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.5). Use the CPU archive, not GitHub's automatic source download.
+## Install v0.1.6
+
+For a single trusted user on macOS 15 or 26, Intel (x86_64) or Apple Silicon (arm64). Open Terminal in native mode, outside Rosetta. No administrator account, developer tools, GitHub account or background service required. Use a new, empty folder and the [official release](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.6). Use the CPU archive, not GitHub's automatic source download.
 
 **Trust and availability.** The binary has an ad hoc signature. There is no Apple Developer ID signature or notarization. Gatekeeper or device policy may prevent startup. If blocked, stop and keep security protections enabled. See [Apple's guidance](https://support.apple.com/en-us/102445).
 
 ### Homebrew
 
-Review the [tap formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) before trusting it. Skip the trust line only if your Homebrew lacks that command. When upgrading from v0.1.0 through v0.1.4, stop the old server and back up all of `~/Library/Application Support/StackLens` first. Both methods share the same key and history.
+Review the [tap formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) before trusting it. Skip the trust line only if your Homebrew lacks that command. When upgrading from v0.1.0 through v0.1.5, stop the old server and back up all of `~/Library/Application Support/StackLens` first. Both methods share the same key and history.
 
 ~~~sh
 brew tap akitotsukahara/stacklens
@@ -28,8 +30,8 @@ Open [127.0.0.1:8000](http://127.0.0.1:8000/). Stop with Ctrl+C. Next time run `
 
 ~~~sh
 arch=$(uname -m)
-archive="stacklens-0.1.5-macos-$arch.tar.gz"
-base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.5"
+archive="stacklens-0.1.6-macos-$arch.tar.gz"
+base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.6"
 curl -fLO --proto '=https' --proto-redir '=https' "$base/$archive" &&
 curl -fLO --proto '=https' --proto-redir '=https' "$base/SHA256SUMS" &&
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
@@ -44,7 +46,7 @@ gh attestation verify "$archive" --repo AkitoTsukahara/stacklens \
 
 ~~~sh
 tar -xzf "$archive" &&
-cd "stacklens-0.1.5-macos-$arch" &&
+cd "stacklens-0.1.6-macos-$arch" &&
 ./stacklens --version &&
 ./stacklens
 ~~~
@@ -71,6 +73,8 @@ If a decision is rejected, its draft stays on the current page. Copy any notes y
 ## Optional GitHub access
 
 Select only the desired owner/repository. Selection alone sends nothing. For each explicit read enter a short-lived fine-grained token restricted to that repository. Grant read-only Metadata for access verification, Contents for an SPDX SBOM and Dependabot alerts for alerts, only as needed. Only the selected repository and request parameters go to api.github.com with that token. The app does not persist it. Decline password saving. Disable stops further reads and retains history. Revoke the token in GitHub Developer settings and remove any saved browser credentials separately. GitHub snapshots can have unknown revisions and different timestamps. A remote status never closes a local finding.
+
+**Fetch issues** requires read-only Issues permission. It lists open issues, excluding pull requests. The first successful fetch establishes a baseline. Later successful fetches highlight issues opened since the previous success. A failed refresh keeps the previous snapshot. Refresh manually to check for new requests. Numbers, titles and opening times are stored locally in plain text. Bodies, authors and comments are not saved.
 
 ## Backup, upgrade and remove
 

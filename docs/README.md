@@ -261,8 +261,11 @@ v0.1.5 以降に同期した OSV の CVSS v3.0・3.1 基本ベクトルを [FIRS
 | [Verify access](https://docs.github.com/en/rest/repos/repos#get-a-repository) | Metadata。対象名のみ確認 |
 | [SBOM](https://docs.github.com/en/rest/dependency-graph/sboms#export-a-software-bill-of-materials-sbom-for-a-repository) | Contents |
 | [アラート](https://docs.github.com/en/rest/dependabot/alerts#list-dependabot-alerts-for-a-repository) | Dependabot alerts |
+| [Issue を取得](https://docs.github.com/en/rest/issues/issues#list-repository-issues) | Issues |
 
 必要な操作の権限だけを付ける。操作ごとに入力し、ローカルの Authorization ヘッダーから受け取り、固定ホスト api.github.com への GET でのみ使用する。curl の標準入力を使用し、引数・環境変数・DB・セッション・ログ・Inertia props・SBOM に残さない。リダイレクトは追わない。ブラウザーのパスワード保存は避ける。Disable で再取得を止め、過去の観測は残す。トークン自体の失効は GitHub の Developer settings で行う。401 は認証エラー、403 は権限や制限、404 は非公開・権限や機能の不明も含む。失敗時もローカルの操作を継続できる。
+
+「Issue を取得」は state=open の一覧を起票日時の降順で読み、pull_request を含む行を除く。1 ページ 100 件（PR を含む）、最大 100 ページ。次のページ番号だけを検証し、同じリポジトリの固定 URL を組み立て直す。途中で失敗した場合は直前の完全な一覧を保持する。番号、題名、起票日時、新着の印を既存の github_history に情報源 issues として保存する。初回は新着扱いせず、前回成功時の取得開始日時以降の起票で、前回の一覧になかったものを次の成功まで新着とする。連携停止中はホームに集計しない。コメントやクローズ済みの問い合わせは追跡しない。SBOM と影響判定の入力にも使わない。
 
 Fetch SBOM は Dependency Graph の SPDX 2.x からパッケージ識別子・名前・版・エコシステムを取り込む。Fetch alerts は Dependabot の状態を限定せず、番号・マニフェスト・パッケージ・GHSA/CVE・状態から参照先を組み立てる。各応答 16 MiB、アラート 100 件 × 100 ページまで。次ページは Link の after カーソルだけを固定 URL に付ける。通信失敗・上限超過では部分結果を採用しない。無効化が明示された場合は区別し、権限など原因が不明なら未確認。情報源別に取得履歴と最後の成功を保持する。どちらも取得開始時刻を記録し、対象コミットは不明とする。GitHub の状態変更やローカルの判断の自動変更は行わない。
 
@@ -289,3 +292,9 @@ Package checks はグローバル環境と登録中のプロジェクトが対�
 ### プライバシーとセキュリティのポリシーの保守
 
 [プライバシーポリシー](../site/privacy.html) と [セキュリティポリシー](../site/security.html) の HTML と表示用の CSS・SVG を [Web 層](../web/src/policies.rs) でビルド時に同梱する。外部リンク以外は相対パスを使い、配布物と Pages で同じ内容を表示する。アプリでは Dashboard から開ける固定の GET 経路に限定し、通常の Host・Origin 検証を維持する。[非公開報告窓口](../SECURITY.md) の有効性も配布前に確認する。収集対象、保存・削除方法、通信先や送信内容を変える場合は、同じ PR で対象版、変更内容、日英の案内と Dashboard のオフライン説明を確認する。アプリから公開サイトの本文を自動取得しない。外部リンクを開く操作と、スキャン・照合を区別する。サイトの公開ファイル、リンク、公開フィードのホスト名は `node --test scripts/site.test.mjs` で確認する。
+
+## 画面の言語
+
+Web 層の [言語設定](../web/resources/js/i18n.svelte.ts) がブラウザーの言語と利用者の選択を読みます。手動選択時にブラウザーの同一オリジンの localStorage に `stacklens.language`（ja / en）だけを保存し、保存できなくても画面内では切り替えられます。ポリシー本文は日本語です。
+
+固定ラベルには `tr`、既知の状態・エラー表示には `describe` と [辞書](../web/resources/js/ja.ts) を使います。未登録の状態は原文のまま表示します。判定、送信値、パッケージ名、パス、入力内容には翻訳を適用しません。辞書とテンプレートは `npm run check`、切り替え時の状態保持と通信の有無は `node --test tests/browser.mjs` で検証します。

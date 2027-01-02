@@ -2,7 +2,8 @@
   type History<T> = {attempted:number | null, success:number | null, error:string | null, rows:T[] | null}
   type Package = {key:string, ecosystem:string, name:string, version:string | null}
   type Alert = {number:number, manifest:string, ecosystem:string, name:string, ids:string[], state:string}
-  export type Repo = {id:string, name:string, active:boolean, sbom:History<Package>, alerts:History<Alert>}
+  type Issue = {number:number, title:string, createdAt:number, isNew:boolean}
+  export type Repo = {issues:History<Issue>, id:string, name:string, active:boolean, sbom:History<Package>, alerts:History<Alert>}
 </script>
 <script lang="ts">
   import { tr, describe, language } from './i18n.svelte'
@@ -10,6 +11,7 @@
   let { repositories, githubMessage }: {repositories:Repo[] | null, githubMessage:string | null} = $props()
   let name = $state('')
   let busy = $state(false)
+  let limits = $state<Record<string,number>>({})
   function change(action:string,value:string,form?:HTMLFormElement) {
     if (busy) return
     const token = form?.querySelector('input')?.value
@@ -40,6 +42,8 @@
   {#if githubMessage}<p role="status">{describe(githubMessage)}</p>{/if}
   {#if !repositories}<p role="alert">{tr('Could not read GitHub history.')}</p>{/if}
   {#each repositories ?? [] as repo}
+    {@const fresh = repo.issues.rows?.filter(i=>i.isNew).length ?? 0}
+    {@const limit = limits[repo.id] ?? 25}
     <article>
       <strong>{repo.name}</strong>
       {#if repo.active}
@@ -52,11 +56,45 @@
           <button disabled={busy} value="verify">{tr('Verify access')}</button>
           <button disabled={busy} value="sbom">{tr('Fetch SBOM')}</button>
           <button disabled={busy} value="alerts">{tr('Fetch alerts')}</button>
+          <button disabled={busy} value="issues">{tr('Fetch issues')}</button>
+          <small>{tr('Issue titles are saved on this Mac. Read-only Issues access is required. Updates are manual.')}</small>
         </form>
       {:else}
         <small>{tr('Disabled')}</small>
         <button disabled={busy} onclick={()=>change('enable',repo.name)}>{tr('Select again')}</button>
       {/if}
+      <details class="issues">
+        <summary>
+          {tr('Open issues')} · {repo.issues.rows?.length ?? tr('Not fetched')}
+          {#if fresh}<strong>{tr('New')} {fresh}</strong>{/if}
+          {#if repo.issues.error}{tr('· Sync failed')}{/if}
+        </summary>
+        {#if repo.issues.error}
+          <p role="alert">{describe(repo.issues.error)}
+            {#if repo.issues.rows}{tr('Showing the last successful result.')}{/if}
+          </p>
+        {/if}
+        {#if repo.issues.success !== null}
+          <small>{tr('Last success ·')} {new Date(repo.issues.success*1000).toLocaleString(language.code)}</small>
+          <p>{tr('New since the previous successful fetch. Pull requests are excluded.')}</p>
+        {/if}
+        {#if repo.issues.rows}
+          <ul>
+            {#each repo.issues.rows.slice(0,limit) as issue}
+              <li>
+                <a href={'https://github.com/'+repo.name+'/issues/'+issue.number} target="_blank" rel="noreferrer">#{issue.number} <bdi>{issue.title}</bdi></a>
+                {#if issue.isNew}<strong>{tr('New')}</strong>{/if}
+                <small>{tr('Opened')} · {new Date(issue.createdAt*1000).toLocaleString(language.code)}</small>
+              </li>
+            {:else}
+              <li>{tr('No open issues in this snapshot.')}</li>
+            {/each}
+          </ul>
+          {#if repo.issues.rows.length > limit}
+            <button onclick={()=>limits[repo.id]=limit+25}>{tr('Show more issues')}</button>
+          {/if}
+        {/if}
+      </details>
       <details>
         <summary>{tr('Dependency graph · SPDX SBOM')} {repo.sbom.rows ? '· ' + repo.sbom.rows.length : ''} {repo.sbom.error ? tr('· Sync failed') : ''}</summary>
         {@render status(repo.sbom)}
@@ -81,6 +119,12 @@
 </section>
 <style>
   section {overflow-wrap:anywhere}
+  small {display:block;color:#526574;margin-top:.3rem}
+  .issues strong {display:inline-block;padding:.05rem .45rem;border-radius:.35rem;background:#d7f4e8;color:#005747}
+  .issues ul {list-style:none;padding:0}
+  .issues li {padding:.6rem 0;border-top:1px solid #dce4ec}
+  .issues a {color:#005c56}
+  .issues summary {cursor:pointer}
   article {margin-block:1rem}
   input {padding:.5rem;max-width:90%}
   form {margin-top:.5rem}

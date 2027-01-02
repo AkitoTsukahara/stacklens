@@ -1,4 +1,4 @@
-use super::{GitHub, ReadApi};
+use super::{GitHub, Next, ReadApi};
 use serde_json::Value;
 use stacklens_app::github::{
     Failure::{self, Invalid},
@@ -14,6 +14,7 @@ impl Fetch for GitHub {
 }
 fn fetch(api: &impl ReadApi, repo: &Slug, source: Source) -> Result<Data> {
     match source {
+        Source::Issues => issues(api, repo),
         Source::Sbom => {
             let response = api.get(repo, "/dependency-graph/sbom")?;
             sbom(repo, &response.body["sbom"])
@@ -36,6 +37,9 @@ fn fetch(api: &impl ReadApi, repo: &Slug, source: Source) -> Result<Data> {
                 let Some(cursor) = page.next else {
                     return Ok(Data::Alerts(alerts.into_values().collect()));
                 };
+                let Next::After(cursor) = cursor else {
+                    return Err(Invalid);
+                };
                 if !seen.insert(cursor.clone()) {
                     return Err(Invalid);
                 }
@@ -45,8 +49,73 @@ fn fetch(api: &impl ReadApi, repo: &Slug, source: Source) -> Result<Data> {
         }
     }
 }
-// Only copy an opaque cursor, never follow server-provided URLs.
-pub(super) fn next(headers: &str) -> Result<Option<String>> {
+fn issues(api: &impl ReadApi, repo: &Slug) -> Result<Data> {
+    let mut items = BTreeMap::new();
+    for page in 1..=100 {
+        let path =
+            format!("/issues?state=open&sort=created&direction=desc&per_page=100&page={page}");
+        let response = api.get(repo, &path)?;
+        for row in response
+            .body
+            .as_array()
+            .filter(|a| a.len() <= 100)
+            .ok_or(Invalid)?
+        {
+            // GitHub's issues endpoint also returns pull requests.
+            if row.get("pull_request").is_some() {
+                continue;
+            }
+            let number = row["number"].as_i64().filter(|n| *n > 0).ok_or(Invalid)?;
+            let title = row["title"]
+                .as_str()
+                .filter(|t| !t.trim().is_empty() && t.len() <= 4096)
+                .ok_or(Invalid)?;
+            if row["state"] != "open" {
+                return Err(Invalid);
+            }
+            let created_at = timestamp(row["created_at"].as_str().ok_or(Invalid)?)?;
+            items.entry(number).or_insert_with(|| Issue {
+                number,
+                title: title.into(),
+                created_at,
+                is_new: false,
+            });
+        }
+        match response.next {
+            None => {
+                let mut issues: Vec<_> = items.into_values().collect();
+                issues.sort_by_key(|i| std::cmp::Reverse((i.created_at, i.number)));
+                return Ok(Data::Issues(issues));
+            }
+            Some(Next::Page(n)) if n == page + 1 => (),
+            _ => return Err(Invalid),
+        }
+    }
+    Err(Failure::Limit)
+}
+
+// GitHub REST timestamps have UTC seconds precision.
+fn timestamp(raw: &str) -> Result<i64> {
+    let (date, time) = raw.split_once('T').ok_or(Invalid)?;
+    let day = stacklens_domain::support::Date::parse(date).ok_or(Invalid)?;
+    let mut parts = time.strip_suffix('Z').ok_or(Invalid)?.split(':');
+    let mut part = |max| {
+        parts
+            .next()
+            .filter(|s| s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|s| s.parse::<i64>().ok())
+            .filter(|n| *n < max)
+            .ok_or(Invalid)
+    };
+    let seconds = part(24)? * 3600 + part(60)? * 60 + part(60)?;
+    if parts.next().is_some() {
+        return Err(Invalid);
+    }
+    Ok(day.midnight_utc() + seconds)
+}
+
+// Only copy a page number or opaque cursor, never follow server-provided URLs.
+pub(super) fn next(headers: &str) -> Result<Option<Next>> {
     for line in headers.lines() {
         let Some((header, value)) = line.split_once(':') else {
             continue;
@@ -60,6 +129,9 @@ pub(super) fn next(headers: &str) -> Result<Option<String>> {
             }
             let url = link.split_once('>').ok_or(Invalid)?.0;
             let query = url.split_once('?').ok_or(Invalid)?.1;
+            if let Some(number) = query.split('&').find_map(|s| s.strip_prefix("page=")) {
+                return Ok(Some(Next::Page(number.parse().map_err(|_| Invalid)?)));
+            }
             let cursor = query
                 .split('&')
                 .find_map(|s| s.strip_prefix("after="))
@@ -72,7 +144,7 @@ pub(super) fn next(headers: &str) -> Result<Option<String>> {
             {
                 return Err(Invalid);
             }
-            return Ok(Some(cursor.to_owned()));
+            return Ok(Some(Next::After(cursor.to_owned())));
         }
     }
     Ok(None)
@@ -201,6 +273,8 @@ mod tests {
             assert!(matches!(
                 path,
                 "/dependency-graph/sbom"
+                    | "/issues?state=open&sort=created&direction=desc&per_page=100&page=1"
+                    | "/issues?state=open&sort=created&direction=desc&per_page=100&page=2"
                     | "/dependabot/alerts?per_page=100"
                     | "/dependabot/alerts?per_page=100&after=abc"
             ));
@@ -215,7 +289,7 @@ mod tests {
     fn page(body: Value, next: Option<&str>) -> Result<Response> {
         Ok(Response {
             body,
-            next: next.map(str::to_owned),
+            next: next.map(|s| Next::After(s.to_owned())),
         })
     }
     #[test]
@@ -273,12 +347,94 @@ mod tests {
         );
     }
     #[test]
+    fn open_issues_keep_only_display_fields_and_retain_previous_success_on_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("db");
+        let mut db = SqliteLog::open(&path).unwrap();
+        db.enable(&Slug::parse("org/sample").unwrap()).unwrap();
+        let issue = |n, date| {
+            json!({"number":n,"title":"注文の確認 <例>","state":"open","created_at":date,
+            "body":"omit-body","user":{"login":"omit-author"}})
+        };
+        let older = issue(3, "1970-01-01T00:01:00Z");
+        let newer = issue(6, "1970-01-01T00:02:00Z");
+        let page_two = |body| {
+            Ok(Response {
+                body,
+                next: next(
+                    r#"Link: <https://elsewhere.example/?page=2&per_page=100>; rel="next""#,
+                )?,
+            })
+        };
+        let client = Mock(RefCell::new(vec![
+            page(json!([older]), None),
+            page_two(json!([newer,{"pull_request":{},"number":5}])),
+            page(json!([newer, older]), None),
+            page_two(json!([])),
+            Err(Failure::Permission),
+            page(json!([{"number":7}]), None),
+            page(json!([]), None),
+        ]));
+        let run = |db: &mut SqliteLog, at| sync(db, &client, 1, Source::Issues, at);
+        run(&mut db, 100).unwrap();
+        let Some((100, Data::Issues(first))) = db.history(1, Source::Issues).unwrap().last else {
+            panic!()
+        };
+        assert!(!first[0].is_new);
+        run(&mut db, 130).unwrap();
+        assert_eq!(run(&mut db, 140), Err(Failure::Permission));
+        assert_eq!(run(&mut db, 150), Err(Invalid));
+        drop(db);
+        assert!(
+            !std::fs::read(&path)
+                .unwrap()
+                .windows(5)
+                .any(|b| b == b"omit-")
+        );
+        let mut db = SqliteLog::open(&path).unwrap();
+        let history = db.history(1, Source::Issues).unwrap();
+        assert_eq!(history.failure, Some(Invalid));
+        let Some((130, Data::Issues(rows))) = history.last else {
+            panic!()
+        };
+        assert_eq!(
+            rows.iter()
+                .map(|i| (i.number, i.is_new))
+                .collect::<Vec<_>>(),
+            [(6, true), (3, false)]
+        );
+        assert_eq!(rows[0].title, "注文の確認 <例>");
+        db.disable(1).unwrap();
+        assert_eq!(run(&mut db, 160), Err(Failure::Inactive));
+        db.enable(&Slug::parse("org/sample").unwrap()).unwrap();
+        run(&mut db, 170).unwrap();
+        assert_eq!(
+            db.history(1, Source::Issues).unwrap().last,
+            Some((170, Data::Issues(vec![])))
+        );
+    }
+
+    #[test]
+    fn issue_pages_and_creation_dates_are_bounded() {
+        assert_eq!(timestamp("1970-01-02T01:02:03Z"), Ok(90123));
+        for date in ["2026-02-29T10:00:00Z", "2026-03-12T24:00:00Z", "invalid"] {
+            assert_eq!(timestamp(date), Err(Invalid));
+        }
+        let repo = Slug::parse("org/sample").unwrap();
+        for next in [Next::Page(1), Next::Page(3), Next::After("abc".into())] {
+            let mock = Mock(RefCell::new(vec![Ok(Response {
+                body: json!([]),
+                next: Some(next),
+            })]));
+            assert_eq!(fetch(&mock, &repo, Source::Issues), Err(Invalid));
+        }
+    }
+
+    #[test]
     fn validates_cursor_and_distinguishes_disabled() {
         assert_eq!(
-            next("Link: <https://elsewhere.example/?after=abc>; rel=\"next\"")
-                .unwrap()
-                .as_deref(),
-            Some("abc")
+            next("Link: <https://elsewhere.example/?after=abc>; rel=\"next\"").unwrap(),
+            Some(Next::After("abc".into()))
         );
         assert!(next("Link: <https://elsewhere.example/>; rel=\"next\"").is_err());
         assert_eq!(

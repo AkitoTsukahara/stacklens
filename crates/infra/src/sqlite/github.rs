@@ -52,6 +52,10 @@ fn serialize(data: &Data) -> String {
             .iter()
             .map(|p| json!([p.key, p.ecosystem, p.name, p.version]))
             .collect(),
+        Data::Issues(items) => items
+            .iter()
+            .map(|i| json!([i.number, i.title, i.created_at, i.is_new]))
+            .collect(),
         Data::Alerts(items) => items
             .iter()
             .map(|a| json!([a.number, a.manifest, a.ecosystem, a.name, a.ids, a.state]))
@@ -72,6 +76,18 @@ fn deserialize(source: Source, raw: &str) -> Result<Data> {
                     ecosystem,
                     name,
                     version,
+                })
+                .collect(),
+        ),
+        Source::Issues => Data::Issues(
+            serde_json::from_str::<Vec<(i64, String, i64, bool)>>(raw)
+                .map_err(|_| Failure::Storage)?
+                .into_iter()
+                .map(|(number, title, created_at, is_new)| Issue {
+                    number,
+                    title,
+                    created_at,
+                    is_new,
                 })
                 .collect(),
         ),
