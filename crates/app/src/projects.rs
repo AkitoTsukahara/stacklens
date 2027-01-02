@@ -45,7 +45,7 @@ pub trait Projects {
     fn select(&mut self, root: &str) -> Result<()>;
     fn deselect(&mut self, id: i64) -> Result<()>;
     fn append(&mut self, id: i64, snapshot: Snapshot) -> Result<()>;
-    fn latest(&self, id: i64) -> Result<Option<Snapshot>>;
+    fn latest(&self, id: i64) -> Result<Option<(i64, Snapshot)>>;
 }
 pub trait WorkingTree {
     fn observe(&self, root: &str, at: i64) -> Snapshot;
@@ -96,7 +96,7 @@ mod tests {
             assert_eq!((id, s.at), (2, 9));
             Err(HistoryError)
         }
-        fn latest(&self, _: i64) -> Result<Option<Snapshot>> {
+        fn latest(&self, _: i64) -> Result<Option<(i64, Snapshot)>> {
             unreachable!()
         }
     }

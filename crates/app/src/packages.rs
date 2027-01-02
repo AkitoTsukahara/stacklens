@@ -46,6 +46,8 @@ pub struct Check<'a> {
 }
 
 pub struct Target {
+    pub scan: Option<i64>,
+    pub project: Option<i64>,
     pub manager: Manager,
     pub name: String,
     pub version: Option<String>,
@@ -69,6 +71,8 @@ pub fn targets(
                 } = &asset.installation
                 {
                     result.push(Target {
+                        scan: Some(d.os.latest.id),
+                        project: None,
                         manager: *manager,
                         name: asset.name.clone(),
                         version: asset.version.clone(),
@@ -83,7 +87,7 @@ pub fn targets(
         }
     }
     for project in log.projects()? {
-        let Some(scan) = log.latest(project.id)? else {
+        let Some((id, scan)) = log.latest(project.id)? else {
             continue;
         };
         for lock in scan.locks {
@@ -95,6 +99,8 @@ pub fn targets(
             for p in lock.packages {
                 result.push(Target {
                     manager,
+                    scan: Some(id),
+                    project: Some(project.id),
                     name: p.name,
                     version: p.version,
                     scope: project.root.clone(),
@@ -144,6 +150,8 @@ mod tests {
     #[test]
     fn failed_sync_without_data_is_distinct_from_a_saved_check() {
         let package = Target {
+            scan: Some(1),
+            project: None,
             manager: Manager::Npm,
             name: "example".into(),
             version: Some("1.0.0".into()),

@@ -221,6 +221,8 @@ impl Report {
                             };
                             self.package(
                                 &Target {
+                                    scan: None,
+                                    project: None,
                                     manager,
                                     name: p.name,
                                     version: p.version,

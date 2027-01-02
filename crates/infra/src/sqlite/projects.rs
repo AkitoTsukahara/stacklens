@@ -100,20 +100,23 @@ impl Projects for SqliteLog {
         }
         tx.commit().map_err(|_| HistoryError)
     }
-    fn latest(&self, id: i64) -> Result<Option<Snapshot>> {
+    fn latest(&self, id: i64) -> Result<Option<(i64, Snapshot)>> {
         let query = "SELECT id,at,head FROM project_scans WHERE project=? ORDER BY id DESC LIMIT 1";
         self.0
             .query_row(query, [id], |row| {
                 let scan: i64 = row.get(0)?;
-                Ok(Snapshot {
-                    at: row.get(1)?,
-                    head: match row.get(2)? {
-                        Some(sha) => Ok(sha),
-                        None => Err(revision_issue(&self.0, scan)?),
+                Ok((
+                    scan,
+                    Snapshot {
+                        at: row.get(1)?,
+                        head: match row.get(2)? {
+                            Some(sha) => Ok(sha),
+                            None => Err(revision_issue(&self.0, scan)?),
+                        },
+                        locks: locks(&self.0, scan)?,
+                        selections: selections(&self.0, scan)?,
                     },
-                    locks: locks(&self.0, scan)?,
-                    selections: selections(&self.0, scan)?,
-                })
+                ))
             })
             .optional()
             .map_err(|_| HistoryError)

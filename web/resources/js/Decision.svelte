@@ -3,6 +3,8 @@
     open: 'Open', investigating: 'Investigating', planned: 'Planned',
     accepted: 'Risk accepted', false_positive: 'False positive', done: 'Done'
   } as const
+  export type PackageIdentity = {source:string,scope:string,position:string,name:string,version:string}
+  export type PackageEntry = Omit<Entry,'path'> & PackageIdentity
   export type Draft = Pick<Entry, 'path' | 'advisory' | 'scan' | 'generation' | 'status' | 'reason' | 'review'>
   export type Entry = {
     scan: string, generation: string, path: string, advisory: string,
@@ -13,9 +15,10 @@
 <script lang="ts">
   import { router } from '@inertiajs/svelte'
   import { untrack } from 'svelte'
-  let { scan, generation, path, advisory, latest, onRejected }: {
+  let { scan, generation, path, advisory, latest, onRejected, dependency }: {
+    dependency?: PackageIdentity
     onRejected: (draft: Draft, message: string) => void
-    scan: string, generation: string, path: string, advisory: string, latest?: Entry
+    scan: string, generation: string, path: string, advisory: string, latest?: Omit<Entry,'path'>
   } = $props()
   const initial = untrack(() => latest?.scan === scan && latest.generation === generation ? latest : undefined)
   let status = $state<keyof typeof labels | ''>(initial?.status ?? '')
@@ -33,7 +36,8 @@
     saving = true
     feedback = ''
     const draft = { scan, generation, path, advisory, status, reason, review: deadline }
-    router.post('/decisions', draft, {
+    const payload = dependency ? {...dependency,scan,generation,advisory,status,reason,review:deadline} : draft
+    router.post(dependency ? '/package-decisions' : '/decisions', payload, {
       preserveScroll: true,
       onSuccess: page => {
         feedback = String(page.props.decisionMessage ?? '')
@@ -45,9 +49,12 @@
 </script>
 
 <details>
-  <summary>Decision · {labels[latest?.status ?? 'open']}{latest?.due ? ' · Review due' : ''}</summary>
+  <summary>Decision · {latest ? labels[latest.status] : 'Not recorded'}{latest?.due ? ' · Review due' : ''}</summary>
   <p>{advisory} · {path}</p>
   {#if latest}
+    {#if latest.scan !== scan || latest.generation !== generation}
+      <p>Previous observation · Scan #{latest.scan} · Generation {latest.generation}. Review the current evidence before saving.</p>
+    {/if}
     <p>{latest.reason}{latest.review ? ' · Review ' + latest.review : ''}</p>
   {/if}
   <form onsubmit={submit}>

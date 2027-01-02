@@ -3,6 +3,7 @@ mod checkpoints;
 mod collections;
 mod decisions;
 mod github;
+mod package_decisions;
 mod projects;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
 use stacklens_app::collection::Collection;
@@ -30,6 +31,8 @@ impl SqliteLog {
             .map_err(|_| HistoryError)?;
         tx.execute_batch(github::SCHEMA).map_err(|_| HistoryError)?;
         tx.execute_batch(projects::SCHEMA)
+            .map_err(|_| HistoryError)?;
+        tx.execute_batch(package_decisions::SCHEMA)
             .map_err(|_| HistoryError)?;
         tx.execute_batch(decisions::SCHEMA)
             .map_err(|_| HistoryError)?;

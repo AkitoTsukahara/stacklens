@@ -54,6 +54,7 @@ pub fn configure() -> ApplicationBuilder {
                     );
                     router.post("/scans", scan);
                     router.post("/decisions", decisions::save);
+                    router.post("/package-decisions", decisions::save_package);
                     router.post(
                         "/sync/composer",
                         checks::sync::<stacklens_infra::feeds::composer::ComposerFeed>,

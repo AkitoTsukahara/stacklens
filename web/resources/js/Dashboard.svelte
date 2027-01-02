@@ -7,7 +7,7 @@
   import ImpactView, {type Impact} from './Impact.svelte'
   import Projects, { type Project } from './Projects.svelte'
   import Rechecks, { type Recheck } from './Rechecks.svelte'
-  import Decision, { labels, type Entry, type Draft } from './Decision.svelte'
+  import Decision, { labels, type Entry, type PackageEntry, type Draft } from './Decision.svelte'
   import { router } from '@inertiajs/svelte'
 
   type Copy = {
@@ -53,6 +53,7 @@
     }[]
     versions: Record<'brew' | 'phar', string[] | null>
     decisions: Entry[] | null
+    packageDecisions: PackageEntry[] | null
     rechecks: Recheck[] | null
     checkedAt: number
     runtimes: {
@@ -125,12 +126,25 @@
   const lockGaps = $derived(!projects || projects.some(p=>p.active && p.latest?.locks.some(l=>l.incomplete)))
   const incompletePackages = $derived(!checks?.packages || checks.packages.some(p=>!p.inactive && !p.complete))
   const showReview = $derived(checks && (attemptedAt !== null || checks.priorities.length > 0))
-  let selected = $state.raw<{row:number, advisory:string, snapshot:Checks, button:HTMLButtonElement} | null>(null)
-  const chosen = $derived(selected && selected.snapshot===checks ? checks?.packages?.[selected.row] : null)
+  function position(p:PackageCheck | PackageEntry){
+    return JSON.stringify([p.source,p.name,p.scope,p.position])
+  }
+  function observation(p:PackageCheck){
+    return JSON.stringify([position(p),p.version,p.scan,p.generation])
+  }
+  function latestPackage(p:PackageCheck,id:string) {
+    return checks?.packageDecisions?.find(e=>e.advisory===id && position(e)===position(p))
+  }
+  let selected = $state.raw<{key:string, advisory:string, button:HTMLButtonElement} | null>(null)
+  const chosen = $derived(selected ? checks?.packages?.find(p=>!p.inactive && observation(p)===selected?.key) : null)
   const finding = $derived(chosen?.risks.find(r=>r.id===selected?.advisory))
   async function inspect(row:number,advisory:string,button:HTMLButtonElement) {
-    if (!checks) return
-    selected={row,advisory,button,snapshot:checks}
+    const p=checks?.packages?.[row]
+    if (!p) return
+    await inspectPackage(p,advisory,button)
+  }
+  async function inspectPackage(p:PackageCheck,advisory:string,button:HTMLButtonElement) {
+    selected={key:observation(p),advisory,button}
     await tick()
     reveal('dependency-detail')
   }
@@ -246,7 +260,7 @@
   {#if feeds.get(id)?.error}<span class="warning"> · {feeds.get(id)?.error}</span>{/if}
 {/snippet}
 
-{#snippet decisionSummary(entry: Entry | undefined)}
+{#snippet decisionSummary(entry: Omit<Entry,'path'> | undefined)}
   {#if entry}
     <small>Last decision · {labels[entry.status]} · Scan #{entry.scan}
       {#if entry.review}<span class={{warning: entry.due}}> · {entry.due ? 'Review due' : 'Review'} {entry.review} UTC</span>{/if}
@@ -267,7 +281,13 @@
   <li>
     <strong>{item.kind}</strong> · {item.name} {item.advisory ?? ''}
     {#if item.path}<code>{item.path}</code>{/if}
-    {#if item.source === 'composer' && item.advisory}
+    {#if item.package != null && item.advisory && checks?.packages?.[item.package]}
+      {#if checks.packageDecisions === null}
+        <small class="warning">Package decision history unavailable</small>
+      {:else}
+        {@render decisionSummary(latestPackage(checks.packages[item.package],item.advisory))}
+      {/if}
+    {:else if item.source === 'composer' && item.advisory}
       {#if checks?.decisions === null}
         <small class="warning">Decision history unavailable</small>
       {:else}
@@ -306,6 +326,7 @@
       {#if checks}<option value="sources">Public data</option>{/if}
       <option value="composer">Composer</option>
       {#if checks?.rechecks?.length}<option value="rechecks">Recheck history</option>{/if}
+      {#if checks?.packageDecisions?.length}<option value="package-history">Package decisions</option>{/if}
       {#if checks?.decisions?.length}<option value="decisions">Decision history</option>{/if}
       {#if checks?.runtimes.length}<option value="runtimes">Runtime support</option>{/if}
       {#if groups.length}<option value="inventory">Installed packages</option>{/if}
@@ -337,7 +358,7 @@
   <details class="privacy">
     <summary>What does StackLens scan and share?</summary>
     <p>Device scans check macOS, Homebrew, Composer and global npm locations, including configured paths. Projects are scanned separately in folders you select. StackLens never runs the tools or scripts it finds.</p>
-    <p>Scan results stay on this Mac. The developer does not collect or reuse them. Paths, versions and decisions are stored in a plain-text database under <code>~/Library/Application Support/StackLens</code></p>
+    <p>Scan results stay on this Mac. The developer does not collect or reuse them. Paths, versions and decisions (including package notes and review dates) are stored in a plain-text database under <code>~/Library/Application Support/StackLens</code></p>
     <p>Sync contacts the selected public feed without uploading your inventory. Optional GitHub requests send the selected repository and your token to GitHub for that request. Review private package names before sharing an SBOM.</p>
     <p>Use a trusted personal Mac. Other local processes can access the dashboard. Do not forward the port. To report an issue privately, see the security policy.</p>
   </details>
@@ -377,7 +398,18 @@
         <p>{finding.id} · {@render sourceLink(chosen.source,'Source and last sync')}</p>
         <PackageRisk risk={finding} context={checks}/>
         {#if chosen.reason}<p class="warning">Additional ranges could not be evaluated.</p>{/if}
-        <button onclick={backToList}>Back to list</button>
+        {#if checks.packageDecisions === null}
+          <p role="alert">Package decision history unavailable. Saving disabled.</p>
+        {:else if chosen.generation && chosen.scan && chosen.version}
+          {#key JSON.stringify([selected.key,finding.id])}
+            <Decision scan={chosen.scan} generation={chosen.generation} advisory={finding.id}
+              dependency={{source:chosen.source,name:chosen.name,scope:chosen.scope,position:chosen.position,version:chosen.version}}
+              path={[chosen.source,chosen.name,chosen.version,chosen.scope,chosen.position].join(' · ')}
+              onRejected={recover} latest={latestPackage(chosen,finding.id)}/>
+          {/key}
+          {#if checks.packageDecisions?.length}<p><a href="#package-history">Package decisions</a></p>{/if}
+        {/if}
+        <button class="review" onclick={backToList}>Back to list</button>
       </section>
     {/if}
     {#if checks && showReview}
@@ -457,7 +489,7 @@
       {#if checks}<ImpactView impact={checks.impact} />{/if}
       <Projects {projects} {projectError} />
       <GitHub {repositories} {githubMessage} />
-      {#if checks}<Packages bind:this={packageList} context={checks} {projects} packages={checks.packages} />{/if}
+      {#if checks}<Packages inspect={inspectPackage} bind:this={packageList} context={checks} {projects} packages={checks.packages} />{/if}
     </div>
     {#if syncFailed}
       <p role="alert">Could not save the sync attempt. Check database access.</p>
@@ -573,6 +605,23 @@
         <h2 id="rechecks" tabindex="-1">Recheck history</h2>
         <small>{@render sourceLink('composer', 'Composer advisories and last sync')}</small>
         <Rechecks rechecks={checks.rechecks} decisions={checks.decisions} />
+      </section>
+    {/if}
+    {#if checks?.packageDecisions === null}
+      <p role="alert">Package decision history is unreadable.</p>
+    {:else if checks?.packageDecisions?.length}
+      <section>
+        <h2 id="package-history" tabindex="-1">Package decisions</h2>
+        <small>Saved observations, including inactive projects. A decision does not verify a fix.</small>
+        {#each checks.packageDecisions as entry}
+          <article>
+            <strong>{entry.name} {entry.version}</strong> · {entry.source} · {entry.advisory}
+            <code>{entry.scope} · {entry.position}</code>
+            <p>{labels[entry.status]}{entry.reason ? ' · '+entry.reason : ''}</p>
+            {#if entry.review}<p class={{warning:entry.due}}>{entry.due?'Review due':'Review'} {entry.review} UTC</p>{/if}
+            <small>{formatTime(entry.at)} · Scan #{entry.scan} · Generation {entry.generation}</small>
+          </article>
+        {/each}
       </section>
     {/if}
     {#if checks?.decisions === null}

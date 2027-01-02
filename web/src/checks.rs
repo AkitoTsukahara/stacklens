@@ -202,7 +202,7 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
             }).collect::<Vec<_>>();
             let hits = check.hits.iter().map(|a| &a.id).collect::<Vec<_>>();
             rows.push(json!({
-                "source":feed.id,"scope":p.scope,"observed":p.observed,"revision":p.revision,
+                "scan":p.scan.map(|id| id.to_string()),"source":feed.id,"scope":p.scope,"observed":p.observed,"revision":p.revision,
                 "inactive":p.inactive,"position":p.position,"name":p.name,"version":p.version,
                 "complete":reason.is_none(),"reason":reason,"hits":hits,"risks":risks,"generation":feed.generation.map(|v|v.to_string()),"unverified":check.unverified
             }));
@@ -252,6 +252,7 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
     json!({
         "rechecks": rechecks,
         "decisions": crate::decisions::props(log,now),
+        "packageDecisions":crate::decisions::package_props(log,now),
         "packages":packages,"overview":groups,
         "impact":crate::impact::props(impact),
         "sources": [

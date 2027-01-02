@@ -9,7 +9,7 @@
   export type PackageCheck = {
     scope: string, position: string, name: string, version: string | null,
     source: string, observed: number, inactive: boolean, revision: string | null,
-    risks: Risk[], generation: string | null,
+    scan:string, risks: Risk[], generation: string | null,
     complete: boolean, hits: string[], unverified: string[], reason: keyof typeof reasons | null
   }
 </script>
@@ -17,7 +17,8 @@
   import { tick } from 'svelte'
   import type { Project } from './Projects.svelte'
   import PackageRisk, {type Risk, type Context} from './PackageRisk.svelte'
-  let { packages, projects, context }: { context: Context, projects: Project[] | null, packages: PackageCheck[] | null } = $props()
+  let { packages, projects, context, inspect }: {
+    inspect:(p:PackageCheck,id:string,button:HTMLButtonElement)=>void, context: Context, projects: Project[] | null, packages: PackageCheck[] | null } = $props()
   let filter = $state('')
   let mode = $state('matches')
   let history = $state(false)
@@ -114,6 +115,7 @@
             <div class="finding">
               {@render advisory(risk.id)}
               <PackageRisk {risk} {context} />
+              {#if !p.inactive}<button onclick={e=>inspect(p,risk.id,e.currentTarget)}>Review decision</button>{/if}
             </div>
           {:else}
             {#each p.hits as id}{@render advisory(id)} {/each}

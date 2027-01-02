@@ -49,7 +49,7 @@ pub fn props(log: &SqliteLog) -> projects::Result<Vec<Value>> {
     log.projects()?
         .into_iter()
         .map(|p| {
-            let latest = log.latest(p.id)?.map(|s| {
+            let latest = log.latest(p.id)?.map(|(_,s)| {
                 let locks = s.locks.into_iter().map(lock_props).collect::<Vec<_>>();
                 let tools = s.selections.into_iter().map(tool_props).collect::<Vec<_>>();
                 let reason = s.head.as_ref().err().map(|issue| match issue {
