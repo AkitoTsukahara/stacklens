@@ -1,7 +1,15 @@
 <p>任意の機能です。ローカルのスキャンだけなら GitHub の設定は不要です。</p>
+<h2 id="token">トークンを作成する</h2>
+<p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">GitHub でトークンを作成 ↗</a>（新しいタブで開きます）</p>
+<ol>
+  <li>GitHub にログインし、<b>Token name</b> に用途がわかる名前を入力します。<b>Expiration</b> で短い有効期限を選びます。</li>
+  <li><b>Resource owner</b> に自分または対象の組織を指定し、<b>Repository access</b> の <b>Only select repositories</b> で必要なリポジトリだけを選びます。</li>
+  <li>一覧とアクセス確認には <b>Metadata</b> の読み取りを使います。問い合わせを確認する場合は <b>Permissions</b> から <b>Issues</b> を追加し、<b>Read-only</b> にします。書き込み権限は不要です。</li>
+  <li><b>Generate token</b> を押し、表示された値をコピーして StackLens の「今回のみ使用するトークン」に貼り付けます。チャットや Issue には貼らないでください。</li>
+</ol>
 <h2 id="choose">一覧からまとめて登録する</h2>
 <ol>
-  <li>GitHub の Developer settings で必要なリポジトリに絞った短期間の fine-grained personal access token を用意します。一覧には <a href="https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user">Metadata の読み取り権限</a>を使います。</li>
+  <li>上の手順で fine-grained personal access token を用意します。一覧には <a href="https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user">Metadata の読み取り権限</a>を使います。</li>
   <li><b>GitHub 連携（任意）</b> → <b>GitHub の一覧から選ぶ</b> でトークンを入力し、<b>一覧を取得</b> を押します。このとき GitHub に接続します。表示されるのは今回のトークンで参照できる候補です。</li>
   <li>名前で絞り込んでチェックし、選択した名前を確認します。検索を変えても選択は残ります。<b>選択したリポジトリを登録</b> を押すと最大 100 件をまとめて登録できます。登録済みのものは選択不要です。</li>
   <li>候補を破棄するには <b>一覧を閉じる</b> を押します。1 回の取得は最大 1,000 件です。「続きを取得」が表示された場合は同じ権限のトークンで続けてください。Issue は自動では取得しません。次の手順で取得します。</li>
@@ -9,7 +17,7 @@
 <h2 id="read">対象を選んで取得する</h2>
 <ol>
   <li>手入力する場合は <b>GitHub 連携（任意）</b> に移動し、<code>owner/repository</code> を入力して <b>選択</b> を押します。この時点では通信しません。すでに登録していれば対象のリポジトリへ進みます。</li>
-  <li>GitHub の Developer settings で、対象だけに絞った短期間の fine-grained token を作ります。Issue の確認にはリポジトリの <b>Issues</b> を <b>Read-only</b> にします。書き込み権限は不要です。</li>
+  <li><a href="#token">作成したトークン</a>に、対象のリポジトリの <b>Issues</b> 読み取り権限があることを確認します。</li>
   <li><b>今回のみ使用するトークン</b> に貼り付けて <b>Issue を取得</b> を押し、<b>未完了の Issue</b> を開きます。番号・題名・起票日時を新しい順に確認できます。題名を押すと GitHub で本文を読めます。</li>
 </ol>
 <h2 id="new">新着の見分け方</h2>

@@ -1,4 +1,6 @@
 export const japanese = {
+  "Create a token on GitHub": "GitHub でトークンを作成",
+  "Choose only the repositories you need. Use read-only Metadata to list them and read-only Issues to fetch issues.": "必要なリポジトリだけを選びます。一覧には Metadata、Issue の取得には Issues の読み取り権限を使います。",
   "Choose from GitHub": "GitHub の一覧から選ぶ",
   "Close list": "一覧を閉じる",
   "Fetch repository names visible to this token. Only the names you confirm are saved. Issues are fetched separately.": "このトークンで参照できるリポジトリ名を GitHub から取得します。登録を確定した名前だけを保存します。Issue は別途取得してください。",

@@ -23,6 +23,7 @@ test('Pages ships only static public files and all internal references resolve',
     assert.equal(new Set(anchors).size,anchors.length,name)
     for(const [,element,link] of page.matchAll(/<(\w+)\b[^>]*?\s(?:src|href)="([^"]+)"/g)) {
       if(element==='a' && (link.startsWith('https://github.com/AkitoTsukahara/') ||
+          link==='https://github.com/settings/personal-access-tokens/new' ||
           link==='https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user' ||
           link.startsWith('https://docs.github.com/en/pages/'))) continue
       const url=new URL(link,'https://example.org/stacklens/'+name)
@@ -38,6 +39,10 @@ test('Pages ships only static public files and all internal references resolve',
     }
   }
 })
+test('token creation opens an external tab with no request context',()=>{
+  assert.ok(output.get('docs/github.html').includes('href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer"'))
+})
+
 test('both policies are linked before installation and only load bundled resources', () => {
   const report = 'https://github.com/AkitoTsukahara/stacklens/security/advisories/new'
   const beforeInstall = output.get("docs/install.html").split('<pre><code>')[0]
