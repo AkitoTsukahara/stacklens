@@ -114,7 +114,7 @@ impl Report {
         };
         let product = self.product(feed.id, &p.name);
         if check.hits.is_empty() {
-            row.status = if check.complete {
+            row.status = if check.reason.is_none() {
                 "No matches in saved ranges"
             } else {
                 "Unverified"

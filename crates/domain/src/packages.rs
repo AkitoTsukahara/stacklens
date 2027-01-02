@@ -28,26 +28,38 @@ pub struct Index {
     pub manager: Manager,
     pub packages: BTreeMap<String, Vec<Notice>>,
 }
-#[derive(Debug, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gap {
+    Version,
+    Identity,
+    Ranges,
+}
+#[derive(Debug)]
 pub struct Matches<'a> {
-    pub complete: bool,
+    pub gap: Option<Gap>,
     pub hits: Vec<&'a Notice>,
 }
 impl Index {
     pub fn assess(&self, manager: Manager, name: &str, version: Option<&str>) -> Matches<'_> {
         let Some(v) = version.and_then(|s| stable(manager, s)) else {
-            return Matches::default();
+            return Matches {
+                gap: Some(Gap::Version),
+                hits: vec![],
+            };
         };
         if manager != self.manager || !manager.valid_name(name) {
-            return Matches::default();
+            return Matches {
+                gap: Some(Gap::Identity),
+                hits: vec![],
+            };
         }
         let mut result = Matches {
-            complete: true,
+            gap: None,
             hits: vec![],
         };
         for notice in self.packages.get(name).into_iter().flatten() {
             if notice.incomplete || notice.ranges.is_empty() {
-                result.complete = false
+                result.gap = Some(Gap::Ranges)
             }
             if notice.ranges.iter().any(|r| {
                 r.start.is_none_or(|s| v >= s)
@@ -85,14 +97,22 @@ mod tests {
         assert_eq!(check("1.0.0").hits.len(), 1);
         assert!(check("2.0.0").hits.is_empty());
         for v in ["2.0.0-beta.1", "file:../local", "1.0", "01.0.0"] {
-            assert!(!check(v).complete)
+            assert_eq!(check(v).gap, Some(Gap::Version))
         }
-        assert!(
-            !index
+        assert_eq!(
+            index
                 .assess(Manager::Composer, "@org/tool", Some("1.0.0"))
-                .complete
+                .gap,
+            Some(Gap::Identity)
         );
+        assert_eq!(check("1.0.0").gap, None);
         index.packages.get_mut("@org/tool").unwrap()[0].ranges[0].inclusive = true;
-        assert_eq!(index.assess(m, "@org/tool", Some("2.0.0")).hits.len(), 1)
+        index.packages.get_mut("@org/tool").unwrap()[0].incomplete = true;
+        let partial = index.assess(m, "@org/tool", Some("2.0.0"));
+        assert_eq!(partial.hits.len(), 1);
+        assert_eq!(partial.gap, Some(Gap::Ranges));
+        let no_hit = index.assess(m, "@org/tool", Some("3.0.0"));
+        assert!(no_hit.hits.is_empty());
+        assert_eq!(no_hit.gap, Some(Gap::Ranges));
     }
 }

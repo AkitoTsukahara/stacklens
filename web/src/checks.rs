@@ -176,11 +176,19 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
             let feed = feeds.feed(p.manager);
             impact.package(&p, &feeds, false);
             let check = p.check(feed);
+            use packages::{Gap, Reason};
+            let reason = check.reason.map(|reason| match reason {
+                Reason::NotSynced => "notSynced",
+                Reason::FeedUnavailable => "unavailable",
+                Reason::Assessment(Gap::Version) => "version",
+                Reason::Assessment(Gap::Identity) => "identity",
+                Reason::Assessment(Gap::Ranges) => "ranges",
+            });
             let hits = check.hits.iter().map(|a| &a.id).collect::<Vec<_>>();
             rows.push(json!({
                 "source":feed.id,"scope":p.scope,"observed":p.observed,"revision":p.revision,
                 "inactive":p.inactive,"position":p.position,"name":p.name,"version":p.version,
-                "complete":check.complete,"hits":hits
+                "complete":reason.is_none(),"reason":reason,"hits":hits
             }));
         }
         rows

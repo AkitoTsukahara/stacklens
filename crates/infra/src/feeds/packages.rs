@@ -208,7 +208,7 @@ mod tests {
         let check = |v| index.assess(Manager::Composer, "a/b", Some(v));
         assert_eq!(check("v1.0.0").hits[0].aliases[0], "CVE-2020-1234");
         assert!(check("2.0.0").hits.is_empty());
-        assert!(!check("dev-main").complete);
+        assert!(check("dev-main").gap.is_some());
         assert!(Npm::prepare(vec![1, 2]).is_err());
     }
     #[test]
