@@ -114,7 +114,7 @@ fn mac_check(update: Update<'_>) -> Value {
         NoData => "Sync macOS releases to check for updates.",
         Failed => "No usable macOS release data. Retry sync.",
     };
-    json!({"reason":reason,"sameSeries":update.same_series.map(release),
+    json!({"reason":reason,"incomplete":!matches!(update.status,Current | Candidate),"sameSeries":update.same_series.map(release),
         "migration":update.migration.map(release)})
 }
 

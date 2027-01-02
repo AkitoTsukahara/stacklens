@@ -164,6 +164,7 @@ test('review targets the exact copy and advisory, runtime and OS without leaking
   props.checks.priorities = [
     {source:'composer',path:paths[1],advisory:'D'}, {source:'node',path:'/demo/node'},
     {source:'macos'}, {source:'composer',path:paths[1],advisory:'missing'},
+    {source:'composer',path:paths[0],advisory:'D'},
   ]
   const page = await dashboard(t,props)
   const review = page.getByRole('button',{name:'Review details'})
@@ -178,9 +179,20 @@ test('review targets the exact copy and advisory, runtime and OS without leaking
   await focused(page.locator('#runtime-1'))
   await review.nth(2).click()
   await focused(page.locator('#os'))
-  await page.getByText('Show 1 more').click()
+  await page.setViewportSize({width:390,height:640})
+  await page.getByText('Show 2 more').click()
   await page.getByText(/Details unavailable/).waitFor()
-  assert.equal(await review.count(),3)
+  assert.equal(await review.count(),4)
+  await review.last().press('Enter')
+  await focused(page.locator('#finding-0-3'))
+  const back = page.getByRole('button',{name:'Back to review'})
+  assert.equal(await back.evaluate(b=>b.previousElementSibling.textContent),paths[0])
+  assert.equal(await back.evaluate(b=>b.previousElementSibling.previousElementSibling.textContent),'Composer 1.0')
+  await page.keyboard.press('Tab')
+  await focused(back)
+  await page.keyboard.press('Enter')
+  await focused(review.last())
+  assert.ok(await page.getByText(/Details unavailable/).isVisible())
   assert.equal(page.url(),origin+'/')
 })
 
@@ -385,4 +397,91 @@ test('inactive projects are opt-in before counts, source suggestions and paginat
   await page.getByText('Showing 1–2 of 2').waitFor()
   await toggle.uncheck()
   await page.getByText('Showing 1–1 of 1').waitFor()
+})
+
+test('comparison recovers from unknown scans and keeps To newer than From', async t => {
+  const props = fixture()
+  const scans = [{id:'10',at:1},{id:'9',at:3},{id:'8',at:2}]
+  props.comparison = {state:'invalid',scans}
+  const page = await dashboard(t,props)
+  await page.goto(origin+'/?before=99&after=10#changes')
+  await focused(page.locator('#changes'))
+  const from = page.locator('select[name=before]')
+  const to = page.locator('select[name=after]')
+  assert.equal(await from.inputValue(),'9')
+  assert.equal(await to.inputValue(),'10')
+  assert.equal(await to.locator('option:disabled').count(),2)
+  await from.selectOption('8')
+  await to.selectOption('9')
+  await from.selectOption('9')
+  assert.equal(await to.inputValue(),'10')
+  await from.selectOption('8')
+  await to.selectOption('9')
+  props.comparison = {...fixture().comparison,scans,before:'8',after:'9'}
+  await page.getByRole('button',{name:'Compare'}).press('Enter')
+  await page.waitForURL('**/?before=8&after=9#changes')
+  await page.reload()
+  await focused(page.locator('#changes'))
+  assert.equal(await from.inputValue(),'8')
+  assert.equal(await to.inputValue(),'9')
+  props.comparison = {state:'invalid',scans}
+  await page.goto(origin+'/?before=10&after=9#changes')
+  props.comparison = {...fixture().comparison,scans,before:'9',after:'10'}
+  await page.getByText('Show latest scans').press('Enter')
+  await page.waitForURL(origin+'/#changes')
+  await focused(page.locator('#changes'))
+})
+
+test('empty review distinguishes unavailable sources and gaps from completed checks',async t => {
+  const props = fixture()
+  props.checks.os = {incomplete:true,reason:'No feed'}
+  props.checks.runtimes = [{source:'php',path:'/demo/php',status:'Unknown'}]
+  const page = await dashboard(t,props)
+  const review = page.locator('section').filter({has:page.locator('#review')})
+  await review.getByText(/Assessment incomplete/).waitFor()
+  const links = () => review.locator('a').evaluateAll(links=>links.map(a=>a.hash))
+  assert.deepEqual(await links(),['#source-php','#source-macos','#os','#runtimes'])
+  await review.getByText('php',{exact:true}).click()
+  assert.equal(new URL(page.url()).hash,'#source-php')
+  const mac = props.checks.sources.find(s=>s.id==='macos')
+  const php = props.checks.sources.find(s=>s.id==='php')
+  mac.syncedAt = 1
+  props.checks.os.incomplete = false
+  php.error = 'Failed'
+  await page.reload()
+  await review.getByText(/No usable copy/).waitFor()
+  assert.deepEqual(await links(),['#source-php','#runtimes'])
+  php.syncedAt = 1
+  props.checks.runtimes[0].status = 'Supported'
+  await page.reload()
+  await review.getByText(/Using saved data/).waitFor()
+  php.error = null
+  await page.reload()
+  await review.getByText(/No priority candidates/).waitFor()
+  assert.deepEqual(await links(),[])
+})
+
+test('device and project scan times are independent of registration',async t => {
+  const props = {...fixture(),attemptedAt:null,observedAt:null,status:'empty',comparison:null}
+  const page = await dashboard(t,props)
+  const title = page.locator('.title')
+  await title.getByText(/No device scans yet/).waitFor()
+  assert.doesNotMatch(await title.innerText(),/project scan/)
+  props.projects = [{root:'/demo',id:'1',active:true,latest:null}]
+  await page.reload()
+  await title.getByText('No project scans yet').waitFor()
+  props.projects[0].latest = {at:9000,tools:[],locks:[]}
+  await page.reload()
+  await title.getByText(/No device scans yet/).waitFor()
+  const project = title.locator('p')
+  const previous = await project.innerText()
+  assert.match(previous,/Last project scan/)
+  Object.assign(props,{attemptedAt:123,observedAt:123,status:'observed'})
+  await page.reload()
+  await title.getByText(/Last device scan/).waitFor()
+  assert.equal(await project.innerText(),previous)
+  props.projects = []
+  await page.reload()
+  await title.getByText(/Last device scan/).waitFor()
+  assert.doesNotMatch(await title.innerText(),/project scan/)
 })

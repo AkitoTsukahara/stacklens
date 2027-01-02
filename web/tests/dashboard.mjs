@@ -237,6 +237,7 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.deepEqual(earlier.warnings[0].paths, ['/broken'])
     assert.match(earlier.warnings[0].message, /Scan #3/)
     assert.equal((await dashboard('/?before=2&after=4')).comparison.changes.length, 0)
+    assert.equal((await dashboard('/?before=3&after=3')).comparison.state, 'invalid')
     assert.equal((await dashboard('/?before=5&after=3')).comparison.state, 'invalid')
     assert.equal((await dashboard('/?before=3&after=99')).comparison.state, 'invalid')
     assert.equal((await send('/?before=x&after=4')).status, 400)

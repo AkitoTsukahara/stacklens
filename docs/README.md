@@ -118,7 +118,7 @@ cargo run --locked
 
 [npm のグローバルパッケージ](../crates/infra/src/global/npm.rs) は [prefix 直下の配置規則](https://docs.npmjs.com/cli/v11/configuring-npm/folders/) に従い、`/opt/homebrew`、`/usr/local`、`NPM_CONFIG_PREFIX`、`npm_config_prefix` と `STACKLENS_NPM_PREFIXES`（コロン区切りの絶対ディレクトリ）を対象とする。`lib/node_modules` 直下とスコープ直下の package.json を読み、npm 本体、入れ子の依存先、.npmrc は収集しない。リンク先のパッケージは未確認とし、スクリプトは起動しない。Composer と npm はそれぞれ最大 64 環境を調べ、環境ごとに Composer は 8,192 パッケージ、npm はスコープを含む 4,096 エントリまでとする。
 
-「Package changes」は直近 2 回を比較する。「From」と「To」で保存順に 2 件を選んで「Compare」を押すと、上の最新の棚卸しを維持したまま比較対象だけが変わる。初回は比較対象がないと表示する。
+「Package changes」は直近 2 回を比較する。「From」と「To」で保存順に 2 件を選んで「Compare」を押すと、上の最新の棚卸しを維持したまま比較対象だけが変わる。「To」は「From」より新しい履歴だけを選べる。無効な履歴の組を指定した場合も比較欄で選び直せる。初回は比較対象がないと表示する。
 
 [差分の判定](../crates/domain/src/diff.rs)では Homebrew はインストール先と Formula、製品名の組、手動配置は実体の絶対パスを使う。別名や PATH 優先順だけの変更は数えない。手動配置の追加・消失を示すには、もう一方のスキャンでその実体パスの不在を確認した記録が必要。古い記録に不在情報がない場合、複数版で対応が曖昧な場合や収集できなかった範囲は未確認とする。変更が 0 件でも未確認の範囲が残ることがある。脆弱性の解消は判定しない。
 
@@ -188,6 +188,8 @@ Homebrew の公式 Formula で確認した安定版が対象。端末の時計�
 ## 判定と優先順位
 
 「What to review first」は [Domain の規則](../crates/domain/src/priority.rs) に従い、KEV 掲載かつ利用確認済み、その他の KEV 掲載、サポート終了、その他の脆弱性、通常の OS 更新候補の順に示す。同じ区分の脆弱性は利用確認・外部公開確認・CVSS 降順で比較し、同順位は製品名、パス、GHSA で安定させる。情報がない場合も候補に残す。Homebrew の修正が未確認なら配布元の確認を促す。
+
+候補がなければ、観測した対象に必要な同期先と未確認の理由を案内する。移動だけでは同期しない。候補の「Review details」で導入先を確認し、「Back to review」で元の候補に戻れる。画面上部の最終スキャン日時は端末とローカルプロジェクトを分けて表示する。
 
 現時点で利用と外部公開の観測手段はない。PATH の優先順から推定せず、どちらも不明として扱う。EPSS は予測の参考値であり、順位への加点には使わない。
 
