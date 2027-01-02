@@ -146,7 +146,7 @@ fn task(item: priority::Task) -> Value {
         Kind::Update => ("Routine update", None),
     };
     json!({"kind":kind,"reason":reason,"severity":severity,"name":item.name,"path":item.path,
-        "advisory":item.advisory,"source":item.source})
+        "package":item.package,"advisory":item.advisory,"source":item.source})
 }
 
 pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64) -> Value {
@@ -176,6 +176,7 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
         .transpose()
         .ok()
         .map(Option::unwrap_or_default);
+    let mut overview = stacklens_app::overview::Overview::default();
     let packages = targets.map(|items| {
         let mut rows = Vec::new();
         for p in items {
@@ -192,6 +193,7 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
             });
             let risks=check.hits.iter().map(|notice| {
                 let risk=p.risk(notice,sources);
+                overview.include(rows.len(),&p,feed.id,&risk);
                 let evidence = risk.evidence.iter().map(|e|json!({
                     "cve":e.cve,"epss":e.probability,"listedOn":e.listed_on
                 })).collect::<Vec<_>>();
@@ -224,17 +226,33 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
     let support = runtime::checks(history, &php, &node, now);
     let mac = snapshot::<MacFeed>(log, now);
     let update = updates::check(history, &mac);
-    let priorities: Vec<_> = priority::tasks(&copies, sources, &support, update.as_ref())
+    let priorities: Vec<_> = priority::tasks(
+        &copies,
+        sources,
+        &support,
+        std::mem::take(&mut overview.tasks),
+        update.as_ref(),
+    )
+    .into_iter()
+    .map(task)
+    .collect();
+    let groups = overview
+        .groups()
         .into_iter()
-        .map(task)
-        .collect();
+        .map(|g| {
+            json!({
+                "name":g.name,"source":g.source,"id":g.id,"severity":format!("{:?}",g.severity),
+                "exploited":g.exploited,"rows":g.rows,"environments":g.scopes.len()
+            })
+        })
+        .collect::<Vec<_>>();
     let composer: Vec<_> = copies.into_iter().map(|c| copy_check(c, sources)).collect();
     let runtimes: Vec<_> = support.into_iter().map(runtime_check).collect();
     let os = update.map(mac_check);
     json!({
         "rechecks": rechecks,
         "decisions": crate::decisions::props(log,now),
-        "packages":packages,
+        "packages":packages,"overview":groups,
         "impact":crate::impact::props(impact),
         "sources": [
             source(&php_packages,"Packagist · OSV / GHSA"),
