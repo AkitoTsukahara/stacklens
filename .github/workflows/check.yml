@@ -43,4 +43,4 @@ jobs:
       - run: npm run check && npm run build
       - run: cargo test --locked
       - run: cargo build --locked
-      - run: node --test tests/dashboard.mjs
+      - run: node --test tests/dashboard.mjs tests/browser.mjs

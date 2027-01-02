@@ -261,3 +261,7 @@ Fetch SBOM は Dependency Graph の SPDX 2.x からパッケージ識別子・�
 「Impact by product」で製品を選び、GHSA・CVE を開く。[App](../crates/app/src/impact.rs) はエコシステムと製品名が一致するときだけ、別名の重なりをたどる。Composer 実行ファイルは composer/composer に対応。グローバル環境、ロック内の位置、GitHub の SPDX をそれぞれ照合し、Dependabot の状態と並べる。Other observations で同製品の未確認・該当なしの観測を参照できる。版・コミット・時点の一致は推定しない。
 
 画面には各対象の直近の記録を表示する。同期できないときは保存済みの結果とエラーを表示し、無効化済みの対象には Inactive と表示する。1 つの対象の修正・非該当・却下は他の対象の解消を意味しない。既存の対応記録と CycloneDX 出力の範囲は変更しない。
+
+## ダッシュボードの操作テスト
+
+Web のビルド後、web/ から Google Chrome のある環境で `node --test tests/browser.mjs` を実行する。開発用の playwright-core でビルド済みの画面を操作し、固定の Inertia 応答を返す。ユーザーのサーバー、DB、公開フィードには接続しない。公開情報の同期後は操作した行へ、履歴の比較後は選択した 2 回を含む URL の #changes へフォーカスを戻す。
