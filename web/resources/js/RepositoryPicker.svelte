@@ -7,7 +7,7 @@
 
   type Candidate = {name:string, private?:boolean, archived?:boolean, hasIssues?:boolean}
   type Choice = 'sync' | 'more' | 'cancel'
-  type Source = 'issues' | 'sbom' | 'alerts'
+  import GitHubReport, {type Source, type Outcome} from './GitHubReport.svelte'
   let { repositories, busy=$bindable() }: {repositories:Repo[], busy:boolean} = $props()
   let input:HTMLInputElement
   let issues=$state(true)
@@ -23,8 +23,7 @@
   let decide:((choice:Choice)=>void)|undefined
   let failure=$state('')
   let total=$state(0)
-  let completed=$state(0)
-  let errors=$state<{name:string,source:Source,error:string}[]>([])
+  let results=$state<Outcome[]>([])
   const active=$derived(repositories.filter(r=>r.active))
   const registered=$derived(new Set(active.map(r=>r.name)))
   const selected=$derived(list ? chosen : [...registered].filter(n=>!excluded.includes(n)))
@@ -71,8 +70,8 @@
     signal.addEventListener('abort',()=>{token=''},{once:true})
     busy=true
     failure=''
-    total=completed=0
-    errors=[]
+    total=0
+    results=[]
     query=''
     let refresh=false
     let timer:number|undefined
@@ -137,8 +136,7 @@
         for(const source of actions){
           const data=await send('/github/sync',{action:source,value:ids.get(name)!})
           if(typeof data.stop!=='boolean' || (data.error!==null && typeof data.error!=='string'))throw new Error()
-          if(data.error)errors.push({name,source,error:data.error})
-          completed++
+          results.push({name,source,error:data.error})
           if(data.stop)return
         }
       }
@@ -221,18 +219,7 @@
       <button class="secondary" onclick={cancel}>{tr('Cancel')}</button>
     </div>
   {/if}
-  {#if total}
-    <p role="status">{busy?tr('Sync progress'):completed<total?tr('Sync stopped'):tr('Sync finished')} · {completed} / {total}
-      {#if errors.length} · {tr('Sync failed')} {errors.length}{/if}
-    </p>
-  {/if}
-  {#if errors.length}
-    <ul role="alert">
-      {#each errors as item}
-        <li>{item.name} · {item.source==='issues'?tr('Open issues'):item.source==='sbom'?tr('Dependencies (SBOM)'):tr('Dependabot alerts')} · {describe(item.error)}</li>
-      {/each}
-    </ul>
-  {/if}
+  {#if total}<GitHubReport {busy} {total} {results}/>{/if}
   {#if failure}<p role="alert">{failure}</p>{/if}
 </div>
 <style>
@@ -252,5 +239,4 @@
   fieldset label { display:flex; align-items:center; gap:.5rem }
   legend { font-weight:bold; margin-bottom:.5rem }
   form:not([hidden]) { display:grid; gap:1rem }
-  ul { margin:0; max-height:12rem; overflow:auto }
 </style>

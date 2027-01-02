@@ -1,4 +1,8 @@
 export const japanese = {
+  "Dependabot alerts are disabled on GitHub. Check Settings → Advanced Security.": "GitHub 側でアラートが無効です。Settings → Advanced Security を確認してください。",
+  "GitHub did not return an SBOM. Check Dependency graph, repository access and Contents read permission.": "GitHub から SBOM を取得できません。Dependency graph、対象リポジトリ、Contents の読み取り権限を確認してください。",
+  "StackLens could not read the SBOM response. The last successful result is retained.": "StackLens が SBOM の応答を読み取れませんでした。前回成功時の記録があれば保持します。",
+  "To retry dependencies only, clear Open issues before syncing. You can also exclude alerts.": "依存関係だけ再取得するには「未完了の Issue」を外して同期します。アラートも個別に外せます。",
   "Check Dependency graph on GitHub and Contents read access for private repositories.": "GitHub 側で Dependency graph を確認してください。非公開リポジトリには Contents の読み取り権限も必要です。",
   "Check Dependabot alerts in Settings → Advanced Security and grant the token read access to Dependabot alerts.": "リポジトリの Settings → Advanced Security で Dependabot alerts が有効か確認してください。トークンにも Dependabot alerts の読み取り権限が必要です。",
   "Enter a token once per sync. It is discarded on completion, cancellation or leaving this panel. Issue titles and results stay on this Mac.": "トークンは同期ごとに 1 回入力します。完了・キャンセル・画面移動で破棄します。Issue の題名や取得結果はこの Mac に保存します。",
