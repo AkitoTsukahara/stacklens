@@ -73,6 +73,8 @@ impl Overview {
 fn same_advisory_has_separate_positions_and_unique_active_scopes() {
     use crate::{collection::Manager, evidence::Evidence, packages::Notice};
     let mut target = Target {
+        scan: Some(1),
+        project: Some(1),
         manager: Manager::Npm,
         name: "demo".into(),
         version: Some("1.0.0".into()),

@@ -148,9 +148,12 @@ test('only a local, session-protected POST records a scan', async t => {
   }
   for (const headers of [{host:'other'}, {origin:'https://example.org'}, {'x-xsrf-token':'bad'}]) {
     assert.equal((await post(headers, '/decisions')).status, 403)
+    assert.equal((await post(headers, '/package-decisions')).status, 403)
   }
   assert.equal((await send('/decisions', {origin}, 'POST')).status, 403)
   assert.ok([404,405].includes((await send('/decisions')).status))
+  assert.equal((await send('/package-decisions',{origin},'POST')).status,403)
+  assert.ok([404,405].includes((await send('/package-decisions')).status))
   assert.equal(existsSync(file), false)
   if (process.env.STACKLENS_LIVE_FEEDS === '1') {
     for (const {id} of sources) {
@@ -370,7 +373,7 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.equal((await dashboard()).saveFailed, false)
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM os_scans').get().n, 7)
     const deviceOnly = (await send('/sbom?scan=3')).body
-    await checkProjects({cwd, post, dashboard, db, cache})
+    await checkProjects({cwd, post, dashboard, db, cache, stop, start})
     await checkGitHub({post,dashboard,send,file,db,logs:()=>serverLogs})
     assert.equal((await send('/sbom?scan=3')).body, deviceOnly)
   } finally {

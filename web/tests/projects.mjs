@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync, existsSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
-export async function checkProjects({cwd, post, dashboard, db, cache}) {
+export async function checkProjects({cwd, post, dashboard, db, cache, stop, start}) {
   const a = join(cwd,'first'), b = join(cwd,'second')
   mkdirSync(join(a,'.git/refs/heads'),{recursive:true})
   mkdirSync(b)
@@ -122,4 +122,47 @@ export async function checkProjects({cwd, post, dashboard, db, cache}) {
   assert.ok(rows.some(e=>e.scope.endsWith('/older')))
   assert.deepEqual(product.other.map(e=>e.version),['2.0.0','2.0.0'])
   assert.equal(existsSync(join(a,'marker')),false)
+  const [global,local]=group.rows.map(i=>report.checks.packages[i])
+  const decide=async(p,extra={})=>{
+    const {name,version,scope,position,source,scan,generation}=p
+    const body={name,version,scope,position,source,scan,generation,advisory:p.hits[0],status:'done',reason:'fixture only',...extra}
+    assert.equal((await post({'content-type':'application/json'},'/package-decisions',JSON.stringify(body))).status,303)
+    return dashboard()
+  }
+  db.exec('DROP TABLE package_decisions')
+  assert.deepEqual((await dashboard()).checks.packageDecisions,[])
+  assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name='package_decisions'").get().n,0)
+  for(const invalid of [{advisory:'missing'},{version:'2.0.0'},{scope:c},{position:'invalid'},{generation:'4'},{source:'npm'},{status:'accepted'}]){
+    const r=await decide(local,invalid)
+    assert.equal(r.decisionFailed,true)
+    assert.deepEqual(r.checks.packageDecisions,[])
+  }
+  const result=await decide(local)
+  assert.equal(result.decisionFailed,false)
+  assert.equal(result.checks.packageDecisions[0].scope,one.root)
+  assert.deepEqual((await decide(local)).checks.packageDecisions,result.checks.packageDecisions)
+  const risk=await decide(global,{status:'accepted',review:'2099-06-01'})
+  assert.equal(risk.checks.packageDecisions.length,2)
+  assert.equal(risk.checks.packageDecisions[0].review,'2099-06-01')
+  assert.equal(risk.checks.packageDecisions[0].due,false)
+  assert.deepEqual(risk.checks.overview,report.checks.overview)
+  await stop()
+  await start()
+  assert.deepEqual((await dashboard()).checks.packageDecisions,risk.checks.packageDecisions)
+  await update('remove',one.id)
+  assert.equal((await decide(local)).decisionFailed,true)
+  await update('add',a)
+  await update('scan')
+  const stale=await decide(local)
+  assert.equal(stale.decisionFailed,true)
+  assert.deepEqual(stale.checks.packageDecisions,risk.checks.packageDecisions)
+  const fresh=stale.checks.packages.find(p=>p.scope===one.root && p.source==='packagist')
+  assert.notEqual(fresh.scan,local.scan)
+  assert.equal((await decide(fresh)).checks.packageDecisions.length,3)
+  db.exec("UPDATE catalogs SET generation=2 WHERE id='packagist'")
+  assert.equal((await decide(fresh)).decisionFailed,true)
+  assert.equal((await dashboard()).checks.packageDecisions.length,3)
+  db.exec("ALTER TABLE package_decisions RENAME COLUMN reason TO broken")
+  assert.equal((await dashboard()).checks.packageDecisions,null)
+  db.exec("ALTER TABLE package_decisions RENAME COLUMN broken TO reason")
 }

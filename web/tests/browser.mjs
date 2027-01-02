@@ -17,7 +17,7 @@ function fixture() {
     projects: [], repositories: [], groups: [], attemptedAt: 1, observedAt: 1, status: 'observed',
     composer: { copies: [], gaps: [] },
     checks: { sources, overview:[], packages: [], impact: {products: []}, priorities: [], composer: [],
-      runtimes: [], decisions: [], rechecks: [], checkedAt: 100, versions: {} },
+      runtimes: [], packageDecisions: [], decisions: [], rechecks: [], checkedAt: 100, versions: {} },
     comparison: { state: 'compared', scans: [{id:'2',at:2},{id:'1',at:1}],
       before:'1', after:'2', changes:[], warnings:[] },
   }
@@ -492,7 +492,7 @@ function dependency(scope, overrides={}) {
     {cve:'CVE-2000-0002',epss:null,listedOn:'2025-12-31'}
   ],...overrides}
   return {name:'@demo/parser',version:'1.2.0',source:'npm',position:'package-lock.json · node_modules/@demo/parser',
-    scope,observed:1,generation:'1',inactive:false,hits:[risk.id],risks:[risk],complete:true,unverified:[]}
+    scope,observed:1,scan:'1',generation:'1',inactive:false,hits:[risk.id],risks:[risk],complete:true,unverified:[]}
 }
 test('package evidence keeps CVEs separate, including missing data and stale sources',async t=>{
   const props=fixture()
@@ -550,4 +550,60 @@ test('project-only overview keeps scope, severity and exact target across keyboa
   await focused(page.locator('#packages'))
   await page.getByText('Showing 1–1 of 1').waitFor()
   assert.equal(page.url(),origin+'/')
+})
+
+test('package decisions stay local to a position, retain drafts and never clear a detection',async t=>{
+  const props=overviewFixture()
+  const page=await dashboard(t,props,(url,body)=>{
+    assert.equal(url,'/package-decisions')
+    assert.equal(body.scope,'/demo/admin')
+    assert.equal(body.source,'npm')
+    assert.equal(body.name,'@demo/parser')
+    assert.equal(body.version,'1.1.0')
+    assert.equal(body.advisory,'GHSA-demo-1234-5678')
+    const stale=!!props.checks.packageDecisions.length
+    if(stale) props.checks.packages[1].scan='2'
+    else props.checks.packageDecisions.unshift({...body,at:20,due:false})
+    Object.assign(props,{decisionFailed:stale,decisionMessage:stale?'Finding changed':'Saved'})
+  })
+  const detail=page.locator('#dependency-detail').locator('..')
+  const open=page.getByText('Review details')
+  await open.press('Enter')
+  await detail.locator('summary').click()
+  await detail.locator('select').selectOption('done')
+  await detail.locator('textarea').fill('Check this deployment')
+  await detail.getByText('Save decision').click()
+  await page.locator('#package-history').waitFor()
+  await page.getByText(/Last decision · Done/).waitFor()
+  await page.getByText('2 advisories across 4 package entries').waitFor()
+  assert.equal(await detail.getByText('Save decision').isDisabled(),true)
+  await page.reload()
+  await page.getByText('Review decision',{exact:true}).first().click()
+  await detail.getByText('Decision · Not recorded').waitFor()
+  await open.click()
+  await detail.getByText('Decision · Done').click()
+  await detail.locator('select').selectOption('investigating')
+  await detail.locator('textarea').fill('Keep this draft')
+  await detail.getByText('Save decision').click()
+  await focused(page.locator('#unsaved'))
+  await page.getByText('Keep this draft').waitFor()
+  assert.equal(props.checks.packageDecisions.length,1)
+  await open.click()
+  await detail.locator('summary').click()
+  await detail.getByText(/Previous observation/).waitFor()
+  assert.equal(await detail.locator('select').inputValue(),'')
+  assert.equal(page.url(),origin+'/')
+})
+
+test('package review deadlines and unreadable history remain distinct',async t=>{
+  const props=overviewFixture()
+  const item=props.checks.packages[1]
+  props.checks.packageDecisions=[{...item,advisory:item.hits[0],status:'accepted',review:'2026-01-01',due:true,at:1}]
+  const page=await dashboard(t,props)
+  await page.locator('#review').locator('..').getByText('Review due 2026-01-01 UTC',{exact:false}).waitFor()
+  props.checks.packageDecisions=null
+  await page.reload()
+  await page.getByText('Review details').click()
+  await page.getByText(/Saving disabled/).waitFor()
+  assert.equal(await page.getByText('Save decision').count(),0)
 })

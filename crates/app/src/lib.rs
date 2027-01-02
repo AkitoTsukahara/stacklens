@@ -5,6 +5,7 @@ pub mod evidence;
 pub mod github;
 pub mod impact;
 pub mod overview;
+pub mod package_decision;
 pub mod packages;
 pub mod projects;
 

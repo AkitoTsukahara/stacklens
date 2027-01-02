@@ -62,6 +62,8 @@ Device and project scans stay on your Mac. StackLens does not upload scan result
 
 **Package checks** shows global environments and active projects. Choose **Include inactive projects** to see retained history. Page through results in groups of 200 and check for unreadable lockfiles and unverified advisory ranges.
 
+Choose **Inspect finding** or **Review decision** to record a status, reason and review date for this package location. **Package decisions** keeps history on this Mac. Marking a finding Done does not remove the detection. Keep secrets out of notes.
+
 If a decision is rejected, its draft stays on the current page. Copy any notes you need before reloading and review the latest finding.
 
 ## Optional GitHub access
