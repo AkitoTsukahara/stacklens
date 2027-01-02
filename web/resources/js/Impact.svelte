@@ -54,7 +54,7 @@
       {/if}
     </article>
   {:else}
-    <p>{tr('No recorded matches or alerts. Review scan coverage and sync status below.')}</p>
+    <p>{tr('No recorded matches or alerts. Check scan coverage and public data.')}</p>
   {/each}
 </section>
 <style>

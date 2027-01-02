@@ -64,6 +64,11 @@ impl Decision {
             review,
         })
     }
+    /// A review date affects the action queue only. It is not evidence of a fix.
+    pub fn on_hold(&self, now: i64) -> bool {
+        self.status == Status::Accepted && self.review.is_some() && !self.due(now)
+    }
+
     pub fn due(&self, now: i64) -> bool {
         self.review.as_ref().is_some_and(|date| date.reached(now))
     }

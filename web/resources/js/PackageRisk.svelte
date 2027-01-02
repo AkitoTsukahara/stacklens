@@ -17,7 +17,7 @@
   <a href={'#source-'+id}>{describe(label)}</a>{context.sources.find(s => s.id === id)?.stale ? tr(' · Stale') : ''}{context.sources.find(s => s.id === id)?.error ? tr(' · Sync failed') : ''}
 {/snippet}
 <div class="risk">
-  <span data-level={describe(risk.severity)}>{describe(risk.severity)}</span>
+  <span data-level={risk.severity}>{describe(risk.severity)}</span>
   CVSS v3 {risk.cvss?.toFixed(1) ?? tr('unknown')} {tr('· Upstream fix')} <strong>{risk.fixed ?? tr('unknown')}</strong>
   {#if risk.cvss === null}
     <small>{risk.severity === 'Unknown' ? tr('No rating in saved data. Refresh older feeds to check.') : tr('Severity reported by GitHub.')}</small>
@@ -31,8 +31,8 @@
   {/each}
 </div>
 <style>
-  .risk {margin:.55rem 0 .85rem;line-height:1.5}
-  span {display:inline-block;border-radius:.35rem;background:#e9eff4;color:#314759;padding:.1rem .55rem;font-weight:650;margin-right:.4rem}
+  .risk {margin:.5rem 0 1rem;line-height:1.5}
+  span {display:inline-block;border-radius:.35rem;background:#e9eff4;color:#314759;padding:0 .5rem;font-weight:650;margin-right:.5rem}
   span[data-level=Critical] {background:#ffe2e6;color:#951030}
   span[data-level=High] {background:#ffead8;color:#8f3609}
   span[data-level=Medium] {background:#fff3c9;color:#735400}

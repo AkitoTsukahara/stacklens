@@ -7,19 +7,26 @@
 </script>
 <script lang="ts">
   import { tr, describe, language } from './i18n.svelte'
+  import { notify } from './Notice.svelte'
   import { router } from '@inertiajs/svelte'
   let { repositories, githubMessage }: {repositories:Repo[] | null, githubMessage:string | null} = $props()
   let name = $state('')
   let busy = $state(false)
   let limits = $state<Record<string,number>>({})
+  let target = $state('')
   function change(action:string,value:string,form?:HTMLFormElement) {
     if (busy) return
     const token = form?.querySelector('input')?.value
     form?.reset()
     busy = true
+    target = value
     router.post('/github',{action,value},{
       headers:token ? {Authorization:'Bearer '+token} : {},
-      preserveScroll:true, preserveState:false,
+      preserveScroll:true, preserveState:true, preserveUrl:true,
+      onSuccess:({props})=>{
+        if (props.githubMessage) notify(describe(String(props.githubMessage)),props.githubFailed !== false)
+        if (props.githubFailed===false && action==='enable') name=''
+      },
       onFinish:()=>{busy=false}
     })
   }
@@ -39,13 +46,14 @@
     <label>{tr('Repository')} <input required placeholder="owner/repository" bind:value={name} /></label>
     <button disabled={busy}>{tr('Select')}</button>
   </form>
-  {#if githubMessage}<p role="status">{describe(githubMessage)}</p>{/if}
+  {#if githubMessage && !repositories?.some(r=>r.id===target)}<p role="status">{describe(githubMessage)}</p>{/if}
   {#if !repositories}<p role="alert">{tr('Could not read GitHub history.')}</p>{/if}
   {#each repositories ?? [] as repo}
-    {const fresh = $derived(repo.issues.rows?.filter(i=>i.isNew).length ?? 0)}
+    {const fresh = $derived(repo.issues.error ? 0 : repo.issues.rows?.filter(i=>i.isNew).length ?? 0)}
     {const limit = $derived(limits[repo.id] ?? 25)}
     <article>
       <strong>{repo.name}</strong>
+      {#if githubMessage && target===repo.id}<p role="status">{describe(githubMessage)}</p>{/if}
       {#if repo.active}
         <button disabled={busy} onclick={()=>change('disable',repo.id)}>{tr('Disable')}</button>
         <form autocomplete="off" onsubmit={e=>{
@@ -63,7 +71,7 @@
         <small>{tr('Disabled')}</small>
         <button disabled={busy} onclick={()=>change('enable',repo.name)}>{tr('Select again')}</button>
       {/if}
-      <details class="issues">
+      <details class="issues" open={target===repo.id && !!repo.issues.error}>
         <summary>
           {tr('Open issues')} · {repo.issues.rows?.length ?? tr('Not fetched')}
           {#if fresh}<strong>{tr('New')} {fresh}</strong>{/if}
@@ -119,13 +127,17 @@
 </section>
 <style>
   section {overflow-wrap:anywhere}
-  small {display:block;color:#526574;margin-top:.3rem}
-  .issues strong {display:inline-block;padding:.05rem .45rem;border-radius:.35rem;background:#d7f4e8;color:#005747}
+  small {display:block;color:#526574;margin-top:.5rem}
+  .issues strong {display:inline-block;padding:0 .5rem;border-radius:.35rem;background:#d7f4e8;color:#005747}
   .issues ul {list-style:none;padding:0}
-  .issues li {padding:.6rem 0;border-top:1px solid #dce4ec}
+  .issues li {padding:.5rem 0;border-top:1px solid #dce4ec}
   .issues a {color:#005c56}
   .issues summary {cursor:pointer}
   article {margin-block:1rem}
-  input {padding:.5rem;max-width:90%}
+  form small { flex-basis:100% }
+  article > button { margin-inline-start:.5rem }
+  @media(max-width:36rem) {
+    form button { flex:1 1 10rem }
+  }
   form {margin-top:.5rem}
 </style>

@@ -38,7 +38,7 @@ async function dashboard(t, props, refresh, locale = 'en-US', blockStorage = fal
     }
     if (request.method() === 'POST') {
       assert.ok(refresh, 'Unexpected POST')
-      refresh(url.pathname,request.postDataJSON())
+      await refresh(url.pathname,request.postDataJSON())
     }
     const data = { component:'Dashboard', props, url:'/' + url.search, version:'test' }
     if (request.headers()['x-inertia']) {
@@ -55,6 +55,13 @@ async function dashboard(t, props, refresh, locale = 'en-US', blockStorage = fal
   await page.goto(origin)
   await page.locator('h1').waitFor()
   return page
+}
+
+async function visit(page, id) {
+  const nav = page.locator('nav')
+  if (!await nav.isVisible()) await page.locator('header .toggle').click()
+  await nav.locator('a[href="#'+id+'"]').click()
+  await page.locator('#'+id).waitFor()
 }
 
 async function focused(locator) {
@@ -79,6 +86,7 @@ test('sync retains the source and keyboard focus across layout changes and failu
       props.checks.priorities = Array.from({length:3}, () => ({kind:'Update', source:'node', reason:'Review '.repeat(24)}))
     } else source.error = 'Sync failed'
   })
+  await visit(page,'sources')
   const row = page.locator('#source-node')
   const button = row.locator('button')
   await button.click()
@@ -90,9 +98,87 @@ test('sync retains the source and keyboard focus across layout changes and failu
   assert.equal(count, 2)
 })
 
+test('sync all visits each public source once and reports failed downloads and saves',async t=>{
+  const props=fixture()
+  const calls=[]
+  const gate=Promise.withResolvers()
+  const page=await dashboard(t, props, async (path,body)=>{
+    calls.push(path)
+    assert.deepEqual(body,{})
+    if(calls.length===1) await gate.promise
+    const source=props.checks.sources.find(s=>path==='/sync/'+s.id)
+    assert.ok(source)
+    props.syncFailed=source.id==='brew'
+    source.syncedAt=source.id==='npm'?1:2
+    source.error=source.id==='npm'?'Download failed':null
+  },'ja-JP')
+  await page.setViewportSize({width:320,height:740})
+  await visit(page,'sources')
+  const all=page.getByRole('button',{name:'すべて同期',exact:true})
+  assert.equal(calls.length,0)
+  await all.click()
+  await page.getByText(/1 \/ 10 · packagist/).waitFor()
+  assert.ok(await all.isDisabled())
+  assert.equal(await page.locator('[id^=source-] button:enabled').count(),0)
+  assert.ok(await page.locator('.scan').isDisabled())
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  gate.resolve()
+  const result=page.locator('.sync-report')
+  await result.getByText(/同期完了/).waitFor()
+  assert.deepEqual(calls,props.checks.sources.map(s=>'/sync/'+s.id))
+  assert.match(await result.innerText(),/成功 8 · 失敗 2/)
+  assert.deepEqual(await result.locator('a').evaluateAll(links=>links.map(a=>a.hash)),['#source-npm','#source-brew'])
+  await focused(all)
+  await result.getByText(/失敗した情報源だけ再試行/).click()
+  await result.getByText(/同期完了 · 2 \/ 2/).waitFor()
+  assert.deepEqual(calls.slice(10),['/sync/npm','/sync/brew'])
+  assert.equal(new URL(page.url()).hash,'#sources')
+  await result.getByText('npm',{exact:true}).click()
+  await focused(page.locator('#source-npm'))
+  assert.ok(await page.locator('#source-npm button').isEnabled())
+  await page.locator('#source-node button').click()
+  await focused(page.locator('#source-node button'))
+  assert.equal(await result.count(),0)
+  assert.equal(calls.length,13)
+})
+
+test('stopping a batch waits for the current source and leaves other sources untouched',async t=>{
+  const props=fixture()
+  const gate=Promise.withResolvers()
+  const calls=[]
+  const page=await dashboard(t,props,async path=>{
+    calls.push(path)
+    await gate.promise
+    props.checks.sources[0].syncedAt=10
+  })
+  await visit(page,'sources')
+  const all=page.getByRole('button',{name:'Sync all',exact:true})
+  await all.click()
+  await page.getByRole('button',{name:'Stop after this source'}).click()
+  assert.ok(await all.isDisabled())
+  gate.resolve()
+  await page.getByText('Sync stopped · 1 / 10').waitFor()
+  assert.deepEqual(calls,['/sync/packagist'])
+  await focused(all)
+  assert.ok(await page.locator('#source-node button').isEnabled())
+})
+
+test('an interrupted connection stops the batch and releases the buttons',async t=>{
+  const page=await dashboard(t,fixture())
+  await visit(page,'sources')
+  const all=page.getByRole('button',{name:'Sync all',exact:true})
+  await page.route('**/sync/packagist',route=>route.abort())
+  await all.click()
+  await page.getByText(/Sync interrupted/).waitFor()
+  await focused(all)
+  assert.ok(await all.isEnabled())
+  assert.match(await page.locator('.sync-report').innerText(),/Sync stopped · 0 \/ 10/)
+})
+
 test('GET comparison keeps the selection, result position, reload and back navigation', async t => {
   const props = fixture()
   const page = await dashboard(t, props)
+  await visit(page,'changes')
   for (const state of ['unchanged', 'changed', 'invalid']) {
     if (state === 'changed') {
       props.comparison.changes = [{name:'tool', kind:'Added', version:'1.0', origin:'Test', path:'/demo'}]
@@ -109,7 +195,7 @@ test('GET comparison keeps the selection, result position, reload and back navig
     await page.locator('#changes').waitFor()
     await focused(page.locator('#changes'))
     await page.goBack()
-    await page.waitForURL(origin + '/')
+    await page.waitForURL(origin + '/#changes')
   }
 })
 
@@ -120,6 +206,7 @@ test('package filters retain the query and separate hidden, unsynced and incompl
     {...item,name:'preview',reason:'version'}, {...item,name:'checked',complete:true,reason:null},
     ...Array.from({length:201},(_,i)=>({...item,name:'many-'+i}))]
   const page = await dashboard(t,props)
+  await visit(page,'packages')
   const search = page.getByLabel('Filter packages')
   await search.fill('demo')
   await page.getByText(/1 hidden by/).waitFor()
@@ -170,6 +257,8 @@ test('review targets the exact copy and advisory, runtime and OS without leaking
     {source:'composer',path:paths[0],advisory:'D'},
   ]
   const page = await dashboard(t,props)
+  assert.equal(await page.locator('.action').count(),4)
+  await page.getByText('View advisories').click()
   const review = page.getByRole('button',{name:'Review details'})
   await review.first().click()
   await focused(page.locator('#finding-1-3'))
@@ -178,12 +267,14 @@ test('review targets the exact copy and advisory, runtime and OS without leaking
   assert.equal(await copy.locator('a:focus').textContent(),'D')
   assert.equal(await copy.getByText(/Decision ·/).count(),4)
   await copy.getByText(/Update this copy/).waitFor()
+  await page.getByText('Back to review').click()
   await review.nth(1).click()
   await focused(page.locator('#runtime-1'))
+  await page.getByText('Back to review').click()
   await review.nth(2).click()
   await focused(page.locator('#os'))
   await page.setViewportSize({width:390,height:640})
-  await page.getByText('Show 2 more').click()
+  await page.getByText('Back to review').click()
   await page.getByText(/Details unavailable/).waitFor()
   assert.equal(await review.count(),4)
   await review.last().press('Enter')
@@ -204,17 +295,17 @@ test('keyboard section jumps keep filters and open details on small and large sc
   props.groups = [{title:'Tools',inventory:{gaps:[],copies:Array.from({length:125},(_,i)=>({name:'demo'+i}))}}]
   const page = await dashboard(t,props)
   const nav = page.getByRole('navigation')
-  const select = nav.getByRole('combobox')
+  await visit(page,'inventory')
   const filter = page.getByLabel('Filter installed packages')
   await filter.fill('demo')
   await page.locator('.package summary').first().click()
   for (const width of [390,1100]) {
     await page.setViewportSize({width,height:640})
     for (const id of ['projects','packages','sources','changes','export','inventory']) {
-      await select.selectOption(id)
-      await select.focus()
-      await page.keyboard.press('Tab')
-      await page.keyboard.press('Enter')
+      if (width===390) await page.getByRole('button',{name:'Menu',exact:true}).press('Enter')
+      await nav.locator('a[href="#'+id+'"]').press('Enter')
+      await page.locator('#'+id).waitFor()
+      assert.equal(await nav.isVisible(),width===1100)
       const heading = page.locator('#'+id)
       await focused(heading)
       assert.ok(await heading.evaluate(el =>
@@ -228,9 +319,9 @@ test('keyboard section jumps keep filters and open details on small and large sc
 
 test('only rendered sections are offered before a scan', async t => {
   const page = await dashboard(t,{...fixture(), attemptedAt:null, observedAt:null, status:'empty', checks:null, comparison:null})
-  const options = await page.locator('nav option').evaluateAll(opts =>
-    opts.map(o => document.getElementById(o.value)?.id))
-  assert.deepEqual(options,['top','os','projects','github','composer'])
+  const options = await page.locator('nav a').evaluateAll(opts =>
+    opts.map(o => document.getElementById(o.hash.slice(1))?.id))
+  assert.deepEqual(options,['top','os','composer','projects','github','settings'])
 })
 
 test('the scan scope and sharing summary opens locally before any scan', async t => {
@@ -310,7 +401,7 @@ test('decision changes require an edit, including after reload',async t=>{
   const save=async()=>{
     const count=p.checks.decisions.length
     await form.locator('button').click()
-    await page.locator('#decisions').waitFor()
+    await page.locator('#decisions').waitFor({state:'attached'})
     await page.waitForFunction(()=>document.querySelector('form textarea')?.disabled===false)
     assert.equal(p.checks.decisions.length,count+1)
     assert.ok(await form.locator('button').isDisabled())
@@ -339,13 +430,15 @@ test('priorities show decisions only for the matching copy and advisory', async 
   p.checks.priorities.push({...row,path:'/demo/other'},{...row,advisory:'other'})
   p.checks.decisions=[{...row,status:'accepted',scan:'1',review:'2000-01-01',due:true,at:1},{...row,status:'done',scan:'1',at:0}]
   const page=await dashboard(t,p)
+  await page.getByText('View advisories').click()
   const rows=page.locator('#review').locator('..').locator('li')
   assert.match(await rows.first().innerText(),/Risk accepted.*Scan #1.*Review due/)
-  assert.equal(await rows.filter({hasText:'No decision recorded'}).count(),2)
+  assert.equal(await rows.filter({hasText:'No decision recorded'}).count(),1)
   p.checks.decisions=null
   await page.reload()
+  await page.getByText('View advisories').click()
   await rows.first().waitFor()
-  assert.equal(await rows.filter({hasText:'Decision history unavailable'}).count(),3)
+  assert.equal(await rows.filter({hasText:'Decision history unavailable'}).count(),2)
 })
 
 test('failed locks remain visible across searches until the next successful project scan', async t => {
@@ -360,13 +453,16 @@ test('failed locks remain visible across searches until the next successful proj
     lock.state = lock.incomplete ? 'Invalid JSON' : 'Parsed'
     props.checks.packages = lock.incomplete ? [] : [item]
   })
+  await visit(page,'projects')
   const scan = page.getByRole('button',{name:'Scan projects'})
   await scan.click()
+  await visit(page,'packages')
   await page.getByText(/Incomplete inventory/).waitFor()
   await page.getByText(/No recorded packages/).waitFor()
   await page.getByRole('link',{name:'/demo · composer.lock'}).click()
   await focused(page.locator('#project-1'))
   await scan.click()
+  await visit(page,'packages')
   await page.getByLabel('Filter packages').fill('absent')
   await page.getByText(/No packages match/).waitFor()
   assert.equal(await page.getByText(/Incomplete inventory/).count(),0)
@@ -378,6 +474,7 @@ test('inactive projects are opt-in before counts, source suggestions and paginat
   props.projects = [{id:'1',root:'/old',active:false,latest:{at:1,tools:[],locks:[{name:'package-lock.json',state:'Unsupported',incomplete:true}]}}]
   props.checks.packages = Array.from({length:200},(_,i)=>({...item,position:String(i)}))
   const page = await dashboard(t,props,()=>props.checks.packages.splice(0,199))
+  await visit(page,'packages')
   const toggle = page.getByLabel('Include inactive projects')
   await page.getByText(/No recorded packages/).waitFor()
   await toggle.check()
@@ -396,7 +493,9 @@ test('inactive projects are opt-in before counts, source suggestions and paginat
   await page.getByText(/Incomplete inventory/).waitFor()
   await page.getByText('Next page').click()
   await page.getByText('Showing 201–201 of 201').waitFor()
+  await visit(page,'sources')
   await page.locator('#source-node button').click()
+  await visit(page,'packages')
   await page.getByText('Showing 1–2 of 2').waitFor()
   await toggle.uncheck()
   await page.getByText('Showing 1–1 of 1').waitFor()
@@ -429,6 +528,7 @@ test('comparison recovers from unknown scans and keeps To newer than From', asyn
   assert.equal(await to.inputValue(),'9')
   props.comparison = {state:'invalid',scans}
   await page.goto(origin+'/?before=10&after=9#changes')
+  await focused(page.locator('#changes'))
   props.comparison = {...fixture().comparison,scans,before:'9',after:'10'}
   await page.getByText('Show latest scans').press('Enter')
   await page.waitForURL(origin+'/#changes')
@@ -446,6 +546,8 @@ test('empty review distinguishes unavailable sources and gaps from completed che
   assert.deepEqual(await links(),['#source-php','#source-macos','#os','#runtimes'])
   await review.getByText('php',{exact:true}).click()
   assert.equal(new URL(page.url()).hash,'#source-php')
+  await focused(page.locator('#source-php'))
+  await visit(page,'top')
   const mac = props.checks.sources.find(s=>s.id==='macos')
   const php = props.checks.sources.find(s=>s.id==='php')
   mac.syncedAt = 1
@@ -467,7 +569,7 @@ test('empty review distinguishes unavailable sources and gaps from completed che
 test('device and project scan times are independent of registration',async t => {
   const props = {...fixture(),attemptedAt:null,observedAt:null,status:'empty',comparison:null}
   const page = await dashboard(t,props)
-  const title = page.locator('.title')
+  const title = page.locator('.title, section[aria-label="Check next steps"]').filter({visible:true})
   await title.getByText(/No device scans yet/).waitFor()
   assert.doesNotMatch(await title.innerText(),/project scan/)
   props.projects = [{root:'/demo',id:'1',active:true,latest:null}]
@@ -476,7 +578,7 @@ test('device and project scan times are independent of registration',async t => 
   props.projects[0].latest = {at:9000,tools:[],locks:[]}
   await page.reload()
   await title.getByText(/No device scans yet/).waitFor()
-  const project = title.locator('p')
+  const project = title.locator('a[href="#projects"]')
   const previous = await project.innerText()
   assert.match(previous,/Last project scan/)
   Object.assign(props,{attemptedAt:123,observedAt:123,status:'observed'})
@@ -486,7 +588,7 @@ test('device and project scan times are independent of registration',async t => 
   props.projects = []
   await page.reload()
   await title.getByText(/Last device scan/).waitFor()
-  assert.doesNotMatch(await title.innerText(),/project scan/)
+  assert.doesNotMatch(await title.locator('a[href="#projects"]').innerText(),/Last project scan/)
 })
 
 function dependency(scope, overrides={}) {
@@ -497,12 +599,73 @@ function dependency(scope, overrides={}) {
   return {name:'@demo/parser',version:'1.2.0',source:'npm',position:'package-lock.json · node_modules/@demo/parser',
     scope,observed:1,scan:'1',generation:'1',inactive:false,hits:[risk.id],risks:[risk],complete:true,unverified:[]}
 }
+test('missing advisory data explains counts by source and links to manual sync',async t=>{
+  const props = fixture()
+  const pending = {...dependency('/demo/shop'),hits:[],risks:[],complete:false,reason:'notSynced'}
+  props.checks.packages = [pending,{...pending,scope:'/demo/admin'},
+    {...pending,source:'packagist',reason:'unavailable'}, {...pending,inactive:true}]
+  props.checks.sources.find(s=>s.id==='packagist').error='Failed'
+  const page = await dashboard(t,props,null,'ja-JP')
+  const review = page.locator('[data-panel=top] .package-gaps')
+  assert.match(await review.innerText(),/3 件が未確認/)
+  assert.match(await review.innerText(),/npm · 2 件 · 脆弱性データが未同期/)
+  assert.match(await review.innerText(),/packagist · 1 件 · 同期に失敗/)
+  await review.getByRole('link',{name:/npm/}).click()
+  await focused(page.locator('#source-npm'))
+  await visit(page,'dependencies')
+  const card = page.locator('[aria-labelledby=dependencies]')
+  assert.equal(await card.locator('[data-level]').count(),0)
+  assert.match(await card.innerText(),/公開データの同期が必要です/)
+  await card.getByRole('button',{name:/3 件が未確認/}).click()
+  await focused(page.locator('#packages'))
+  const list = page.locator('[data-panel=packages]')
+  await list.getByRole('searchbox').fill('/demo/admin')
+  assert.match(await list.locator('.package-gaps').innerText(),/npm · 1 件/)
+  assert.equal(await list.locator('.gap-row').count(),1)
+  props.checks.packages = ['version','identity','ranges'].map(reason=>({...pending,reason}))
+  await page.goto(origin+'/#dependencies')
+  await page.reload()
+  await visit(page,'dependencies')
+  await page.getByRole('button',{name:'English'}).click()
+  const summary = await card.locator('.package-gaps').innerText()
+  assert.match(summary,/Version missing or unsupported/)
+  assert.match(summary,/Package could not be identified/)
+  assert.match(summary,/Some affected versions could not be determined/)
+  assert.equal(await card.locator('.gap-row a').count(),0)
+})
+
+test('inputs use the available space and filters fit narrow panels on the 8px grid',async t=>{
+  const page=await dashboard(t,overviewFixture(),null,'ja-JP')
+  for(const width of [320,390,896,1280,1600]){
+    await page.setViewportSize({width,height:760})
+    for(const panel of ['packages','github','dependencies']){
+      await visit(page,panel)
+      const area=page.locator('[data-panel="'+panel+'"]')
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),panel+' '+width)
+      if(panel!=='dependencies'){
+        const field=area.locator('input:not([type=radio],[type=checkbox])').first()
+        const sizes=await field.evaluate(input=>[input.offsetWidth,input.parentElement.offsetWidth])
+        assert.ok(sizes[0]>=sizes[1]-1,panel+' '+sizes)
+      }
+      const section=area.locator('section').first()
+      assert.equal(await section.evaluate(el=>parseFloat(getComputedStyle(el).paddingLeft)%8),0)
+      if(panel==='packages'){
+        const search=area.getByRole('searchbox')
+        assert.ok(await search.evaluate(el=>el.offsetWidth>=el.closest('section').clientWidth-48))
+        const fieldset=area.locator('fieldset')
+        assert.ok(await fieldset.evaluate(el=>el.scrollWidth<=el.clientWidth && getComputedStyle(el).columnGap==='16px'))
+      }
+    }
+  }
+})
+
 test('package evidence keeps CVEs separate, including missing data and stale sources',async t=>{
   const props=fixture()
   props.checks.packages=[dependency('/demo/one'),dependency('/demo/two',{id:'GHSA-zzzz-zzzz-zzzz',severity:'Unknown',cvss:null,fixed:null,evidence:[]})]
   Object.assign(props.checks.sources.find(s=>s.id==='npm'),{syncedAt:10,stale:true,error:'Failed'})
   Object.assign(props.checks,{epssDate:'2026-01-01',kevDate:'2026-01-02'})
   const page=await dashboard(t,props)
+  await visit(page,'packages')
   const list=page.locator('#packages').locator('..')
   await list.getByText(/No rating in saved data/).waitFor()
   await list.getByLabel('Filter packages').fill('CVE-2000-0001')
@@ -528,6 +691,7 @@ function overviewFixture(){
 test('project-only overview keeps scope, severity and exact target across keyboard navigation',async t=>{
   const page=await dashboard(t,overviewFixture())
   await page.setViewportSize({width:390,height:710})
+  await visit(page,'dependencies')
   const card=page.locator('section[aria-labelledby=dependencies]')
   await card.getByText('2 advisories across 4 package entries').waitFor()
   await card.getByRole('button',{name:'Critical 1'}).click()
@@ -543,16 +707,18 @@ test('project-only overview keeps scope, severity and exact target across keyboa
   await focused(inspect)
   await card.getByRole('button',{name:'Unknown 1'}).click()
   await card.getByText('@demo/other').waitFor()
+  await visit(page,'top')
   const review=page.getByText('Review details')
   await review.press('Enter')
   await focused(target)
   assert.match(await target.locator('..').innerText(),/admin/)
   await page.getByText('Back to list').press('Enter')
   await focused(review)
+  await visit(page,'dependencies')
   await card.getByText('1 unverified or incomplete entry').click()
   await focused(page.locator('#packages'))
   await page.getByText('Showing 1–1 of 1').waitFor()
-  assert.equal(page.url(),origin+'/')
+  assert.equal(await page.locator('#packages').isVisible(),true)
 })
 
 test('package decisions stay local to a position, retain drafts and never clear a detection',async t=>{
@@ -576,13 +742,17 @@ test('package decisions stay local to a position, retain drafts and never clear 
   await detail.locator('select').selectOption('done')
   await detail.locator('textarea').fill('Check this deployment')
   await detail.getByText('Save decision').click()
-  await page.locator('#package-history').waitFor()
+  await page.locator('#package-history').waitFor({state:'attached'})
+  await visit(page,'top')
   await page.getByText(/Last decision · Done/).waitFor()
-  await page.getByText('2 advisories across 4 package entries').waitFor()
   assert.equal(await detail.getByText('Save decision').isDisabled(),true)
+  await visit(page,'dependencies')
+  await page.getByText('2 advisories across 4 package entries').waitFor()
   await page.reload()
+  await visit(page,'packages')
   await page.getByText('Review decision',{exact:true}).first().click()
   await detail.getByText('Decision · Not recorded').waitFor()
+  await visit(page,'top')
   await open.click()
   await detail.getByText('Decision · Done').click()
   await detail.locator('select').selectOption('investigating')
@@ -591,11 +761,12 @@ test('package decisions stay local to a position, retain drafts and never clear 
   await focused(page.locator('#unsaved'))
   await page.getByText('Keep this draft').waitFor()
   assert.equal(props.checks.packageDecisions.length,1)
+  await visit(page,'top')
   await open.click()
   await detail.locator('summary').click()
   await detail.getByText(/Previous observation/).waitFor()
   assert.equal(await detail.locator('select').inputValue(),'')
-  assert.equal(page.url(),origin+'/')
+  assert.equal(await detail.isVisible(),true)
 })
 
 test('package review deadlines and unreadable history remain distinct',async t=>{
@@ -619,29 +790,35 @@ test('Japanese follows the browser, preserves identifiers and switches without n
     locks:[{name:'composer.lock',state:'Future format'}]}}]
   const page = await dashboard(t,p,null,'ja-JP')
   assert.equal(await page.locator('html').getAttribute('lang'),'ja')
-  assert.equal(await page.title(),'StackLens · ソフトウェア資産')
+  assert.equal(await page.title(),'StackLens · ダッシュボード')
+  await visit(page,'github')
   assert.match(await page.innerText('body'),/先に有効なリポジトリを選択/)
+  await visit(page,'sources')
   assert.equal(await page.getByRole('button',{name:'同期する情報源 · macOS のリリース · SOFA'}).count(),1)
+  await visit(page,'projects')
   assert.match(await page.innerText('body'),/\.git がありません/)
   assert.match(await page.innerText('body'),/Future format/)
   assert.match(await page.innerText('body'),/\/demo\/Open/)
   const requests = []
   page.on('request', request => requests.push(request.url()))
+  await visit(page,'dependencies')
   await page.getByRole('button',{name:'緊急 1'}).click()
+  await visit(page,'packages')
   await page.getByLabel('パッケージを絞り込む').fill('Open')
   for (const width of [390,1100]) {
     await page.setViewportSize({width,height:800})
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
-    assert.ok(await page.locator("nav select").evaluate(el=>el.offsetWidth > 120))
-    assert.equal(await page.locator("nav button").evaluate(el=>getComputedStyle(el).whiteSpace),"nowrap")
+    assert.equal(await page.locator('nav').isVisible(),width===1100)
   }
   await page.getByRole('button',{name:'English',exact:true}).press('Enter')
   assert.equal(await page.locator('html').getAttribute('lang'),'en')
   assert.equal(await page.getByLabel('Filter packages').inputValue(),'Open')
+  await visit(page,'dependencies')
   assert.equal(await page.getByRole('button',{name:'Critical 1'}).getAttribute('aria-pressed'),'true')
   assert.deepEqual(requests,[])
+  await visit(page,'top')
   await page.reload()
-  await page.getByRole('heading',{name:'Local inventory'}).waitFor()
+  await page.getByRole('heading',{name:'Dashboard'}).waitFor()
   assert.equal(await page.evaluate(()=>localStorage.getItem('stacklens.language')),'en')
 })
 
@@ -657,7 +834,7 @@ test('switching preserves unsaved decisions even without browser storage',async 
   assert.equal(await translated.locator('textarea').inputValue(),'Open')
   assert.equal(await translated.locator('input').inputValue(),'2099-02-01')
   await page.reload()
-  await page.getByRole('heading',{name:'Local inventory'}).waitFor()
+  await page.getByRole('heading',{name:'Dashboard'}).waitFor()
 })
 
 test('GitHub issue inbox distinguishes failed, empty, new and inactive snapshots',async t=>{
@@ -721,23 +898,277 @@ test('cooldown shows security prompts, keeps findings and allows editing in both
   await page.locator('.deferred summary').click()
   await page.getByText(/Waiting until/).waitFor()
   await page.getByText(/Release date unknown/).waitFor()
+  await visit(page,'settings')
   await page.locator('.cooldown summary').click()
   const days=page.getByRole('spinbutton')
   const bypass=page.locator('.cooldown input[type=checkbox]')
   assert.equal(await days.inputValue(),'7')
   assert.ok(await bypass.isChecked())
-  await days.fill('366')
+  await days.fill('30')
+  assert.ok(await days.evaluate(el=>el.checkValidity()))
+  await days.fill('31')
   assert.ok(!await days.evaluate(el=>el.checkValidity()))
   await days.fill('3')
   await bypass.uncheck()
   await page.getByRole('button',{name:'日本語',exact:true}).click()
   await page.getByRole('button',{name:'設定を保存'}).click()
   await page.getByText('設定を保存しました。').waitFor()
+  await visit(page,'top')
   assert.equal(await page.getByText(/今すぐ確認してください/).count(),0)
   assert.equal(await page.getByText(/候補はまだありません/).count(),0)
   assert.equal(await page.locator('[aria-labelledby=dependencies] summary').count(),2)
   await page.reload()
+  await visit(page,'settings')
   await page.locator('.cooldown summary').click()
   assert.equal(await days.inputValue(),'3')
   assert.ok(!await bypass.isChecked())
+})
+
+test('dashboard groups actions by installation and environment, with exact update steps', async t => {
+  const p = decisionFixture()
+  const path = p.composer.copies[0].path
+  const check = p.checks.composer[0]
+  check.guidance = {source:'brew',steps:'Check this prefix',command:'brew upgrade composer',url:'https://example.org'}
+  p.checks.versions.brew = ['2.0.1']
+  p.checks.sources.forEach(s=>s.syncedAt=1)
+  p.checks.runtimes = [{source:'php',path:'/demo/php',name:'PHP',version:'8.5.0',status:'Active'}]
+  p.checks.cooldown={days:7,bypass:true,unavailable:false}
+  p.groups=[{title:'Tools',inventory:{gaps:[],copies:[]}}]
+  const scope='Global · /demo/node/v18.0.0'
+  p.checks.packages = ['parser','tool','cli'].map((name,i)=>({
+    ...dependency(i===2 ? '/demo/app' : scope),name:'@demo/'+name,position:'node_modules/'+name,
+  }))
+  check.findings = Array.from({length:11},(_,i)=>({...check.findings[0],id:'GHSA-demo-'+i}))
+  p.checks.priorities = [
+    ...check.findings.map(f=>({path,source:'composer',name:'Composer',timing:'security',advisory:f.id,kind:'Verify distribution fix',severity:'CVSS 8.8'})),
+    ...p.checks.packages.map((pkg,i)=>({source:'npm',name:pkg.name,kind:'Security fix',timing:'security',
+      path:pkg.scope+' · '+pkg.position,package:i,advisory:pkg.hits[0]}))
+  ]
+  const page = await dashboard(t,p,null,'ja-JP')
+  const guide=page.getByRole('link',{name:'使い方'})
+  assert.equal(await guide.getAttribute('href'),'https://akitotsukahara.github.io/stacklens/docs/')
+  assert.equal(await guide.getAttribute('target'),'_blank')
+  assert.match(await guide.getAttribute('rel'),/noreferrer/)
+  assert.equal(await page.locator('.action').count(),3)
+  assert.equal(await page.locator('#dependencies').isVisible(),false)
+  assert.equal(await page.locator('#projects').isVisible(),false)
+  assert.match(await page.locator('.action').first().innerText(),/2.0.1.*11 件の勧告/s)
+  await page.getByText('更新手順を見る').click()
+  await focused(page.locator('#guide-0'))
+  await page.getByText('brew upgrade composer',{exact:true}).waitFor()
+  await page.getByText('優先候補に戻る').click()
+  await page.getByText('対象パッケージを見る').click()
+  await page.locator('.action').nth(1).getByText('詳細を確認').last().click()
+  await focused(page.locator('#dependency-detail'))
+  assert.match(await page.locator('#dependency-detail').innerText(),/@demo\/tool/)
+})
+
+test('folder picker is explicit, cancel is inert, only confirmation registers a folder', async t=>{
+  const props = fixture()
+  const changes=[]
+  const page=await dashboard(t,props,(url,data)=>{
+    changes.push({url,data})
+    props.projects.push({id:'1',root:data.value,active:true,latest:null})
+  })
+  const results=[{path:null},{path:'/demo/日本語 project'},{unavailable:true}]
+  await page.context().addCookies([{url:origin,name:'XSRF-TOKEN',value:'test%3D'}])
+  await page.route('**/projects/pick',route=>{
+    assert.equal(route.request().method(),'POST')
+    assert.equal(route.request().headers()['x-xsrf-token'],'test=')
+    return route.fulfill({json:results.shift()})
+  })
+  await visit(page,'projects')
+  const add=page.getByRole('button',{name:'Add',exact:true})
+  const input=page.getByLabel('Project folder')
+  await add.click()
+  await add.waitFor()
+  assert.ok(!await input.isVisible())
+  await add.click()
+  await input.waitFor()
+  assert.equal(await input.inputValue(),'/demo/日本語 project')
+  assert.deepEqual(changes,[])
+  await page.getByText('Register folder').click()
+  await page.locator('#project-1').waitFor()
+  assert.deepEqual(changes,[{url:'/projects',data:{action:'add',value:'/demo/日本語 project'}}])
+  await add.click()
+  await page.getByText(/Could not open the folder picker/).waitFor()
+  await input.fill('/demo/manual')
+  await page.getByText('Cancel',{exact:true}).click()
+  await page.getByText('Enter path manually').click()
+  assert.equal(await input.inputValue(),'')
+  assert.equal(changes.length,1)
+})
+
+test('UX recovery blocks raw HTTP errors and retains unsaved notes',async t=>{
+  const page=await dashboard(t,decisionFixture(),null,'ja-JP')
+  const deny=r=>r.fulfill({status:403,contentType:'text/plain',body:'CSRF token mismatch.'})
+  await page.route('**/scans',deny)
+  await page.locator('button.scan').click()
+  await page.locator('.toast').getByText('スキャンを開始できませんでした。').waitFor()
+  assert.equal(await page.locator('iframe').count(),0)
+  await page.getByRole('button',{name:'通知を閉じる'}).click()
+  await page.route('**/decisions',deny)
+  await page.getByText('詳細を確認').first().click()
+  await page.locator('summary').filter({hasText:/対応判断 ·/}).click()
+  const form=page.locator('form').filter({hasText:'判断を保存'})
+  await form.locator('select').selectOption('planned')
+  await form.locator('textarea').fill('Draft')
+  await form.locator('button').click()
+  await page.locator('.toast').getByText('再読み込み',{exact:true}).waitFor()
+  assert.equal(await form.locator('textarea').inputValue(),'Draft')
+  assert.equal(await page.locator('iframe').count(),0)
+  assert.doesNotMatch(await page.locator('body').innerText(),/CSRF/)
+})
+
+test('UX recovery retains a draft per exact observation and supports browser back',async t=>{
+  const page=await dashboard(t,overviewFixture())
+  await visit(page,'projects')
+  await visit(page,'dependencies')
+  const area=page.locator('[data-panel=dependencies]')
+  await area.getByRole('button',{name:'Critical 1'}).click()
+  await area.locator('summary').first().click()
+  const inspect=area.getByText('Inspect finding')
+  const detail=page.locator('[data-panel=dependency-detail]')
+  const edit=async i=>{
+    await inspect.nth(i).click()
+    await focused(page.locator('#dependency-detail'))
+    await detail.locator('summary').click()
+    return detail.locator('textarea')
+  }
+  await (await edit(0)).fill('Private memo')
+  await page.goBack()
+  await focused(inspect.first())
+  assert.equal(new URL(page.url()).hash,'#dependencies')
+  assert.equal(await (await edit(1)).inputValue(),'')
+  await detail.getByText('Back to list').click()
+  await focused(inspect.last())
+  assert.equal(await (await edit(0)).inputValue(),'Private memo')
+  await detail.getByText('Discard draft').click()
+  assert.equal(await detail.locator('textarea').inputValue(),'')
+})
+
+test('UX GitHub errors stay on the selected repository and tokens are cleared',async t=>{
+  const props=fixture()
+  const empty={attempted:null,success:null,rows:null,error:null}
+  props.repositories=['one','two'].map(id=>({id,name:'demo/'+id,active:true,issues:empty,alerts:empty,sbom:empty}))
+  const page=await dashboard(t,props,()=>{
+    props.githubMessage='GitHub request failed or rate limited.'
+    props.githubFailed=true
+    props.repositories[1].issues={...empty,success:123,error:props.githubMessage}
+  })
+  await visit(page,'github')
+  const repo=page.locator('[data-panel=github] article').last()
+  await repo.locator('input[type=password]').fill('github_pat_only_a_fake_value')
+  await repo.locator('button[value=issues]').click()
+  await repo.locator('[role=status]').waitFor()
+  assert.match(await page.locator('.toast').innerText(),/GitHub request failed/)
+  assert.equal(new URL(page.url()).hash,'#github')
+  assert.equal(await repo.locator('input[type=password]').inputValue(),'')
+  await visit(page,'sources')
+  await page.locator('.toast').waitFor({state:'hidden'})
+  await visit(page,'github')
+  await page.reload()
+  await page.locator('#github').waitFor()
+})
+
+test('UX agent draft is scoped, editable and encoded as one parameter, with manual fallback',async t=>{
+  const props=overviewFixture()
+  props.checks.packageDecisions=[{...props.checks.packages[1],advisory:'GHSA-demo-1234-5678',reason:'private-note',status:'planned'}]
+  const page=await dashboard(t,props,null,'ja-JP')
+  const requests=[]
+  page.on('request',r=>requests.push(r.method()))
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}},configurable:true}))
+  const area=page.locator('.action .agent')
+  assert.equal(await area.locator('a').count(),0)
+  await area.getByText(/エージェントに相談/).click()
+  const text=await area.locator('textarea').inputValue()
+  assert.match(text,/@demo\/parser.*1.1.0.*GHSA-demo-1234-5678.*CVE-2000-0002.*2.0.0/s)
+  assert.doesNotMatch(text,/private-note|\/demo\/admin|node_modules|1\.2\.0/)
+  const edited=text+'\n確認 &path=/test #? + 15%'
+  await area.locator('textarea').fill(edited)
+  const url=new URL(await area.locator('a').getAttribute('href'))
+  assert.equal(url.protocol,'codex:')
+  assert.equal(url.host,'new')
+  assert.deepEqual([...url.searchParams],[['prompt',edited]])
+  await area.getByText('プロンプトをコピー',{exact:true}).click()
+  assert.equal(await page.evaluate(()=>window.copied),edited)
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}))
+  await area.getByText('プロンプトをコピー',{exact:true}).click()
+  await area.getByText(/⌘C/).waitFor()
+  await area.locator('textarea').fill('長'.repeat(6000))
+  assert.equal(await area.locator('a').count(),0)
+  await page.getByText('詳細を確認').click()
+  const detail=page.locator('[data-panel=dependency-detail] .agent')
+  await detail.getByText(/エージェントに相談/).click()
+  assert.ok((await detail.locator('textarea').inputValue()).includes('1.1.0'))
+  assert.deepEqual(requests,[])
+})
+
+test('UX dashboard holds only the selected advisory and restores it on demand',async t=>{
+  const props=overviewFixture()
+  props.checks.priorities.push({...props.checks.priorities[0],package:0,path:'/demo/shop'})
+  const page=await dashboard(t,props,(url,body)=>{
+    assert.equal(url,'/package-decisions')
+    assert.equal(body.scope,'/demo/admin')
+    assert.equal(body.advisory,'GHSA-demo-1234-5678')
+    props.checks.priorities[0].hold=body.status==='accepted'?{reason:body.reason,review:body.review}:null
+  })
+  const actions=page.locator('.action')
+  await actions.first().getByText('Put on hold').click()
+  const form=actions.first().locator('form')
+  await form.locator('textarea').fill('  ')
+  assert.ok(await form.locator('button').isDisabled())
+  await form.locator('textarea').fill('Waiting for compatibility')
+  await form.locator('button').click()
+  await page.locator('.held summary').click()
+  assert.equal(await actions.count(),1)
+  assert.equal((await page.locator('#review span').innerText()).trim(),'1')
+  assert.match(await page.locator('.held').innerText(),/Waiting for compatibility/)
+  await page.getByText('Resume review').click()
+  await actions.nth(1).waitFor()
+  assert.equal(await page.locator('.held').count(),0)
+  assert.equal((await page.locator('#review span').innerText()).trim(),'2')
+})
+
+test('UX find a dependency, switch views in context, compare severity colors and reach settings',async t=>{
+  const p=overviewFixture()
+  p.checks.cooldown={days:7,bypass:true}
+  p.checks.deferred=[{source:'macos',kind:'Routine update',name:'macOS 15.2',timing:'hold',until:100}]
+  p.checks.runtimes=[{source:'php',status:'Active',name:'PHP',path:'/demo/php'}]
+  p.groups=[{title:'Tools',inventory:{gaps:[],copies:[]}}]
+  p.comparison=fixture().comparison
+  p.projects=[{id:'1',root:'/demo/shop',active:true,latest:{at:1,tools:[],locks:[{name:'package-lock.json',state:'Parsed',
+    packages:Array.from({length:90},(_,i)=>({name:i===89?'@demo/parser':'lib'+i,position:'node_modules/lib'+i,version:'1.2.0'}))}]}}]
+  const page=await dashboard(t,p,null,'ja-JP')
+  await page.setViewportSize({width:1280,height:800})
+  for(const id of ['sources','settings']){
+    assert.ok(await page.locator('nav a[href="#'+id+'"]').evaluate(a=>a.getBoundingClientRect().bottom<=innerHeight))
+  }
+  await page.locator('#waiting summary').click()
+  await page.locator('#waiting a[href="#cooldown"]').click()
+  await page.locator('.cooldown input[type=number]').waitFor()
+  await page.locator('a[href="#waiting"]').click()
+  await page.locator('#waiting').waitFor()
+  await visit(page,'projects')
+  const projects=page.locator('[data-panel=projects]')
+  await projects.locator('summary').click()
+  assert.equal(await projects.locator('li').count(),20)
+  await projects.locator('input[type=search]').fill('parser')
+  assert.equal(await projects.locator('li').count(),1)
+  await projects.locator('li button').click()
+  await page.locator('#packages').waitFor()
+  assert.equal(await page.locator('.scope select').inputValue(),'/demo/shop')
+  await visit(page,'dependencies')
+  const color=()=>page.locator('.levels [data-level=Critical]').evaluate(e=>getComputedStyle(e).backgroundColor)
+  const ja=await color()
+  assert.notEqual(ja,await page.locator('.levels [data-level=Unknown]').evaluate(e=>getComputedStyle(e).backgroundColor))
+  await page.getByText('English',{exact:true}).click()
+  assert.equal(ja,await color())
+  await page.setViewportSize({width:390,height:844})
+  await visit(page,'dependencies')
+  assert.ok(await page.locator('.scope select').evaluate(e=>e.getBoundingClientRect().top>=document.querySelector('header').getBoundingClientRect().bottom))
+  const first=page.locator('[data-panel=dependencies] summary').first()
+  assert.ok(await first.evaluate(e=>e.getBoundingClientRect().bottom<innerHeight))
+  await first.click()
+  assert.equal(await page.getByText('Inspect finding').count(),1)
 })

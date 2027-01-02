@@ -4,6 +4,7 @@ mod collections;
 mod cooldown;
 mod decisions;
 mod github;
+mod hold;
 mod package_decisions;
 mod projects;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
@@ -26,6 +27,7 @@ impl SqliteLog {
             .map_err(|_| HistoryError)?;
         tx.execute_batch(include_str!("sqlite/collections.sql"))
             .map_err(|_| HistoryError)?;
+        tx.execute_batch(hold::SCHEMA).map_err(|_| HistoryError)?;
         tx.execute_batch(cooldown::SCHEMA)
             .map_err(|_| HistoryError)?;
         tx.execute_batch(catalog::SCHEMA)

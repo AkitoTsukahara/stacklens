@@ -70,9 +70,13 @@ Choose **Inspect finding** or **Review decision** to record a status, reason and
 
 If a decision is rejected, its draft stays on the current page. Copy any notes you need before reloading and review the latest finding.
 
+**Update review in development builds** — Use **Sync all** in **Public data** and retry only failed sources. **Put on hold** records a reason and a UTC review date. Held actions stay out of the dashboard count until that date, while findings remain visible. Use **Ask an agent** to review a draft, remove private names, then copy it or open it in ChatGPT (Codex). StackLens never submits the draft or installs updates.
+
+**Development build** — Start with **What to do next**. Advisories are grouped by Composer installation or by package manager and environment. Open individual sections from the sidebar or the menu on small screens. In **Local projects**, click **Add**, choose a folder and confirm with **Register folder**. Manual entry remains available. Find the cooldown under **Settings and privacy**. The header links to the guide for the published release.
+
 ### Update cooldown
 
-The dashboard defers routine update prompts for 7 days by default. Open **Update cooldown** to choose 0–365 days and whether to alert immediately for security fixes (on by default). Review security fixes promptly and apply verified fixes without waiting for the cooldown. When publication dates are unavailable the app cannot calculate a deadline. Findings remain visible. StackLens does not install updates.
+The dashboard defers routine update prompts for 7 days by default. Open **Update cooldown** to choose 0–30 days and whether to alert immediately for security fixes (on by default). Review security fixes promptly and apply verified fixes without waiting for the cooldown. When publication dates are unavailable the app cannot calculate a deadline. Findings remain visible. StackLens does not install updates.
 
 ## Optional GitHub access
 

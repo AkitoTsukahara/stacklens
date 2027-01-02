@@ -9,6 +9,23 @@ use stacklens_infra::{
     projects::{Local, resolve},
     sqlite::SqliteLog,
 };
+// Selection is transient UI state. Only the existing add action resolves
+// and registers a path, after the user confirms it.
+pub async fn pick(_request: Request) -> laravel::Result<laravel::http::Response> {
+    use stacklens_infra::projects::picker::{Selection, choose_folder};
+    let result = tokio::task::spawn_blocking(choose_folder)
+        .await
+        .map_err(|_| laravel::abort(500))?;
+    let body = match result {
+        Selection::Folder(path) => json!({"path":path}),
+        Selection::Cancelled => json!({"path":null}),
+        Selection::Unavailable => json!({"unavailable":true}),
+    };
+    Ok(laravel::http::Response::new(body.to_string())
+        .with_header("content-type", "application/json")
+        .with_header("x-content-type-options", "nosniff"))
+}
+
 #[laravel::input]
 struct Input {
     action: String,

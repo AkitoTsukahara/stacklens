@@ -1,12 +1,18 @@
 use crate::{database_path, now};
 use laravel::prelude::*;
 use serde_json::{Value, json};
-use stacklens_app::decision::{self, Decision, Decisions, Entry, Error, Status, Target};
-use stacklens_app::package_decision::{self, Store};
+use stacklens_app::decision::{self, Decision, Entry, Error, Status, Target};
+use stacklens_app::package_decision;
+use stacklens_app::{
+    evidence::Sources, history::latest_inventory, hold, priority, report::snapshot, runtime,
+    updates,
+};
 use stacklens_infra::{
     feeds::{
         composer::ComposerFeed,
+        macos::MacFeed,
         packages::{Npm, Packagist},
+        runtime::{NodeFeed, PhpFeed},
     },
     sqlite::SqliteLog,
 };
@@ -69,12 +75,11 @@ pub async fn save_package(request: Request) -> laravel::Result<Redirect> {
     feedback(request, result)
 }
 
-pub fn package_props(log: Option<&SqliteLog>, now: i64) -> Option<Vec<Value>> {
-    let history = log
-        .map(Store::package_decisions)
-        .transpose()
-        .ok()?
-        .unwrap_or_default();
+pub fn package_props(
+    history: Option<Vec<package_decision::Entry>>,
+    now: i64,
+) -> Option<Vec<Value>> {
+    let history = history?;
     Some(history.into_iter().map(|e|{
         let d=e.decision;
         json!({"name":e.name,"version":e.version,"source":e.source,"scope":e.scope,"position":e.position,
@@ -150,12 +155,69 @@ fn feedback(request: Request, result: Result<(), Error>) -> laravel::Result<Redi
     Ok(Redirect::to("/").status(303))
 }
 
-pub fn props(log: Option<&SqliteLog>, now: i64) -> Option<Vec<Value>> {
-    let entries = log
-        .map(Decisions::decisions)
-        .transpose()
-        .ok()?
-        .unwrap_or_default();
+#[laravel::input]
+struct UpdateSubmission {
+    scan: String,
+    generation: String,
+    source: String,
+    name: String,
+    path: Option<String>,
+    status: String,
+    reason: Option<String>,
+    review: Option<String>,
+}
+
+pub async fn save_update(request: Request) -> laravel::Result<Redirect> {
+    let input = request.parse::<UpdateSubmission>()?;
+    let path = database_path();
+    let result = tokio::task::spawn_blocking(move || {
+        let at = now().map_err(|_| Error::Storage)?;
+        let status = Status::parse(&input.status).ok_or(Error::Invalid)?;
+        let decision = Decision::new(
+            status,
+            input.reason.as_deref().unwrap_or_default(),
+            input.review.as_deref(),
+            at,
+        )
+        .ok_or(Error::Invalid)?;
+        let submission = hold::Request {
+            scan: input.scan.parse().map_err(|_| Error::Invalid)?,
+            generation: input.generation.parse().map_err(|_| Error::Invalid)?,
+            name: input.name,
+            path: input.path.unwrap_or_default(),
+            source: input.source,
+            decision,
+            at,
+        };
+        let mut log =
+            SqliteLog::open(&path.map_err(|_| Error::Storage)?).map_err(|_| Error::Storage)?;
+        let history = latest_inventory(&log)
+            .map_err(|_| Error::Storage)?
+            .ok_or(Error::Stale)?;
+        let php = snapshot::<PhpFeed>(Some(&log), at);
+        let node = snapshot::<NodeFeed>(Some(&log), at);
+        let mac = snapshot::<MacFeed>(Some(&log), at);
+        let runtimes = runtime::checks(Some(&history), &php, &node, at);
+        let os = updates::check(Some(&history), &mac);
+        let tasks = priority::tasks(
+            &[],
+            Sources {
+                epss: None,
+                kev: None,
+            },
+            &runtimes,
+            vec![],
+            os.as_ref(),
+        );
+        hold::record(&mut log, submission, &history, &tasks)
+    })
+    .await
+    .map_err(|_| laravel::abort(500))?;
+    feedback(request, result)
+}
+
+pub fn props(entries: Option<Vec<Entry>>, now: i64) -> Option<Vec<Value>> {
+    let entries = entries?;
     Some(entries.into_iter().map(|e|{
         let d=e.decision;
         let t=e.target;
