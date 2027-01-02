@@ -72,3 +72,7 @@ node scripts/release/ship.mjs --publish v0.1.1
 4. 公開前の中断時には表示された候補の run ID を控える。ランナー不足は当該 run の失敗ジョブを再実行する。成功した候補から再開する場合は同じコマンドの末尾にその ID を渡す。既存の下書きは同じ SHA、本文とハッシュに限り不足ファイルだけを補う。公開後の Tap 更新失敗も同じ候補から再開できる。公開後の検証だけなら gh workflow run release.yml --ref main -f published=true を使う。main の移動や別内容のタグ、資産の相違、Tap の巻き戻しは自動で上書きしない。重大な問題では Tap の配布も停止し、上記の取り下げ手順に従う。
 
 旧版からの移行は、両版の配布物を確認した後に node scripts/release/accept.mjs 新版のアーカイブ 旧版のアーカイブ で試験できる。一時 HOME の初期データを旧版で作成し、新版の起動後に鍵・履歴・判断と再照合を検証する。
+
+## 製品サイト
+
+[GitHub Pages](https://akitotsukahara.github.io/stacklens/) は site/ 以下の静的ファイルのみを公開する。site/ または [Pages ワークフロー](../.github/workflows/pages.yml) の変更が main に入ると自動で反映される。node --test scripts/site.test.mjs と node --check site/demo.js で公開範囲・参照先・導入例を検査する。デモは架空データだけで動作し、利用者のローカルサーバーに接続しない。

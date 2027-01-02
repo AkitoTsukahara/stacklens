@@ -2,7 +2,7 @@
 
 StackLensは、開発者が自分のMacと個人のGitHubリポジトリを見渡し、どのソフトウェアから更新するかを判断するためのローカル型セキュリティダッシュボードです。
 
-[English](README.md) · [プロダクトの設計方針](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
+[コンセプトと Q&A](https://akitotsukahara.github.io/stacklens/) · [English](README.md) · [プロダクトの設計方針](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
 
 ## v0.1.1 の導入
 
