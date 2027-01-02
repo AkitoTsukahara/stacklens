@@ -14,7 +14,7 @@
 <body id="top">
 <header class="wrap">
   <a class="brand" href="#top"><img width="38" height="38" src="mark.svg" alt="">StackLens</a>
-  <nav aria-label="メイン"><a href="#concept">コンセプト</a><a href="#install">導入方法</a><a href="#faq">Q&amp;A</a><a href="privacy.html">プライバシー</a></nav>
+  <nav aria-label="メイン"><a href="#concept">コンセプト</a><a href="#install">導入方法</a><a href="#faq">Q&amp;A</a><a href="privacy.html">プライバシー</a><a href="security.html">セキュリティ</a></nav>
   <a class="external" href="https://github.com/AkitoTsukahara/stacklens">GitHub <span aria-hidden="true">↗</span></a>
 </header>
 <main>
@@ -64,7 +64,7 @@
   <section class="wrap split" id="install">
     <div><p class="eyebrow">02 &nbsp; / &nbsp; INSTALL</p><h2>Mac で始める</h2><p>macOS 15・26<br>Apple Silicon / Intel</p></div>
     <div>
-      <p class="note policy-note">端末のスキャン結果は Mac 内に保存され、外部に送信されません。開発者による収集や二次利用もありません。導入前に<a href="privacy.html">スキャンの範囲とデータの取り扱い</a>をご確認ください。</p>
+      <p class="note policy-note">端末のスキャン結果は Mac 内に保存され、外部に送信されません。開発者による収集や二次利用もありません。導入前に<a href="privacy.html">プライバシーポリシー</a>と<a href="security.html">セキュリティポリシー</a>をご確認ください。</p>
       <h3>Homebrew を使う</h3>
       <p><a href="https://github.com/AkitoTsukahara/homebrew-stacklens">専用 Tap</a> の Formula を確認し、信頼できる場合にターミナルで実行します。古い Homebrew で trust コマンドがない場合のみ、2 行目を省きます。</p>
       <div class="terminal"><button id="copy" hidden>コピー</button><pre><code>brew tap akitotsukahara/stacklens
@@ -83,11 +83,12 @@ brew install --formula akitotsukahara/stacklens/stacklens</code></pre></div>
       <details><summary>インターネット接続は必要ですか？</summary><p>端末のスキャンと、保存済みの公開情報を使った照合はオフラインでできます。初めて公開情報を取得するときや更新するときは、オンラインで Public data から情報源ごとに同期します。端末の資産一覧は送信しません。</p></details>
       <details><summary>データはどこに残りますか？</summary><p>Mac の <code>~/Library/Application Support/StackLens</code> に設定や履歴を保存します。SQLite は平文です。同じ端末の他のプロセスから画面にアクセスできるため、信頼できる個人の Mac で使用し、ポート転送は避けてください。書き出した SBOM を共有するときは非公開パッケージ名に注意してください。</p></details>
       <details><summary>GitHub アカウントは必要ですか？</summary><p>ローカル機能はアカウント不要です。連携は初期状態で無効です。有効にした場合も、選択したリポジトリの SBOM や Dependabot アラートを手動で取得します。トークンは必要な読み取り権限だけを付け、取得時に入力します。</p></details>
+      <details><summary>StackLens 自体の脆弱性はどこに報告できますか？</summary><p>公開 Issue に詳細や機密情報を書かず、<a href="security.html#report">GitHub の非公開報告窓口と報告手順</a>をご確認ください。</p></details>
       <details><summary>検出が 0 件なら安全ですか？</summary><p>確認できた範囲での結果です。未対応形式や読み取り失敗、古い公開情報で見落とすことがあります。確認できなかった項目と最終同期日時も確認してください。自動で更新コマンドを実行することはありません。</p></details>
       <details><summary>更新やアンインストールはどうしますか？</summary><p>先に終了し、保存フォルダ全体をバックアップします。Homebrew 版は <code>brew update</code> の後に <code>brew upgrade stacklens</code>、削除は <code>brew uninstall stacklens</code> です。アーカイブ版は新しい場所に展開して起動します。どちらも本体の削除後に履歴は残ります。</p></details>
     </div>
   </section>
 </main>
-<footer><div class="wrap"><a class="brand" href="#top"><img width="32" height="32" src="mark.svg" alt="">StackLens</a><a href="privacy.html">プライバシー方針</a><a href="https://github.com/AkitoTsukahara/stacklens/issues">不具合・要望 ↗</a><a href="https://github.com/AkitoTsukahara/stacklens/blob/main/README.md">English ↗</a></div></footer>
+<footer><div class="wrap"><a class="brand" href="#top"><img width="32" height="32" src="mark.svg" alt="">StackLens</a><a href="privacy.html">プライバシーポリシー</a><a href="security.html">セキュリティポリシー</a><a href="https://github.com/AkitoTsukahara/stacklens/issues">不具合・要望 ↗</a><a href="https://github.com/AkitoTsukahara/stacklens/blob/main/README.md">English ↗</a></div></footer>
 </body>
 </html>

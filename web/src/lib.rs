@@ -5,6 +5,7 @@ mod comparison;
 mod decisions;
 mod github;
 mod impact;
+mod policies;
 mod projects;
 mod sbom;
 mod verification;
@@ -36,6 +37,11 @@ pub fn configure() -> ApplicationBuilder {
             routing
                 .web(|router| {
                     router.get("/", index);
+                    router.get("/privacy.html", policies::privacy);
+                    router.get("/security.html", policies::security);
+                    router.get("/style.css", policies::style);
+                    router.get("/policy.css", policies::policy_style);
+                    router.get("/mark.svg", policies::mark);
                     router.post("/github", github::update);
                     router.post("/projects", projects::update);
                     router.post(

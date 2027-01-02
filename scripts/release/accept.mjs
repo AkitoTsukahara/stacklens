@@ -175,6 +175,12 @@ async function verify(){
   rmSync(join(root,'first install'),{recursive:true})
   writeComposer('2.8.2')
   await start('replacement')
+  // The previous release may predate the offline policies. Verify the new binary only.
+  for (const file of ['privacy.html','security.html','style.css','policy.css','mark.svg']) {
+    const response=await send('/'+file)
+    assert.equal(response.status,200,file)
+    assert.equal(response.body,readFileSync(new URL('../../site/'+file,import.meta.url),'utf8'))
+  }
   assert.ok(readFileSync(join(state,'.env'),'utf8').includes(key))
   const restored=await dashboard()
   assert.equal(restored.attemptedAt,first.attemptedAt)

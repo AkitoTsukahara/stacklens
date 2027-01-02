@@ -7,20 +7,20 @@
   <meta name="theme-color" content="#f7f8f2">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>プライバシー方針とスキャンの範囲 | StackLens</title>
+  <title>プライバシーポリシーとスキャンの範囲 | StackLens</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="privacy.css">
+  <link rel="stylesheet" href="policy.css">
 </head>
 <body id="top">
 <header class="wrap">
-  <a class="brand" href="index.html"><img width="38" height="38" src="mark.svg" alt="">StackLens</a>
-  <a href="index.html">製品トップへ戻る</a>
+  <a class="brand" href="./"><img width="38" height="38" src="mark.svg" alt="">StackLens</a>
+  <a href="./">トップへ戻る</a>
 </header>
 <main class="wrap">
   <section class="overview" aria-labelledby="policy">
     <div>
-      <p class="eyebrow"><i></i> PRIVACY &nbsp; / &nbsp; StackLens v0.1.2</p>
+      <p class="eyebrow"><i></i> PRIVACY &nbsp; / &nbsp; StackLens v0.1.3</p>
       <h1 id="policy">スキャンと<br><em>データの取り扱い</em></h1>
       <p>StackLens は、端末やプロジェクトのスキャン結果を外部に送信しません。棚卸し、脆弱性の照合、履歴の管理は Mac 内で完結します。</p>
       <p><strong>開発者はスキャン結果を収集せず、広告・利用分析・AI の学習などに二次利用しません。</strong> 第三者への提供や販売、利用状況やクラッシュレポートの自動送信も行いません。</p>
@@ -38,7 +38,7 @@
     </div>
   </section>
   <div class="reading">
-    <nav aria-label="プライバシー方針の目次">
+    <nav aria-label="プライバシーポリシーの目次">
       <a href="#scope">01　スキャンの範囲</a>
       <a href="#network">02　外部との通信</a>
       <a href="#storage">03　保存と削除</a>
@@ -81,8 +81,8 @@
         <h3>任意の GitHub 連携</h3>
         <p>初期状態では無効です。リポジトリの選択だけでは通信しません。<b>Verify access</b>、<b>Fetch SBOM</b>、<b>Fetch alerts</b> の実行時に、選択した所有者名・リポジトリ名と入力したトークンを <code>api.github.com</code> に送ります。端末の資産一覧は添付しません。</p>
         <p>トークンはその操作の認証にのみ使い、StackLens は保存しません。対象を限定した短期間の読み取り専用トークンを使い、ブラウザーにも保存しないでください。<b>Disable</b> で連携を停止できます。トークンを失効させる場合は GitHub 側で行います。</p>
-        <h3>このサイトの閲覧・インストール・外部リンク</h3>
-        <p>このサイトは GitHub Pages で配信し、独自のアクセス解析や広告を設置していません。<a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">GitHub はセキュリティ目的で訪問者の IP アドレスを記録・保存します</a>。このページから Mac 上の StackLens に接続することはありません。</p>
+        <h3>製品サイトの閲覧・インストール・外部リンク</h3>
+        <p>アプリ内の両ポリシーは Mac 内から読み込むため、表示に外部通信は不要です。ウェブ上の製品サイトは GitHub Pages で配信し、独自のアクセス解析や広告を設置していません。<a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">GitHub はセキュリティ目的で訪問者の IP アドレスを記録・保存します</a>。公開サイトから Mac 上の StackLens に接続することはありません。</p>
         <p>導入や更新では Homebrew や GitHub などと通信します。アプリから外部リンクを開くと、ブラウザーがリンク先に接続します。URL にアドバイザリ ID やリポジトリ名が含まれることがあります。</p>
       </section>
       <section id="storage">
@@ -105,12 +105,13 @@
       <section id="sharing">
         <h2>共有する前に</h2>
         <p><b>Export SBOM</b> は選択した端末スキャンを JSON ファイルに書き出します。自動でアップロードしません。ローカルパス、登録プロジェクトや GitHub の取得結果は含みませんが、非公開のパッケージ名や版が含まれる場合があります。送付前に内容を確認してください。</p>
+        <p>脆弱性の報告は<a href="security.html#report">セキュリティポリシーの非公開窓口</a>をご利用ください。</p>
         <p>方針に関する質問や改善案は <a href="https://github.com/AkitoTsukahara/stacklens/issues">GitHub Issues</a> で受け付けます。投稿は公開されます。トークン、鍵、実際のパス、DB、未加工の画面キャプチャは投稿しないでください。</p>
-        <p class="revision">2027年1月2日 制定 · 対象は <a href="https://github.com/AkitoTsukahara/stacklens/tree/v0.1.2">StackLens v0.1.2</a> の macOS 配布版です。取り扱いに変更がある場合は、このページに対象バージョンと変更内容を掲載します。</p>
+        <p class="revision">2027年1月2日 制定 · 対象は StackLens v0.1.2・v0.1.3 の macOS 配布版です。v0.1.3 で両ポリシーを同梱し、非公開の報告先を追加しました。収集範囲と利用目的に変更はありません。取り扱いに変更がある場合は、このページに対象バージョンと変更内容を掲載します。</p>
       </section>
     </div>
   </div>
 </main>
-<footer><div class="wrap"><a class="brand" href="index.html"><img width="32" height="32" src="mark.svg" alt="">StackLens</a><a href="#top">ページ上部へ ↑</a></div></footer>
+<footer><div class="wrap"><a class="brand" href="./"><img width="32" height="32" src="mark.svg" alt="">StackLens</a><a href="security.html">セキュリティポリシー</a><a href="#top">ページ上部へ ↑</a></div></footer>
 </body>
 </html>
