@@ -113,7 +113,7 @@ test('GET comparison keeps the selection, result position, reload and back navig
 test('package filters retain the query and separate hidden, unsynced and incomplete results', async t => {
   const props = fixture()
   const item = { name:'demo', source:'npm', version:'1.0.0', hits:[], complete:false, reason:'notSynced', observed:1 }
-  props.checks.packages = [item, {...item,name:'matched',hits:['GHSA-test'],reason:'ranges'},
+  props.checks.packages = [item, {...item,name:'matched',hits:['GHSA-test-1111-2222'],unverified:['GHSA-test-3333-4444','unlinked'],reason:'ranges'},
     {...item,name:'preview',reason:'version'}, {...item,name:'checked',complete:true,reason:null},
     ...Array.from({length:201},(_,i)=>({...item,name:'many-'+i}))]
   const page = await dashboard(t,props)
@@ -127,8 +127,15 @@ test('package filters retain the query and separate hidden, unsynced and incompl
   await search.fill('absent')
   await page.getByText(/No packages match/).waitFor()
   await search.fill('many-')
-  await page.getByText(/Showing 200 of 201/).waitFor()
+  await page.getByText(/Showing 1–200 of 201/).waitFor()
   assert.equal(await page.locator('li').count(),200)
+  assert.deepEqual(await page.locator('li strong').allTextContents(),Array.from({length:200},(_,i)=>'many-'+i+' 1.0.0'))
+  await page.getByRole('button',{name:'Next page'}).press('Enter')
+  await page.getByText('Showing 201–201 of 201').waitFor()
+  assert.equal(await page.locator('li strong').textContent(),'many-200 1.0.0')
+  assert.equal(await search.inputValue(),'many-')
+  await page.getByRole('button',{name:'Previous page'}).press('Enter')
+  await page.getByText('Showing 1–200 of 201').waitFor()
   await search.fill('checked')
   await page.getByText(/No match in saved ranges/).waitFor()
   await search.fill('preview')
@@ -136,7 +143,12 @@ test('package filters retain the query and separate hidden, unsynced and incompl
   await search.fill('matched')
   await page.getByLabel(/Unverified or incomplete/).check()
   await page.getByText(/ranges could not/).waitFor()
-  await page.getByText('GHSA-test').waitFor()
+  await page.getByText('GHSA-test-1111-2222').waitFor()
+  assert.equal(await page.getByText('GHSA-test-3333-4444').getAttribute('href'),'https://osv.dev/vulnerability/GHSA-test-3333-4444')
+  assert.equal(await page.getByRole('link',{name:'unlinked'}).count(),0)
+  await page.getByText(/Link unavailable/).waitFor()
+  await search.fill('3333')
+  assert.equal(await page.locator('li').count(),1)
 })
 
 test('review targets the exact copy and advisory, runtime and OS without leaking paths', async t => {
@@ -319,4 +331,58 @@ test('priorities show decisions only for the matching copy and advisory', async 
   await page.reload()
   await rows.first().waitFor()
   assert.equal(await rows.filter({hasText:'Decision history unavailable'}).count(),3)
+})
+
+test('failed locks remain visible across searches until the next successful project scan', async t => {
+  const props = fixture()
+  const lock = {name:'composer.lock',packages:[],state:'Parsed',incomplete:false}
+  props.projects = [{id:'1',root:'/demo',active:true,latest:{at:1,tools:[],locks:[lock]}}]
+  const item = {name:'test',source:'npm',observed:1,hits:[],complete:true}
+  props.checks.packages = [item]
+  let scans = 0
+  const page = await dashboard(t,props,() => {
+    lock.incomplete = ++scans === 1
+    lock.state = lock.incomplete ? 'Invalid JSON' : 'Parsed'
+    props.checks.packages = lock.incomplete ? [] : [item]
+  })
+  const scan = page.getByRole('button',{name:'Scan projects'})
+  await scan.click()
+  await page.getByText(/Incomplete inventory/).waitFor()
+  await page.getByText(/No recorded packages/).waitFor()
+  await page.getByRole('link',{name:'/demo · composer.lock'}).click()
+  await focused(page.locator('#project-1'))
+  await scan.click()
+  await page.getByLabel('Filter packages').fill('absent')
+  await page.getByText(/No packages match/).waitFor()
+  assert.equal(await page.getByText(/Incomplete inventory/).count(),0)
+})
+
+test('inactive projects are opt-in before counts, source suggestions and pagination', async t => {
+  const props = fixture()
+  const item = {scope:'/old',name:'same',source:'npm',observed:1,inactive:true,hits:[],complete:false,reason:'notSynced'}
+  props.projects = [{id:'1',root:'/old',active:false,latest:{at:1,tools:[],locks:[{name:'package-lock.json',state:'Unsupported',incomplete:true}]}}]
+  props.checks.packages = Array.from({length:200},(_,i)=>({...item,position:String(i)}))
+  const page = await dashboard(t,props,()=>props.checks.packages.splice(0,199))
+  const toggle = page.getByLabel('Include inactive projects')
+  await page.getByText(/No recorded packages/).waitFor()
+  await toggle.check()
+  await page.getByLabel(/Unverified or incomplete \(200\)/).check()
+  await page.getByText('Showing 1–200 of 200').waitFor()
+  assert.equal(await page.getByText('Next page').count(),0)
+  props.checks.packages.push({...item,inactive:false,scope:'Global',source:'packagist',reason:'ranges',unverified:['GHSA-demo-2222-3333']})
+  await page.reload()
+  await page.getByLabel('Filter packages').fill('same')
+  await page.getByLabel(/Unverified or incomplete \(1\)/).check()
+  await page.getByText('GHSA-demo-2222-3333').waitFor()
+  assert.equal(await page.getByText('Review npm sync').count(),0)
+  assert.equal(await page.getByText(/Incomplete inventory/).count(),0)
+  await toggle.check()
+  await page.getByText('Review npm sync').waitFor()
+  await page.getByText(/Incomplete inventory/).waitFor()
+  await page.getByText('Next page').click()
+  await page.getByText('Showing 201–201 of 201').waitFor()
+  await page.locator('#source-node button').click()
+  await page.getByText('Showing 1–2 of 2').waitFor()
+  await toggle.uncheck()
+  await page.getByText('Showing 1–1 of 1').waitFor()
 })

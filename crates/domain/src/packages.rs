@@ -37,6 +37,7 @@ pub enum Gap {
 #[derive(Debug)]
 pub struct Matches<'a> {
     pub gap: Option<Gap>,
+    pub unverified: Vec<&'a str>,
     pub hits: Vec<&'a Notice>,
 }
 impl Index {
@@ -45,21 +46,25 @@ impl Index {
             return Matches {
                 gap: Some(Gap::Version),
                 hits: vec![],
+                unverified: vec![],
             };
         };
         if manager != self.manager || !manager.valid_name(name) {
             return Matches {
                 gap: Some(Gap::Identity),
                 hits: vec![],
+                unverified: vec![],
             };
         }
         let mut result = Matches {
             gap: None,
+            unverified: vec![],
             hits: vec![],
         };
         for notice in self.packages.get(name).into_iter().flatten() {
             if notice.incomplete || notice.ranges.is_empty() {
-                result.gap = Some(Gap::Ranges)
+                result.gap = Some(Gap::Ranges);
+                result.unverified.push(&notice.id);
             }
             if notice.ranges.iter().any(|r| {
                 r.start.is_none_or(|s| v >= s)
@@ -68,6 +73,8 @@ impl Index {
                 result.hits.push(notice);
             }
         }
+        result.unverified.sort_unstable();
+        result.unverified.dedup();
         result
     }
 }
@@ -108,10 +115,21 @@ mod tests {
         assert_eq!(check("1.0.0").gap, None);
         index.packages.get_mut("@org/tool").unwrap()[0].ranges[0].inclusive = true;
         index.packages.get_mut("@org/tool").unwrap()[0].incomplete = true;
+        let entries = index.packages.get_mut("@org/tool").unwrap();
+        for _ in 0..2 {
+            entries.push(Notice {
+                id: "b".into(),
+                aliases: vec![],
+                incomplete: false,
+                ranges: vec![],
+            });
+        }
         let partial = index.assess(m, "@org/tool", Some("2.0.0"));
+        assert_eq!(partial.unverified, ["a", "b"]);
         assert_eq!(partial.hits.len(), 1);
         assert_eq!(partial.gap, Some(Gap::Ranges));
         let no_hit = index.assess(m, "@org/tool", Some("3.0.0"));
+        assert_eq!(no_hit.unverified, ["a", "b"]);
         assert!(no_hit.hits.is_empty());
         assert_eq!(no_hit.gap, Some(Gap::Ranges));
     }

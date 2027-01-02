@@ -15,6 +15,7 @@ pub enum Reason {
 
 pub struct Check<'a> {
     pub reason: Option<Reason>,
+    pub unverified: Vec<&'a str>,
     pub hits: Vec<&'a Notice>,
 }
 
@@ -92,6 +93,7 @@ impl Target {
             Check {
                 reason: result.gap.map(Reason::Assessment),
                 hits: result.hits,
+                unverified: result.unverified,
             }
         } else {
             let reason = if feed.error.is_some() {
@@ -102,6 +104,7 @@ impl Target {
             Check {
                 reason: Some(reason),
                 hits: vec![],
+                unverified: vec![],
             }
         }
     }

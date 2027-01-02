@@ -188,7 +188,7 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
             rows.push(json!({
                 "source":feed.id,"scope":p.scope,"observed":p.observed,"revision":p.revision,
                 "inactive":p.inactive,"position":p.position,"name":p.name,"version":p.version,
-                "complete":reason.is_none(),"reason":reason,"hits":hits
+                "complete":reason.is_none(),"reason":reason,"hits":hits,"unverified":check.unverified
             }));
         }
         rows

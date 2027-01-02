@@ -2,7 +2,7 @@
   export type Project = {
     id: string, root: string, active: boolean,
     latest: { tools: {file:string, manager:string, tool:string, requested:string | null, installed:string[], candidates:string[], status:string}[], at: number, head: string | null, headReason: string | null,
-      locks: { name: string, digest: string | null, state: string, packages: {name: string, version: string | null, position: string, dev: boolean}[] }[] } | null
+      locks: { name: string, digest: string | null, state: string, incomplete: boolean, packages: {name: string, version: string | null, position: string, dev: boolean}[] }[] } | null
   }
 </script>
 <script lang="ts">
@@ -26,7 +26,7 @@
   </form>
   {#if projectError || !projects}<p role="alert">Check the folder and local database access.</p>{/if}
   {#each projects ?? [] as p}
-    <article>
+    <article id={'project-'+p.id} tabindex="-1">
       <strong>{p.root}</strong>
       {#if p.active}<button disabled={busy} onclick={() => change('remove', p.id)}>Remove</button>
       {:else}<small>Inactive · last recorded data</small>{/if}
