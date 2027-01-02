@@ -76,6 +76,7 @@ pub fn targets(
                     revision: scan
                         .head
                         .as_ref()
+                        .ok()
                         .map(|h| format!("Working tree · HEAD {h} unverified")),
                     inactive: !project.active,
                 });

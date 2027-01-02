@@ -1,7 +1,7 @@
 <script module lang="ts">
   export type Project = {
     id: string, root: string, active: boolean,
-    latest: { tools: {file:string, manager:string, tool:string, requested:string | null, installed:string[], candidates:string[], status:string}[], at: number, head: string | null,
+    latest: { tools: {file:string, manager:string, tool:string, requested:string | null, installed:string[], candidates:string[], status:string}[], at: number, head: string | null, headReason: string | null,
       locks: { name: string, digest: string | null, state: string, packages: {name: string, version: string | null, position: string, dev: boolean}[] }[] } | null
   }
 </script>
@@ -32,7 +32,7 @@
       {:else}<small>Inactive · last recorded data</small>{/if}
       {#if p.latest}
         <p>{new Date(p.latest.at * 1000).toLocaleString()} · Working tree, may include uncommitted changes</p>
-        <small>Revision unverified · HEAD for context only · {p.latest.head ?? 'unknown'}</small>
+        <small>Revision unverified · {#if p.latest.head}HEAD for context only · {p.latest.head}{:else}HEAD unavailable · {p.latest.headReason}{/if}</small>
         {#each p.latest.tools as t}
           <details>
             <summary>{t.file} · {t.tool} {t.requested ?? 'Unverified'} · {t.status}</summary>

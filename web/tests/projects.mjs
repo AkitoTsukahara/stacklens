@@ -34,6 +34,14 @@ export async function checkProjects({cwd, post, dashboard, db, cache}) {
   assert.equal(one.latest.head,sha)
   assert.deepEqual(one.latest.tools.map(t=>t.requested),['8.4.1','20.0.0',null,null])
   assert.equal(two.latest.head,null)
+  assert.equal(one.latest.headReason,null)
+  assert.match(two.latest.headReason,/safely read/)
+  // Simulate a v0.1.1 database with existing project scans.
+  db.exec('DROP TABLE project_revision_gaps')
+  const legacy = (await dashboard()).projects
+  assert.equal(legacy[0].latest.head,sha)
+  assert.match(legacy[1].latest.headReason,/No reason recorded/)
+  assert.equal(db.prepare("SELECT count(*) n FROM sqlite_master WHERE name='project_revision_gaps'").get().n,0)
   assert.match(two.latest.locks[0].state,/unsafe/)
   assert.equal(two.latest.locks[1].state,'Missing')
   assert.deepEqual(one.latest.locks[1].packages.map(p=>p.version),['1.0.0','2.0.0'])
@@ -69,7 +77,11 @@ export async function checkProjects({cwd, post, dashboard, db, cache}) {
     INSERT INTO global_packages(collection_id,manager,environment,name,version,path,evidence)
     VALUES(9901,'composer','/older','org/package','1.2.0','/older/lib','installed.json'),
           (9901,'composer','/newer','org/package','2.0.0','/newer/lib','installed.json')`)
-  const product=(await dashboard()).checks.impact.products.find(p=>p.name==='org/package')
+  const report = await dashboard()
+  assert.match(report.projects[2].latest.headReason,/No .git in the selected folder. Parent folders were not searched/)
+  assert.equal(report.projects[2].latest.locks[0].state,'Parsed')
+  assert.match(report.projects[1].latest.headReason,/No reason recorded/)
+  const product=report.checks.impact.products.find(p=>p.name==='org/package')
   assert.equal(product.groups.length,1)
   const rows=product.groups[0].evidence
   assert.equal(rows.length,2)

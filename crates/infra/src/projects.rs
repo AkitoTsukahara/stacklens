@@ -1,7 +1,7 @@
 use rustix::fs::{CWD, Mode, OFlags, openat};
 mod locks;
 pub(crate) mod tools;
-use stacklens_app::projects::{Lock, Snapshot, WorkingTree};
+use stacklens_app::projects::{HeadIssue, Lock, Revision, Snapshot, WorkingTree};
 use std::{fs::File, io::Read, path::Path};
 
 pub struct Local;
@@ -42,8 +42,13 @@ fn read(path: &Path, limit: u64) -> Result<Vec<u8>, &'static str> {
             return Err("Unsafe path");
         };
         if parts.peek().is_some() {
-            dir = openat(&dir, name, dir_flags, Mode::empty())
-                .map_err(|_| "Directory unavailable or unsafe")?;
+            dir = openat(&dir, name, dir_flags, Mode::empty()).map_err(|e| {
+                if name == ".git" && e == Errno::NOENT && parts.clone().count() == 1 {
+                    "Missing .git"
+                } else {
+                    "Directory unavailable or unsafe"
+                }
+            })?;
         } else {
             let file = File::from(openat(&dir, name, flags, Mode::empty()).map_err(error)?);
             if !file.metadata().is_ok_and(|m| m.is_file()) {
@@ -62,9 +67,13 @@ fn read(path: &Path, limit: u64) -> Result<Vec<u8>, &'static str> {
     }
     Err("Unsafe path")
 }
-fn context(root: &Path) -> Option<String> {
+fn context(root: &Path) -> Revision {
     let git = root.join(".git");
-    let mut sha = String::from_utf8(read(&git.join("HEAD"), 512).ok()?).ok()?;
+    let bytes = read(&git.join("HEAD"), 512).map_err(|reason| match reason {
+        "Missing .git" => HeadIssue::NoGitDirectory,
+        _ => HeadIssue::Unreadable,
+    })?;
+    let mut sha = String::from_utf8(bytes).map_err(|_| HeadIssue::Unsupported)?;
     if let Some(branch) = sha.trim().strip_prefix("ref: refs/heads/") {
         if !branch.split('/').all(|p| {
             !p.is_empty()
@@ -72,13 +81,16 @@ fn context(root: &Path) -> Option<String> {
                 && p.bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
         }) {
-            return None;
+            return Err(HeadIssue::Unsupported);
         }
-        sha = String::from_utf8(read(&git.join("refs/heads").join(branch), 128).ok()?).ok()?;
+        let bytes =
+            read(&git.join("refs/heads").join(branch), 128).map_err(|_| HeadIssue::Unreadable)?;
+        sha = String::from_utf8(bytes).map_err(|_| HeadIssue::Unsupported)?;
     }
     let sha = sha.trim();
     (matches!(sha.len(), 40 | 64) && sha.bytes().all(|b| b.is_ascii_hexdigit()))
         .then(|| sha.to_owned())
+        .ok_or(HeadIssue::Unsupported)
 }
 impl WorkingTree for Local {
     fn observe(&self, root: &str, at: i64) -> Snapshot {
@@ -107,6 +119,32 @@ impl WorkingTree for Local {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn revision_scope_is_the_selected_directory_only() {
+        use std::fs;
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let git = root.join(".git");
+        let child = root.join("child");
+        fs::create_dir(&child).unwrap();
+        fs::create_dir_all(git.join("refs/heads")).unwrap();
+        let head = git.join("HEAD");
+        let sha = "a".repeat(40);
+        fs::write(&head, &sha).unwrap();
+        assert_eq!(context(&root), Ok(sha.clone()));
+        assert_eq!(context(&child), Err(HeadIssue::NoGitDirectory));
+        fs::write(&head, "ref: refs/heads/main").unwrap();
+        assert_eq!(context(&root), Err(HeadIssue::Unreadable));
+        fs::write(git.join("refs/heads/main"), &sha).unwrap();
+        assert_eq!(context(&root), Ok(sha));
+        for value in ["ref: refs/tags/main", "ref: refs/heads/../main", "invalid"] {
+            fs::write(&head, value).unwrap();
+            assert_eq!(context(&root), Err(HeadIssue::Unsupported));
+        }
+        std::os::unix::fs::symlink(&git, child.join(".git")).unwrap();
+        assert_eq!(context(&child), Err(HeadIssue::Unreadable));
+    }
+
     #[test]
     fn missing_folder_and_replaced_root_are_not_empty_projects() {
         let tmp = tempfile::tempdir().unwrap();
