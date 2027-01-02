@@ -9,10 +9,11 @@
   import { tr, describe, language } from './i18n.svelte'
   import { notify } from './Notice.svelte'
   import { needsFeed } from './checks'
-  import { tick } from 'svelte'
+  import FindingsDrawer from './FindingsDrawer.svelte'
+  import { tick, type Snippet } from 'svelte'
   import { router } from '@inertiajs/svelte'
   import type {PackageCheck} from './Packages.svelte'
-  let { projects, projectError, packages, review }: { projects: Project[] | null, projectError: boolean, packages:PackageCheck[]|null, review:(scope:string,name?:string)=>void } = $props()
+  let { projects, projectError, packages, review }: { projects: Project[] | null, projectError: boolean, packages:PackageCheck[]|null, review:Snippet<[Project,{name:string,position:string}?]> } = $props()
   let search=$state<Record<string,string>>({})
   let limited=$state<Record<string,boolean>>({})
   let limits=$state<Record<string,number>>({})
@@ -126,7 +127,9 @@
           <p role="alert">{tr('Some subfolders were not checked. Check permissions or add a smaller folder separately.')}</p>
         {/if}
         <div class="project-actions">
-          {#if p.latest && packages}<button onclick={()=>review(p.root)}>{tr('Review findings')}</button>{/if}
+          {#if p.latest && packages}
+            <FindingsDrawer subject={p.root}>{@render review(p)}</FindingsDrawer>
+          {/if}
           <button class="manual" disabled={busy || choosing} onclick={()=>change(p.subfolders?'subfolders':'root',p.id)}>{tr('Scan this folder')}</button>
           <button class="remove" disabled={busy || choosing} onclick={() => change('remove', p.id)}>{tr('Remove')}</button>
         </div>
@@ -158,7 +161,11 @@
                 {#each matches.slice(0,limits[id]??20) as pkg}
                   <li>{pkg.name} · {pkg.version ?? tr('Unverified version or reference')} {pkg.dev ? tr('· Development') : ''}
                     <small>{pkg.position}</small>
-                    {#if p.active && packages}<button class="manual" onclick={()=>review(p.root,pkg.name)}>{tr('Review findings')}</button>{/if}
+                    {#if p.active && packages}
+                      <FindingsDrawer subject={pkg.name+' · '+p.root+' · '+lock.name}>
+                        {@render review(p,{name:pkg.name,position:lock.name+' · '+pkg.position})}
+                      </FindingsDrawer>
+                    {/if}
                   </li>
                 {:else}<li>{tr('No matching packages.')}</li>{/each}
               </ul>
@@ -190,7 +197,7 @@
   details label {display:block;margin:1rem 0}
   input[type=search] {display:block;width:100%;padding:.5rem;margin-top:.5rem;font:inherit}
   li {margin-bottom:.5rem}
-  li button {margin-left:.5rem}
+  li :global(.review-findings) {margin:.5rem 0 0 .5rem}
   @media(max-width:36rem) {
     .tools button,form button { flex:1 1 10rem }
   }
