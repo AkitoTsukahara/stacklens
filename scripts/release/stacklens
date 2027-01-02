@@ -4,7 +4,9 @@ set -eu
 umask 077
 unset CDPATH
 fail() { printf 'StackLens: %s\n' "$1" >&2; exit 1; }
-app=$(cd -P "$(/usr/bin/dirname "$0")" && pwd -P)
+# Homebrew links just the launcher into bin. Assets live next to its target.
+launcher=$(/usr/bin/readlink -f "$0") || fail 'Cannot resolve the launcher path.'
+app=$(/usr/bin/dirname "$launcher")
 case "$#:${1-}" in
     1:--version) exec /bin/cat "$app/VERSION" ;;
     0:) ;;
