@@ -702,3 +702,42 @@ test('GitHub issue inbox distinguishes failed, empty, new and inactive snapshots
   assert.deepEqual(posted,{url:'/github',body:{action:'issues',value:'1'}})
   assert.equal(await page.locator('input[type=password]').first().inputValue(),'')
 })
+
+test('cooldown shows security prompts, keeps findings and allows editing in both languages',async t=>{
+  const p=overviewFixture()
+  p.checks.cooldown={days:7,bypass:true,unavailable:false}
+  p.checks.priorities[0].timing='security'
+  p.checks.deferred=[{source:'macos',name:'macOS 15.2',kind:'Routine update',timing:'hold',until:1234567},
+    {source:'macos',name:'macOS 26',kind:'Routine update',timing:'unknown'}]
+  const page=await dashboard(t,p,(url,body)=>{
+    assert.equal(url,'/cooldown')
+    assert.deepEqual(body,{days:'3',bypass:'false'})
+    p.cooldownSaved=true
+    p.checks.cooldown={days:3,bypass:false,unavailable:false}
+    p.checks.deferred.push({...p.checks.priorities[0],timing:'unknown'})
+    p.checks.priorities=[]
+  })
+  await page.getByText('Security alert · Review now').waitFor()
+  await page.locator('.deferred summary').click()
+  await page.getByText(/Waiting until/).waitFor()
+  await page.getByText(/Release date unknown/).waitFor()
+  await page.locator('.cooldown summary').click()
+  const days=page.getByRole('spinbutton')
+  const bypass=page.locator('.cooldown input[type=checkbox]')
+  assert.equal(await days.inputValue(),'7')
+  assert.ok(await bypass.isChecked())
+  await days.fill('366')
+  assert.ok(!await days.evaluate(el=>el.checkValidity()))
+  await days.fill('3')
+  await bypass.uncheck()
+  await page.getByRole('button',{name:'日本語',exact:true}).click()
+  await page.getByRole('button',{name:'設定を保存'}).click()
+  await page.getByText('設定を保存しました。').waitFor()
+  assert.equal(await page.getByText(/今すぐ確認してください/).count(),0)
+  assert.equal(await page.getByText(/候補はまだありません/).count(),0)
+  assert.equal(await page.locator('[aria-labelledby=dependencies] summary').count(),2)
+  await page.reload()
+  await page.locator('.cooldown summary').click()
+  assert.equal(await days.inputValue(),'3')
+  assert.ok(!await bypass.isChecked())
+})

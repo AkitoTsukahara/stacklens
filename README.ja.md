@@ -6,15 +6,15 @@ StackLensは、開発者が自分のMacと個人のGitHubリポジトリを見�
 
 ブラウザーの言語が日本語なら、初回から日本語で表示します。画面上部の **日本語** または **English** で切り替えられます。選択はこのブラウザーに保存されます。保存を禁止している場合はページを開いている間だけ有効です。
 
-## v0.1.6 の導入
+## v0.1.7 の導入
 
-macOS 15・26 の Intel（x86_64）と Apple Silicon（arm64）で、個人の信頼できる Mac が対象です。Rosetta を使わずターミナルを開き、新しい空のフォルダで実行します。管理者権限や開発ツール、GitHub アカウントは不要です。[公式リリース](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.6) の CPU 別アーカイブを使用してください。GitHub が自動生成する Source code は実行用ではありません。
+macOS 15・26 の Intel（x86_64）と Apple Silicon（arm64）で、個人の信頼できる Mac が対象です。Rosetta を使わずターミナルを開き、新しい空のフォルダで実行します。管理者権限や開発ツール、GitHub アカウントは不要です。[公式リリース](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.7) の CPU 別アーカイブを使用してください。GitHub が自動生成する Source code は実行用ではありません。
 
 **署名について**　実行ファイルにはアドホック署名を付けています。Apple の Developer ID 署名・公証はありません。Gatekeeper や端末管理の方針で起動を拒否された場合は、保護機能を解除せず停止してください。[Apple の説明](https://support.apple.com/ja-jp/102445)も参照してください。
 
 ### Homebrew で導入する
 
-[専用 Tap の Formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) を確認し、信頼できる場合に実行します。Homebrew が `trust` に未対応の場合だけ、その行を省きます。v0.1.0〜v0.1.5 から移る場合は先に終了し、`~/Library/Application Support/StackLens` 全体をバックアップします。以前の履歴と鍵は同じ場所から読み込みます。
+[専用 Tap の Formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) を確認し、信頼できる場合に実行します。Homebrew が `trust` に未対応の場合だけ、その行を省きます。v0.1.0〜v0.1.6 から移る場合は先に終了し、`~/Library/Application Support/StackLens` 全体をバックアップします。以前の履歴と鍵は同じ場所から読み込みます。
 
 ~~~sh
 brew tap akitotsukahara/stacklens
@@ -30,8 +30,8 @@ stacklens
 
 ~~~sh
 arch=$(uname -m)
-archive="stacklens-0.1.6-macos-$arch.tar.gz"
-base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.6"
+archive="stacklens-0.1.7-macos-$arch.tar.gz"
+base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.7"
 curl -fLO --proto '=https' --proto-redir '=https' "$base/$archive" &&
 curl -fLO --proto '=https' --proto-redir '=https' "$base/SHA256SUMS" &&
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
@@ -46,7 +46,7 @@ gh attestation verify "$archive" --repo AkitoTsukahara/stacklens \
 
 ~~~sh
 tar -xzf "$archive" &&
-cd "stacklens-0.1.6-macos-$arch" &&
+cd "stacklens-0.1.7-macos-$arch" &&
 ./stacklens --version &&
 ./stacklens
 ~~~
@@ -69,6 +69,10 @@ cd "stacklens-0.1.6-macos-$arch" &&
 **検出内容を見る** または **対応を確認** から、導入先ごとに状態・理由・見直し期限を記録できます。**パッケージの対応判断** の履歴はこの Mac に残り、「対応済み」に変更しても検出は消えません。理由に秘密情報を入力しないでください。
 
 対応判断の保存が拒否されると、そのページに下書きが残ります。再読み込み前に必要なメモを控えて、最新の検出内容を確認してください。
+
+### 更新の待機期間（cooldown）
+
+通常の更新候補は公開から既定で 7 日間、優先表示を待ちます。画面上部の **更新の待機期間（cooldown）** で 0〜365 日に変更できます。0 日で待機を無効にします。セキュリティ修正は既定ですぐに警告します。配布元と互換性を確認したうえで、待機期間を待たずに更新することを推奨します。[対象と例外](https://akitotsukahara.github.io/stacklens/docs/cooldown.html)
 
 ## GitHub 連携（任意）
 

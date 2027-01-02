@@ -77,7 +77,10 @@ pub fn tasks(
                 path: String::new(),
                 source: "macos",
                 advisory: None,
-                kind: Kind::Update,
+                kind: Kind::Update {
+                    released: release.released,
+                    security: release.security,
+                },
             });
         }
     }

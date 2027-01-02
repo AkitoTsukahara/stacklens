@@ -6,6 +6,8 @@ pub struct Release {
     pub version: Version,
     pub label: String,
     pub builds: Vec<String>,
+    pub released: Option<i64>,
+    pub security: bool,
 }
 
 impl Release {
@@ -94,6 +96,8 @@ fn matches_build_pairs_and_separates_major_upgrades() {
     let release = |label: &str, builds: &[&str]| Release {
         version: Release::version(label).unwrap(),
         label: label.into(),
+        released: None,
+        security: false,
         builds: builds.iter().map(|s| s.to_string()).collect(),
     };
     let data = [

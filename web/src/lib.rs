@@ -2,6 +2,7 @@
 
 mod checks;
 mod comparison;
+mod cooldown;
 mod decisions;
 mod github;
 mod impact;
@@ -43,6 +44,7 @@ pub fn configure() -> ApplicationBuilder {
                     router.get("/policy.css", policies::policy_style);
                     router.get("/mark.svg", policies::mark);
                     router.post("/github", github::update);
+                    router.post("/cooldown", cooldown::save);
                     router.post("/projects", projects::update);
                     router.post(
                         "/sync/packagist",
@@ -299,6 +301,7 @@ async fn index(request: Request) -> laravel::Result<Page> {
         props! {
             status => status,
             repositories => repositories,
+            cooldownSaved => request.session()?.get::<bool>("cooldown_saved"),
             githubMessage => request.session()?.get::<String>("github_message"),
             projects => projects,
             projectError => request.session()?.get::<bool>("project_error").unwrap_or(false),

@@ -4,6 +4,7 @@
     document.documentElement.lang = language.code
     document.title = 'StackLens · ' + tr('Local inventory')
   })
+  import Cooldown from './Cooldown.svelte'
   import { onMount, tick } from 'svelte'
   import DependencyOverview, {type Group} from './DependencyOverview.svelte'
   import PackageRisk from './PackageRisk.svelte'
@@ -51,7 +52,11 @@
     os: { incomplete: boolean, reason: string, sameSeries: Release | null, migration: Release | null } | null
     epssDate: string | null
     kevDate: string | null
+    cooldown?: { days:number, bypass:boolean, unavailable:boolean }
+    deferred?: Checks['priorities']
     priorities: {
+      timing?: 'ready' | 'security' | 'hold' | 'unknown'
+      until?: number | null
       package: number | null,
       name: string, path: string, kind: string, reason: string, source: string,
       severity: string | null, advisory: string | null
@@ -130,7 +135,7 @@
   let packageList = $state<Packages>()
   const lockGaps = $derived(!projects || projects.some(p=>p.active && p.latest?.locks.some(l=>l.incomplete)))
   const incompletePackages = $derived(!checks?.packages || checks.packages.some(p=>!p.inactive && !p.complete))
-  const showReview = $derived(checks && (attemptedAt !== null || checks.priorities.length > 0))
+  const showReview = $derived(checks && (attemptedAt !== null || checks.priorities.length > 0 || !!checks.deferred?.length))
   function position(p:PackageCheck | PackageEntry){
     return JSON.stringify([p.source,p.name,p.scope,p.position])
   }
@@ -287,6 +292,13 @@
 
 {#snippet priority(item: Checks['priorities'][number], detail: string | null)}
   <li>
+    {#if item.timing === 'security'}
+      <p class="warning"><strong>{tr('Security alert · Review now')}</strong></p>
+    {:else if item.timing === 'hold' && item.until}
+      <p>{tr('Waiting until')} {formatTime(item.until)}</p>
+    {:else if item.timing === 'unknown'}
+      <p>{tr('Release date unknown · Verify with the publisher')}</p>
+    {/if}
     <strong>{describe(item.kind)}</strong> · {item.name} {item.advisory ?? ''}
     {#if item.path}<code>{item.path}</code>{/if}
     {#if item.package != null && item.advisory && checks?.packages?.[item.package]}
@@ -376,6 +388,7 @@
     <p>{tr('Sync contacts the selected public feed without uploading your inventory. Optional GitHub requests send the selected repository and your token to GitHub for that request. Review private package names before sharing an SBOM.')}</p>
     <p>{tr('Use a trusted personal Mac. Other local processes can access the dashboard. Do not forward the port. To report an issue privately, see the security policy.')}</p>
   </details>
+  {#if checks?.cooldown}<Cooldown policy={checks.cooldown} />{/if}
   <div class="policies">
     <a href="/privacy.html" hreflang="ja" target="_blank" rel="noopener noreferrer">{tr('Privacy policy')}</a>
     <a href="/security.html" hreflang="ja" target="_blank" rel="noopener noreferrer">{tr('Security policy')}</a>
@@ -432,7 +445,7 @@
         <small>{tr('Known exploitation first, then end of life, other security fixes and routine updates. Use and external exposure are unknown. PATH order does not prove use.')}</small>
         {#if !checks.priorities.length}
           {#if missingSources.length || gaps.length}
-            <p class="warning">{tr('No candidates yet · Assessment incomplete.')}</p>
+            <p class="warning">{checks.deferred?.length ? tr('Assessment incomplete. Check the deferred items below.') : tr('No candidates yet · Assessment incomplete.')}</p>
             {#if missingSources.length}
               <p>{tr('Review the sources below and choose Sync to update them.')}</p>
               {#each missingSources as s}
@@ -442,6 +455,8 @@
             {#each gaps as [id, title]}
               <p><a href={'#'+id}>{tr('Check')} {describe(title)}</a></p>
             {/each}
+          {:else if checks.deferred?.length}
+            <p>{tr('No additional prompts. Check the deferred items below.')}</p>
           {:else}
             <p>{tr('No priority candidates for the observed versions in the saved data.')}</p>
           {/if}
@@ -461,6 +476,17 @@
               </ol>
             </details>
           {/if}
+        {/if}
+        {#if checks.deferred?.length}
+          <details class="deferred">
+            <summary>{tr('Waiting or missing a release date')} · {checks.deferred.length}</summary>
+            <small>{tr('Refresh to recheck release dates.')}</small>
+            <ol>
+              {#each checks.deferred as item}
+                {@render priority(item, detailFor(item))}
+              {/each}
+            </ol>
+          </details>
         {/if}
       </section>
     {/if}

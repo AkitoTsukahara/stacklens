@@ -11,6 +11,7 @@ pub mod projects;
 
 pub mod collection;
 pub mod comparison;
+pub mod cooldown;
 pub mod decision;
 pub mod export;
 pub mod guidance;

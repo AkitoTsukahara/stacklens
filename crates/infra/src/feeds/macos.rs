@@ -32,7 +32,19 @@ fn release(row: &Value, major: u32) -> Option<Release> {
     if version.0 != major || !builds.iter().any(|b| b == primary) {
         return None;
     }
+    // SOFA publishes the release day in UTC. Never substitute the feed sync time.
+    let released = row["ReleaseDate"].as_str().and_then(|s| {
+        let day = s.strip_suffix("T00:00:00Z").unwrap_or(s);
+        stacklens_app::runtime::Date::parse(day).map(|date| date.midnight_utc())
+    });
+    let security = row["UniqueCVEsCount"].as_u64().is_some_and(|n| n > 0)
+        || row["CVEs"].as_object().is_some_and(|m| !m.is_empty())
+        || row["ActivelyExploitedCVEs"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty());
     Some(Release {
+        released,
+        security,
         version,
         label: label.to_owned(),
         builds,
@@ -82,6 +94,14 @@ fn excludes_buildless_history_and_rejects_mismatched_series() {
     let rows = decode(&root).unwrap();
     assert_eq!(rows[0].latest.builds.len(), 2);
     assert!(rows[0].history.is_empty());
+    let latest = &mut root["OSVersions"][0]["Latest"];
+    latest["ReleaseDate"] = "2024-02-29T00:00:00Z".into();
+    latest["CVEs"] = serde_json::json!({"CVE-example": false});
+    let update = release(latest, 15).unwrap();
+    assert_eq!(update.released, Some(1_709_164_800));
+    assert!(update.security);
+    latest["ReleaseDate"] = "2025-02-29".into();
+    assert_eq!(release(latest, 15).unwrap().released, None);
     root["OSVersions"][0]["OSVersion"] = "Tahoe 26".into();
     assert!(decode(&root).is_none());
 }
