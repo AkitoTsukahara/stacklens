@@ -6,15 +6,15 @@ StackLens is a local-first security dashboard for developers. Its goal is to hel
 
 StackLens starts in Japanese for Japanese browsers and English otherwise. Select **日本語** or **English** in the header. The preference stays in this browser, or on the current page if storage is blocked.
 
-## Install v0.1.6
+## Install v0.1.7
 
-For a single trusted user on macOS 15 or 26, Intel (x86_64) or Apple Silicon (arm64). Open Terminal in native mode, outside Rosetta. No administrator account, developer tools, GitHub account or background service required. Use a new, empty folder and the [official release](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.6). Use the CPU archive, not GitHub's automatic source download.
+For a single trusted user on macOS 15 or 26, Intel (x86_64) or Apple Silicon (arm64). Open Terminal in native mode, outside Rosetta. No administrator account, developer tools, GitHub account or background service required. Use a new, empty folder and the [official release](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.7). Use the CPU archive, not GitHub's automatic source download.
 
 **Trust and availability.** The binary has an ad hoc signature. There is no Apple Developer ID signature or notarization. Gatekeeper or device policy may prevent startup. If blocked, stop and keep security protections enabled. See [Apple's guidance](https://support.apple.com/en-us/102445).
 
 ### Homebrew
 
-Review the [tap formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) before trusting it. Skip the trust line only if your Homebrew lacks that command. When upgrading from v0.1.0 through v0.1.5, stop the old server and back up all of `~/Library/Application Support/StackLens` first. Both methods share the same key and history.
+Review the [tap formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) before trusting it. Skip the trust line only if your Homebrew lacks that command. When upgrading from v0.1.0 through v0.1.6, stop the old server and back up all of `~/Library/Application Support/StackLens` first. Both methods share the same key and history.
 
 ~~~sh
 brew tap akitotsukahara/stacklens
@@ -30,8 +30,8 @@ Open [127.0.0.1:8000](http://127.0.0.1:8000/). Stop with Ctrl+C. Next time run `
 
 ~~~sh
 arch=$(uname -m)
-archive="stacklens-0.1.6-macos-$arch.tar.gz"
-base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.6"
+archive="stacklens-0.1.7-macos-$arch.tar.gz"
+base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.7"
 curl -fLO --proto '=https' --proto-redir '=https' "$base/$archive" &&
 curl -fLO --proto '=https' --proto-redir '=https' "$base/SHA256SUMS" &&
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
@@ -46,7 +46,7 @@ gh attestation verify "$archive" --repo AkitoTsukahara/stacklens \
 
 ~~~sh
 tar -xzf "$archive" &&
-cd "stacklens-0.1.6-macos-$arch" &&
+cd "stacklens-0.1.7-macos-$arch" &&
 ./stacklens --version &&
 ./stacklens
 ~~~
@@ -69,6 +69,10 @@ Device and project scans stay on your Mac. StackLens does not upload scan result
 Choose **Inspect finding** or **Review decision** to record a status, reason and review date for this package location. **Package decisions** keeps history on this Mac. Marking a finding Done does not remove the detection. Keep secrets out of notes.
 
 If a decision is rejected, its draft stays on the current page. Copy any notes you need before reloading and review the latest finding.
+
+### Update cooldown
+
+The dashboard defers routine update prompts for 7 days by default. Open **Update cooldown** to choose 0–365 days and whether to alert immediately for security fixes (on by default). Review security fixes promptly and apply verified fixes without waiting for the cooldown. When publication dates are unavailable the app cannot calculate a deadline. Findings remain visible. StackLens does not install updates.
 
 ## Optional GitHub access
 

@@ -1,6 +1,7 @@
 mod catalog;
 mod checkpoints;
 mod collections;
+mod cooldown;
 mod decisions;
 mod github;
 mod package_decisions;
@@ -24,6 +25,8 @@ impl SqliteLog {
         tx.execute_batch(include_str!("os_scans.sql"))
             .map_err(|_| HistoryError)?;
         tx.execute_batch(include_str!("sqlite/collections.sql"))
+            .map_err(|_| HistoryError)?;
+        tx.execute_batch(cooldown::SCHEMA)
             .map_err(|_| HistoryError)?;
         tx.execute_batch(catalog::SCHEMA)
             .map_err(|_| HistoryError)?;

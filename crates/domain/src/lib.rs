@@ -2,6 +2,7 @@
 pub mod advisory;
 
 pub mod asset;
+pub mod cooldown;
 pub mod cvss;
 pub mod decision;
 pub mod diff;

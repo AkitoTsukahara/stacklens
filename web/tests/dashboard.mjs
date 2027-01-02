@@ -343,9 +343,45 @@ test('only a local, session-protected POST records a scan', async t => {
     db.exec("UPDATE os_scans SET outcome='observed', version='15.1', build='24B83' WHERE id=5")
     assert.match((await dashboard()).checks.os.reason, /Sync macOS/)
     function release(ProductVersion, Build) {
-      return {ProductName:'macOS', ProductVersion, Build, AllBuilds:[Build], ReleaseType:'OS'}
+      return {ProductName:'macOS', ProductVersion, Build, AllBuilds:[Build], ReleaseType:'OS',ReleaseDate:'2022-01-01T00:00:00Z'}
     }
     cache('macos', {OSVersions:[
+      {OSVersion:'Sequoia 15', Latest:release('15.2','24C1'), SecurityReleases:[release('15.1','24B83')]},
+      {OSVersion:'Tahoe 26', Latest:release('26.0','25A1'), SecurityReleases:[]},
+    ]})
+    const policy = async (days,bypass,headers={})=>post({'content-type':'application/json',...headers},'/cooldown',JSON.stringify({days,bypass}))
+    const defaults={days:7,bypass:true,unavailable:false}
+    assert.deepEqual((await dashboard()).checks.cooldown,defaults)
+    for (const headers of [{host:'other'}, {origin:'https://other.test'}, {'x-xsrf-token':'bad'}]) {
+      assert.equal((await policy('0','false',headers)).status,403)
+    }
+    for (const [days,bypass] of [['-1','false'],['366','true'],['1.5','false'],['7','yes']]) {
+      assert.equal((await policy(days,bypass)).status,422)
+    }
+    assert.deepEqual((await dashboard()).checks.cooldown,defaults)
+    const today=new Date().toISOString().slice(0,10)+'T00:00:00Z'
+    const updateFeed=(security)=>({OSVersions:[
+      {OSVersion:'Sequoia 15',Latest:{...release('15.2','24C1'),ReleaseDate:today,UniqueCVEsCount:security?1:0},
+        SecurityReleases:[release('15.1','24B83')]},
+      {OSVersion:'Tahoe 26',Latest:{...release('26.0','25A1'),ReleaseDate:null},SecurityReleases:[]},
+    ]})
+    const setOs = value => db.prepare("UPDATE catalogs SET payload=? WHERE id='macos'").run(Buffer.from(JSON.stringify(value)))
+    setOs(updateFeed(false))
+    const deferred=(await dashboard()).checks.deferred
+    assert.equal(deferred.find(i=>i.name==='macOS 15.2').timing,'hold')
+    assert.equal(deferred.find(i=>i.name==='macOS 26.0').timing,'unknown')
+    setOs(updateFeed(true))
+    assert.ok((await dashboard()).checks.priorities.some(i=>i.name==='macOS 15.2'&&i.timing==='security'))
+    assert.equal((await policy('7','false')).status,303)
+    await stop()
+    await start()
+    const strict=(await dashboard()).checks
+    assert.equal(strict.cooldown.bypass,false)
+    assert.ok(strict.deferred.some(i=>i.name==='macOS 15.2'&&i.timing==='hold'))
+    assert.equal((await policy('0','false')).status,303)
+    assert.equal((await dashboard()).checks.deferred.length,0)
+    await policy('7','true')
+    setOs({OSVersions:[
       {OSVersion:'Sequoia 15', Latest:release('15.2','24C1'), SecurityReleases:[release('15.1','24B83')]},
       {OSVersion:'Tahoe 26', Latest:release('26.0','25A1'), SecurityReleases:[]},
     ]})

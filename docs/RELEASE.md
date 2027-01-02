@@ -64,7 +64,7 @@ node scripts/release/accept.mjs "dist/stacklens-$(node scripts/release/metadata.
 
 ~~~sh
 node --test scripts/release/*.test.mjs
-node scripts/release/ship.mjs --publish v0.1.6
+node scripts/release/ship.mjs --publish v0.1.7
 ~~~
 
 2. [公開スクリプト](../scripts/release/ship.mjs) が main の SHA と CI を確認し、[Actions](../.github/workflows/release.yml) で両 CPU をビルドする。4 環境で同じファイルを直接展開し、さらに一時 Tap のローカル URL で brew install、起動と削除、データ保持を検証する。Homebrew 試験は使い捨ての環境に限る。

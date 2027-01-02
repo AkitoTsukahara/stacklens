@@ -10,11 +10,13 @@ const html=[...output].filter(([key])=>key.startsWith('docs/')).map(([,doc])=>do
 const privacy=output.get('privacy.html')
 const security=output.get('security.html')
 test('Pages ships only static public files and all internal references resolve', () => {
-  const files = ['dashboard-ja.png','decision-ja.png','demo.js','docs.css','index.html','issues-ja.png','mark.svg',
+  const files = ['cooldown-ja.png','dashboard-ja.png','decision-ja.png','demo.js','docs.css','index.html','issues-ja.png','mark.svg',
     'policy.css','privacy.html','security.html','start-ja.png','style.css']
   assert.deepEqual(readdirSync(site).sort(), files)
   const pages=new Map([...output].filter(([key])=>key.endsWith('.html')))
-  assert.equal(pages.size,13)
+  assert.equal(pages.size,14)
+  assert.match(output.get("docs/cooldown.html"), /7 日間/)
+  assert.ok(output.get("docs/cooldown.html").includes("待たずに"))
   for(const [name,page] of pages) {
     assert.ok(!page.includes('{{'),name)
     const anchors=[...page.matchAll(/ id="([^"]+)"/g)].map(m=>m[1])

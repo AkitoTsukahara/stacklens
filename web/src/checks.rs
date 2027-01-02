@@ -3,6 +3,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 use stacklens_app::assessment::{Reason, Status};
 use stacklens_app::catalog::{Feed, SyncError, refresh};
+use stacklens_app::cooldown::{self, Settings, Timing};
 use stacklens_app::evidence::Sources;
 use stacklens_app::guidance::Guidance;
 use stacklens_app::history::{DeviceHistory, HistoryError};
@@ -118,9 +119,12 @@ fn mac_check(update: Update<'_>) -> Value {
         "migration":update.migration.map(release)})
 }
 
-fn task(item: priority::Task) -> Value {
+fn task((item, timing): (priority::Task, Timing)) -> Value {
     use priority::{Kind, Reason};
     let reason = match item.kind.reason() {
+        Reason::Security if matches!(item.kind, Kind::Update { .. }) => {
+            "Release includes security fixes"
+        }
         Reason::ExploitedInUse => "CISA KEV · confirmed use",
         Reason::Exploited => "Exploitation confirmed by CISA KEV",
         Reason::EndOfLife => "Upstream support has ended",
@@ -143,9 +147,16 @@ fn task(item: priority::Task) -> Value {
             })),
         ),
         Kind::EndOfLife => ("End of life", None),
-        Kind::Update => ("Routine update", None),
+        Kind::Update { security: true, .. } => ("Security fix", None),
+        Kind::Update { .. } => ("Routine update", None),
     };
-    json!({"kind":kind,"reason":reason,"severity":severity,"name":item.name,"path":item.path,
+    let (state, until) = match timing {
+        Timing::Ready => ("ready", None),
+        Timing::WarnNow => ("security", None),
+        Timing::HoldUntil(t) => ("hold", Some(t)),
+        Timing::UnknownDate => ("unknown", None),
+    };
+    json!({"timing":state,"until":until,"kind":kind,"reason":reason,"severity":severity,"name":item.name,"path":item.path,
         "package":item.package,"advisory":item.advisory,"source":item.source})
 }
 
@@ -226,16 +237,19 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
     let support = runtime::checks(history, &php, &node, now);
     let mac = snapshot::<MacFeed>(log, now);
     let update = updates::check(history, &mac);
-    let priorities: Vec<_> = priority::tasks(
+    let stored = log.map(Settings::cooldown).transpose();
+    let unavailable = stored.is_err();
+    let policy = stored.ok().flatten().unwrap_or_default();
+    let tasks = priority::tasks(
         &copies,
         sources,
         &support,
         std::mem::take(&mut overview.tasks),
         update.as_ref(),
-    )
-    .into_iter()
-    .map(task)
-    .collect();
+    );
+    let schedule = cooldown::schedule(tasks, policy, now);
+    let priorities: Vec<_> = schedule.ready.into_iter().map(task).collect();
+    let deferred: Vec<_> = schedule.deferred.into_iter().map(task).collect();
     let groups = overview
         .groups()
         .into_iter()
@@ -250,6 +264,8 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
     let runtimes: Vec<_> = support.into_iter().map(runtime_check).collect();
     let os = update.map(mac_check);
     json!({
+        "cooldown":{"days":policy.days(),"bypass":policy.bypass_security,"unavailable":unavailable},
+        "deferred":deferred,
         "rechecks": rechecks,
         "decisions": crate::decisions::props(log,now),
         "packageDecisions":crate::decisions::package_props(log,now),

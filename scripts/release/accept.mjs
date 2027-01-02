@@ -184,6 +184,12 @@ async function verify(){
   }
   assert.ok(readFileSync(join(state,'.env'),'utf8').includes(key))
   const restored=await dashboard()
+  assert.deepEqual(restored.checks.cooldown,{days:7,bypass:true,unavailable:false})
+  for(const headers of [...denied,{'x-xsrf-token':'wrong'}])await post('/cooldown',{days:'0',bypass:'false'},headers,403)
+  assert.deepEqual((await dashboard()).checks.cooldown,restored.checks.cooldown)
+  await post('/cooldown',{days:'3',bypass:'false'})
+  assert.deepEqual((await dashboard()).checks.cooldown,{days:3,bypass:false,unavailable:false})
+  await post('/cooldown',{days:'7',bypass:'true'})
   assert.equal(restored.attemptedAt,first.attemptedAt)
   assert.equal(restored.checks.decisions[0].status,'planned')
   assert.match(restored.repositories[0].alerts.error,/denied/)

@@ -15,7 +15,10 @@ pub enum Kind {
         uncertain_patch: bool,
     },
     EndOfLife,
-    Update,
+    Update {
+        released: Option<i64>,
+        security: bool,
+    },
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
@@ -40,7 +43,8 @@ impl Kind {
             } => Reason::Exploited,
             Self::EndOfLife => Reason::EndOfLife,
             Self::Vulnerability { .. } => Reason::Security,
-            Self::Update => Reason::Routine,
+            Self::Update { security: true, .. } => Reason::Security,
+            Self::Update { .. } => Reason::Routine,
         }
     }
 
@@ -81,7 +85,10 @@ fn confirmed_exploitation_and_usage_come_first() {
         security(false, Unknown, Unknown, Some(95)),
         security(false, Unknown, Unknown, Some(70)),
         security(false, Unknown, Unknown, None),
-        Kind::Update,
+        Kind::Update {
+            released: None,
+            security: false,
+        },
     ];
     assert!(
         ordered
