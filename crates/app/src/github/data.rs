@@ -25,6 +25,7 @@ pub struct Component {
 pub struct Alert {
     pub number: i64,
     pub manifest: String,
+    pub first_patched: Option<String>,
     pub ecosystem: String,
     pub name: String,
     pub ids: Vec<String>,

@@ -22,6 +22,9 @@ pub struct Evidence {
     pub inactive: bool,
     pub failed: bool,
     pub stale: bool,
+    pub fixed: Option<String>,
+    pub severity: Option<crate::packages::Severity>,
+    pub alert: Option<i64>,
 }
 #[derive(Default)]
 pub struct Group {
@@ -33,8 +36,30 @@ pub struct Product {
     pub groups: Vec<Group>,
     pub other: Vec<Evidence>,
 }
+/// Findings for one repository. A local match and an open Dependabot
+/// alert may refer to the same advisory. Never merge across repositories.
+#[derive(Default)]
+pub struct RepositoryReview {
+    pub products: BTreeMap<(String, String), Product>,
+    pub checked: usize,
+    pub unsupported: usize,
+    pub unverified: usize,
+    pub stale: bool,
+    pub feed_failed: bool,
+}
+
+impl RepositoryReview {
+    fn add(&mut self, eco: &str, name: &str, ids: Vec<String>, row: &Evidence) {
+        self.products
+            .entry((ecosystem(eco), name.to_owned()))
+            .or_default()
+            .add(ids, row.clone());
+    }
+}
+
 #[derive(Default)]
 pub struct Report {
+    pub reviews: BTreeMap<i64, RepositoryReview>,
     pub products: BTreeMap<(String, String), Product>,
     pub github_unreadable: bool,
 }
@@ -93,8 +118,26 @@ impl Report {
             .or_default()
     }
     pub fn package(&mut self, p: &Target, feeds: &Catalogs<'_>, failed: bool) {
+        self.assess_package(p, feeds, failed, None)
+    }
+    fn assess_package(
+        &mut self,
+        p: &Target,
+        feeds: &Catalogs<'_>,
+        failed: bool,
+        mut review: Option<&mut RepositoryReview>,
+    ) {
         let feed = feeds.feed(p.manager);
         let check = p.check(feed);
+        if let Some(r) = review.as_deref_mut() {
+            if check.reason.is_some() {
+                r.unverified += 1;
+            } else {
+                r.checked += 1;
+            }
+            r.stale |= feed.stale;
+            r.feed_failed |= feed.error.is_some();
+        }
         let mut row = Evidence {
             scope: p.scope.clone(),
             position: p.position.clone(),
@@ -111,6 +154,7 @@ impl Report {
             failed: failed || feed.error.is_some(),
             stale: feed.stale,
             status: "Affected range".into(),
+            ..Default::default()
         };
         let product = self.product(feed.id, &p.name);
         if check.hits.is_empty() {
@@ -123,7 +167,13 @@ impl Report {
             product.other.push(row);
         } else {
             for notice in check.hits {
-                product.add(ids(&notice.id, &notice.aliases), row.clone())
+                let aliases = ids(&notice.id, &notice.aliases);
+                if let Some(r) = review.as_deref_mut() {
+                    row.fixed = p.fixed_version(notice);
+                    row.severity = Some(notice.severity);
+                    r.add(feed.id, &p.name, aliases.clone(), &row);
+                }
+                product.add(aliases, row.clone())
             }
         }
     }
@@ -149,6 +199,7 @@ impl Report {
                 stale: source.stale,
                 inactive: false,
                 status: String::new(),
+                ..Default::default()
             };
             if c.assessment.findings.is_empty() {
                 product.other.push(Evidence {
@@ -184,6 +235,7 @@ impl Report {
             return;
         };
         for repo in repos {
+            let mut review = RepositoryReview::default();
             for source in [Source::Alerts, Source::Sbom] {
                 let Ok(history) = store.history(repo.id, source) else {
                     self.github_unreadable = true;
@@ -198,19 +250,22 @@ impl Report {
                     Data::Issues(_) => continue,
                     Data::Alerts(alerts) => {
                         for a in alerts {
-                            self.product(&a.ecosystem, &a.name).add(
-                                a.ids,
-                                Evidence {
-                                    scope: scope.clone(),
-                                    position: a.manifest,
-                                    source: format!("Dependabot #{}", a.number),
-                                    observed,
-                                    status: a.state,
-                                    inactive: !repo.active,
-                                    failed,
-                                    ..Default::default()
-                                },
-                            );
+                            let row = Evidence {
+                                alert: Some(a.number),
+                                fixed: a.first_patched,
+                                scope: scope.clone(),
+                                position: a.manifest,
+                                source: format!("Dependabot #{}", a.number),
+                                observed,
+                                status: a.state,
+                                inactive: !repo.active,
+                                failed,
+                                ..Default::default()
+                            };
+                            if row.status == "open" {
+                                review.add(&a.ecosystem, &a.name, a.ids.clone(), &row);
+                            }
+                            self.product(&a.ecosystem, &a.name).add(a.ids, row);
                         }
                     }
                     Data::Sbom(packages) => {
@@ -218,9 +273,12 @@ impl Report {
                             let manager = match p.ecosystem.as_str() {
                                 "composer" | "packagist" => Manager::Composer,
                                 "npm" => Manager::Npm,
-                                _ => continue,
+                                _ => {
+                                    review.unsupported += 1;
+                                    continue;
+                                }
                             };
-                            self.package(
+                            self.assess_package(
                                 &Target {
                                     scan: None,
                                     project: None,
@@ -235,10 +293,14 @@ impl Report {
                                 },
                                 feeds,
                                 failed,
+                                Some(&mut review),
                             )
                         }
                     }
                 }
+            }
+            if repo.active {
+                self.reviews.insert(repo.id, review);
             }
         }
     }

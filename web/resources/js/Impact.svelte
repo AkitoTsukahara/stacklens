@@ -6,6 +6,7 @@
   }
   export type Impact = {
     githubUnreadable: boolean,
+    github?:Record<string,import('./GitHubFindings.svelte').Review>,
     products: {
       name: string, ecosystem: string,
       groups: { ids: string[], evidence: Evidence[] }[], other: Evidence[]

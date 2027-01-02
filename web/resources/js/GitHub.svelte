@@ -9,8 +9,9 @@
   import { tr, describe, language } from './i18n.svelte'
   import { notify } from './Notice.svelte'
   import { router } from '@inertiajs/svelte'
+  import GitHubFindings, { type Review } from './GitHubFindings.svelte'
   import RepositoryPicker from './RepositoryPicker.svelte'
-  let { repositories, githubMessage, visible }: {visible:boolean, repositories:Repo[] | null, githubMessage:string | null} = $props()
+  let { repositories, reviews, githubMessage, visible }: {reviews:Record<string,Review>,visible:boolean, repositories:Repo[] | null, githubMessage:string | null} = $props()
   const ordered = $derived([...(repositories ?? [])].sort((a,b)=>Number(b.active)-Number(a.active)))
   let name = $state('')
   let changing = $state(false)
@@ -86,6 +87,7 @@
         {/if}
       </div>
       {#if githubMessage && target===repo.id}<p role="status">{describe(githubMessage)}</p>{/if}
+      {#if repo.active}<GitHubFindings {repo} review={reviews[repo.id]} />{/if}
       <details class="issues" open={target===repo.id && !!repo.issues.error}>
         <summary>
           {tr('Open issues')} · {repo.issues.rows?.length ?? tr('Not fetched')}

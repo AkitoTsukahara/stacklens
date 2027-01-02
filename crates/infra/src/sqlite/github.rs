@@ -93,14 +93,32 @@ fn serialize(data: &Data) -> String {
             .collect(),
         Data::Alerts(items) => items
             .iter()
-            .map(|a| json!([a.number, a.manifest, a.ecosystem, a.name, a.ids, a.state]))
+            .map(|a| {
+                json!([
+                    a.number,
+                    a.manifest,
+                    a.ecosystem,
+                    a.name,
+                    a.ids,
+                    a.state,
+                    a.first_patched
+                ])
+            })
             .collect(),
     };
     Value::Array(rows).to_string()
 }
 fn deserialize(source: Source, raw: &str) -> Result<Data> {
     type PackageRow = (String, String, String, Option<String>);
-    type AlertRow = (i64, String, String, String, Vec<String>, String);
+    type AlertRow = (
+        i64,
+        String,
+        String,
+        String,
+        Vec<String>,
+        String,
+        Option<String>,
+    );
     Ok(match source {
         Source::Sbom => Data::Sbom(
             serde_json::from_str::<Vec<PackageRow>>(raw)
@@ -127,17 +145,30 @@ fn deserialize(source: Source, raw: &str) -> Result<Data> {
                 .collect(),
         ),
         Source::Alerts => Data::Alerts(
-            serde_json::from_str::<Vec<AlertRow>>(raw)
+            serde_json::from_str::<Vec<Vec<Value>>>(raw)
                 .map_err(|_| Failure::Storage)?
                 .into_iter()
-                .map(|(number, manifest, ecosystem, name, ids, state)| Alert {
-                    number,
-                    manifest,
-                    ecosystem,
-                    name,
-                    ids,
-                    state,
+                .map(|mut row| {
+                    // Snapshots saved before the first patched version was recorded.
+                    if row.len() == 6 {
+                        row.push(Value::Null);
+                    }
+                    serde_json::from_value::<AlertRow>(Value::Array(row))
+                        .map_err(|_| Failure::Storage)
                 })
+                .collect::<Result<Vec<_>>>()?
+                .into_iter()
+                .map(
+                    |(number, manifest, ecosystem, name, ids, state, first_patched)| Alert {
+                        first_patched,
+                        number,
+                        manifest,
+                        ecosystem,
+                        name,
+                        ids,
+                        state,
+                    },
+                )
                 .collect(),
         ),
     })

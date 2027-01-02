@@ -17,16 +17,17 @@ pub struct Risk<'a> {
 }
 
 impl Target {
-    pub fn risk<'a>(&self, notice: &'a Notice, sources: Sources<'a>) -> Risk<'a> {
-        let version = self
-            .version
+    pub fn fixed_version(&self, notice: &Notice) -> Option<String> {
+        self.version
             .as_deref()
-            .and_then(|v| stacklens_domain::packages::PackageVersion::parse(self.manager, v));
+            .and_then(|v| stacklens_domain::packages::PackageVersion::parse(self.manager, v))
+            .and_then(|v| notice.fixed_for(&v))
+            .map(|v| v.to_string())
+    }
+    pub fn risk<'a>(&self, notice: &'a Notice, sources: Sources<'a>) -> Risk<'a> {
         Risk {
             notice,
-            fixed: version
-                .and_then(|v| notice.fixed_for(&v))
-                .map(|v| v.to_string()),
+            fixed: self.fixed_version(notice),
             evidence: sources.for_aliases(&notice.aliases),
         }
     }
