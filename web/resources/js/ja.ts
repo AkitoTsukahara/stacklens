@@ -1,4 +1,5 @@
 export const japanese = {
+  "New registrations include lockfiles up to eight levels deep. Clear the checkbox after registration to scan the root only.": "新規登録時は最大 8 階層下のロックファイルも対象です。登録後にチェックを外すと直下だけをスキャンします。",
   "Dependabot alerts are disabled on GitHub. Check Settings → Advanced Security.": "GitHub 側でアラートが無効です。Settings → Advanced Security を確認してください。",
   "GitHub did not return an SBOM. Check Dependency graph, repository access and Contents read permission.": "GitHub から SBOM を取得できません。Dependency graph、対象リポジトリ、Contents の読み取り権限を確認してください。",
   "StackLens could not read the SBOM response. The last successful result is retained.": "StackLens が SBOM の応答を読み取れませんでした。前回成功時の記録があれば保持します。",

@@ -49,7 +49,8 @@ impl Lock {
 }
 pub trait Projects {
     fn projects(&self) -> Result<Vec<Project>>;
-    fn select(&mut self, root: &str) -> Result<()>;
+    /// Apply the initial scope only when activating a new or removed project.
+    fn select(&mut self, root: &str, initial: Search) -> Result<()>;
     fn deselect(&mut self, id: i64) -> Result<()>;
     fn append(&mut self, id: i64, snapshot: Snapshot, search: Search) -> Result<()>;
     fn latest(&self, id: i64) -> Result<Option<(i64, Snapshot)>>;
@@ -57,6 +58,10 @@ pub trait Projects {
 pub trait WorkingTree {
     fn observe(&self, root: &str, at: i64, subfolders: bool) -> (Snapshot, Search);
 }
+pub fn register(store: &mut impl Projects, root: &str) -> Result<()> {
+    store.select(root, Search::Subfolders { incomplete: false })
+}
+
 pub fn scan(store: &mut impl Projects, reader: &impl WorkingTree, at: i64) -> Result<()> {
     for project in store.projects()?.into_iter().filter(|p| p.active) {
         let (snapshot, search) = reader.observe(&project.root, at, project.search != Search::Root);
@@ -117,8 +122,10 @@ mod tests {
                 },
             ])
         }
-        fn select(&mut self, _: &str) -> Result<()> {
-            unreachable!()
+        fn select(&mut self, root: &str, initial: Search) -> Result<()> {
+            assert_eq!(root, "new");
+            assert_eq!(initial, Search::Subfolders { incomplete: false });
+            Ok(())
         }
         fn deselect(&mut self, _: i64) -> Result<()> {
             unreachable!()
@@ -131,6 +138,10 @@ mod tests {
         fn latest(&self, _: i64) -> Result<Option<(i64, Snapshot)>> {
             unreachable!()
         }
+    }
+    #[test]
+    fn registration_defaults_to_subfolders_without_scanning() {
+        register(&mut Fake, "new").unwrap();
     }
     #[test]
     fn skips_removed_and_reports_storage_failure() {

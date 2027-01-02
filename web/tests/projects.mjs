@@ -30,6 +30,9 @@ export async function checkProjects({cwd, post, dashboard, db, cache, stop, star
   for (const path of ['relative','/',join(a,'composer.lock')]) await update('add',path)
   assert.deepEqual((await dashboard()).projects,[])
   for (const path of [a,b]) assert.equal((await update('add',path)).status,303)
+  const registered=(await dashboard()).projects
+  assert.equal(registered.length,2)
+  assert.ok(registered.every(p=>p.subfolders && !p.searchIncomplete && !p.latest))
   await update('scan')
   const [one,two]=(await dashboard()).projects
   assert.equal(one.latest.head,sha)
@@ -203,4 +206,14 @@ export async function checkProjects({cwd, post, dashboard, db, cache, stop, star
   const direct=(await dashboard()).projects[0]
   assert.equal(direct.subfolders,false)
   assert.equal(direct.latest.locks.length,2)
+  await update('add',a)
+  await stop()
+  await start()
+  assert.equal((await dashboard()).projects[0].subfolders,false)
+  await update('remove',one.id)
+  await update('add',a)
+  await update('scan')
+  await scoped()
+  // Keep the downstream impact fixture scoped to the root lockfiles.
+  await update('root',one.id)
 }

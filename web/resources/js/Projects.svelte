@@ -77,6 +77,7 @@
   </div>
   {#if editing}
     {#if unavailable}<p role="alert">{tr('Could not open the folder picker. Enter the absolute path below.')}</p>{/if}
+    <p>{tr('New registrations include lockfiles up to eight levels deep. Clear the checkbox after registration to scan the root only.')}</p>
     <form onsubmit={e => { e.preventDefault(); change('add', root) }}>
       <label>{tr('Project folder')} <input required bind:this={input} bind:value={root} disabled={busy || choosing} placeholder="/absolute/path" /></label>
       <button disabled={busy || choosing}>{tr('Register folder')}</button>
