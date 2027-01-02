@@ -19,6 +19,7 @@ jobs:
           package-manager-cache: false
       - run: rustc -Vv && cargo -V && node -v && npm -v
       - run: node scripts/check-layers.mjs
+      - run: node --test scripts/release/*.test.mjs
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --locked --all-targets -- -D warnings
       - run: cargo test --workspace --locked
