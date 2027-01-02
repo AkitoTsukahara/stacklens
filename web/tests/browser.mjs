@@ -614,12 +614,14 @@ test('package review deadlines and unreadable history remain distinct',async t=>
 test('Japanese follows the browser, preserves identifiers and switches without navigation or requests', async t => {
   const p = overviewFixture()
   p.githubMessage = 'Select an active repository first.'
+  p.checks.sources.find(s=>s.id==='macos').title='macOS releases · SOFA'
   p.projects = [{id:1,root:'/demo/Open',active:true,latest:{at:1,headReason:'Missing .git',tools:[],
     locks:[{name:'composer.lock',state:'Future format'}]}}]
   const page = await dashboard(t,p,null,'ja-JP')
   assert.equal(await page.locator('html').getAttribute('lang'),'ja')
   assert.equal(await page.title(),'StackLens · ソフトウェア資産')
   assert.match(await page.innerText('body'),/先に有効なリポジトリを選択/)
+  assert.equal(await page.getByRole('button',{name:'同期する情報源 · macOS のリリース · SOFA'}).count(),1)
   assert.match(await page.innerText('body'),/\.git がありません/)
   assert.match(await page.innerText('body'),/Future format/)
   assert.match(await page.innerText('body'),/\/demo\/Open/)

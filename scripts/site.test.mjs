@@ -3,36 +3,47 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 
 const site = new URL('../site/', import.meta.url)
-const html = readFileSync(new URL('index.html', site), 'utf8')
-const privacy = readFileSync(new URL('privacy.html', site), 'utf8')
-const security = readFileSync(new URL('security.html', site), 'utf8')
+import { build } from './build-site.mjs'
+const output=build()
+const home=output.get('index.html')
+const html=[...output].filter(([key])=>key.startsWith('docs/')).map(([,doc])=>doc).join('\n')
+const privacy=output.get('privacy.html')
+const security=output.get('security.html')
 test('Pages ships only static public files and all internal references resolve', () => {
-  const files = ['dashboard-ja.png', 'demo.js', 'index.html', 'mark.svg', 'policy.css', 'privacy.html', 'security.html', 'style.css']
+  const files = ['dashboard-ja.png','decision-ja.png','demo.js','docs.css','index.html','issues-ja.png','mark.svg',
+    'policy.css','privacy.html','security.html','start-ja.png','style.css']
   assert.deepEqual(readdirSync(site).sort(), files)
-  const pages = new Map([['index.html',html], ['privacy.html',privacy], ['security.html',security]])
-  for (const [name, page] of pages) {
-    const anchors = Array.from(page.matchAll(/ id="([^"]+)"/g), match => match[1])
-    assert.equal(new Set(anchors).size, anchors.length)
-    for (const [, element, url] of page.matchAll(/<(\w+)\b[^>]*?\s(?:src|href)="([^"]+)"/g)) {
-      if (element === 'a' && (url.startsWith('https://github.com/AkitoTsukahara/') ||
-        url.startsWith('https://docs.github.com/en/pages/'))) continue
-      if (element === 'a' && url === './') continue
-      const [file, fragment] = url.split('#')
-      assert.ok(files.includes(file || name),url)
-      if (fragment) assert.ok(pages.get(file || name)?.includes('id="'+fragment+'"'),url)
+  const pages=new Map([...output].filter(([key])=>key.endsWith('.html')))
+  assert.equal(pages.size,13)
+  for(const [name,page] of pages) {
+    assert.ok(!page.includes('{{'),name)
+    const anchors=[...page.matchAll(/ id="([^"]+)"/g)].map(m=>m[1])
+    assert.equal(new Set(anchors).size,anchors.length,name)
+    for(const [,element,link] of page.matchAll(/<(\w+)\b[^>]*?\s(?:src|href)="([^"]+)"/g)) {
+      if(element==='a' && (link.startsWith('https://github.com/AkitoTsukahara/') ||
+          link.startsWith('https://docs.github.com/en/pages/'))) continue
+      const url=new URL(link,'https://example.org/stacklens/'+name)
+      assert.equal(url.origin,'https://example.org')
+      assert.ok(url.pathname.startsWith('/stacklens/'))
+      const file=url.pathname.slice('/stacklens/'.length)+(url.pathname.endsWith('/')?'index.html':'')
+      assert.ok(output.has(file),name+' -> '+link)
+      if(url.hash)assert.ok(pages.get(file)?.includes('id="'+url.hash.slice(1)+'"'),name+' -> '+link)
+    }
+    if (name.startsWith('docs/')) {
+      assert.equal((page.match(/aria-current="page"/g)??[]).length,1)
+      for (const [,id] of page.matchAll(/<h2 id="([^"]+)"/g)) assert.ok(page.includes('href="#'+id+'"'))
     }
   }
 })
-
 test('both policies are linked before installation and only load bundled resources', () => {
   const report = 'https://github.com/AkitoTsukahara/stacklens/security/advisories/new'
-  const beforeInstall = html.split('<pre><code>')[0]
-  assert.ok(beforeInstall.includes('href="security.html"'))
+  const beforeInstall = output.get("docs/install.html").split('<pre><code>')[0]
+  assert.ok(beforeInstall.includes('href="../security.html"'))
   assert.ok(readFileSync(new URL('../SECURITY.md',import.meta.url),'utf8').includes(report))
   assert.ok(security.includes('href="'+report+'"'))
   assert.ok(privacy.includes('href="security.html#report"'))
   assert.ok(security.includes('href="privacy.html#storage"'))
-  assert.match(html.split('<pre><code>')[0], /href="privacy\.html"/)
+  assert.ok(beforeInstall.includes('href="../privacy.html"'))
   for (const file of ['README.md','README.ja.md']) {
     const guide = readFileSync(new URL('../'+file,import.meta.url),'utf8')
     assert.ok(guide.includes('https://akitotsukahara.github.io/stacklens/privacy.html'))
@@ -44,7 +55,7 @@ test('both policies are linked before installation and only load bundled resourc
     assert.ok(policy.includes('<meta name="referrer" content="no-referrer">'))
   }
   assert.ok(privacy.includes('二次利用') && privacy.includes('外部に送信しません'))
-  for (const css of ['style.css','policy.css']) {
+  for (const css of ['style.css','policy.css','docs.css']) {
     assert.doesNotMatch(readFileSync(new URL(css,site),'utf8'),/@import|url\s*\(/i)
   }
 })
@@ -63,20 +74,35 @@ test('the published list covers each fixed public feed host', () => {
 })
 test('installation snippet matches the Japanese guide', () => {
   const readme = readFileSync(new URL('../README.ja.md', import.meta.url), 'utf8')
-  const snippet = html.match(/<pre><code>([^<]+)<\/code>/)[1]
+  const snippet = output.get("docs/install.html").match(/<pre><code>([^<]+)<\/code>/)[1]
   assert.ok(readme.includes(snippet))
-  assert.ok(html.includes('id="faq"') && html.includes('<summary>'))
+  assert.ok(output.has('docs/faq.html') && html.includes('<summary>'))
 })
 
 test('the Japanese demo and download instructions match the release channels', () => {
   const png = readFileSync(new URL('dashboard-ja.png',site))
   assert.equal(png.toString('ascii',1,4),'PNG')
   const size = 'width="'+png.readUInt32BE(16)+'" height="'+png.readUInt32BE(20)+'"'
-  assert.ok(html.includes('src="dashboard-ja.png" '+size))
+  assert.ok(html.includes('src="../dashboard-ja.png" '+size))
   assert.match(html,/alt="依存パッケージの脆弱性[^"]+2 環境|alt="依存パッケージの脆弱性[^"]+shop[^"]+admin/)
   for (const text of ['架空','macos-arm64.tar.gz','macos-x86_64.tar.gz','SHA256SUMS','brew upgrade stacklens',
     'https://github.com/AkitoTsukahara/stacklens/releases/latest','href="https://github.com/AkitoTsukahara/stacklens/releases"']) {
     assert.ok(html.includes(text),text)
   }
   assert.ok(html.indexOf('公証') < html.indexOf('brew tap'))
+})
+
+test('the landing page stays short and both pages identify the current version', () => {
+  const manifest=readFileSync(new URL('../web/Cargo.toml',import.meta.url),'utf8')
+  const version=manifest.match(/^version = "([0-9.]+)"$/m)[1]
+  assert.doesNotMatch(home,/<pre>|<details>|<figure>/)
+  for(const link of ['docs/','docs/install.html','docs/faq.html','privacy.html','security.html']) {
+    assert.ok(home.includes('href="'+link+'"'),link)
+  }
+  for(const page of [home,html]) {
+    assert.ok(page.includes('最新版 v'+version))
+    assert.deepEqual([...new Set(page.match(/v\d+\.\d+\.\d+/g))],['v'+version])
+  }
+  assert.ok(html.includes('stacklens-'+version+'-macos-$(uname -m).tar.gz'))
+  for (const text of ['stacklens --version','この Mac をスキャン','プロジェクトをスキャン','同期','検出内容を見る','判断を保存','Issue を取得','手動']) assert.ok(html.includes(text),text)
 })

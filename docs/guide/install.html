@@ -1,0 +1,28 @@
+<p>macOS 15・26 の Apple Silicon と Intel に対応しています。信頼できる個人の Mac を使い、<a href="../privacy.html">プライバシーポリシー</a>と<a href="../security.html">セキュリティポリシー</a>を先に確認してください。スキャン結果はこの Mac に平文で保存されます。</p>
+<p>配布物には Apple の Developer ID 署名・公証がありません。macOS が起動を拒否したら、保護機能を解除せずに停止してください。</p>
+<h2 id="brew">Homebrew から入れる</h2>
+<p>StackLens の<a href="https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb">専用 Tap の Formula</a>を確認し、信頼できる場合にターミナルで上から実行します。古い Homebrew で trust コマンドがない場合のみ 2 行目を省きます。</p>
+<pre><code>brew tap akitotsukahara/stacklens
+brew trust --formula akitotsukahara/stacklens/stacklens
+brew install --formula akitotsukahara/stacklens/stacklens</code></pre>
+<p>続けて <code>stacklens --version</code> を実行し、<code>StackLens {{version}}</code> で始まる行を確認します。表示されたら <a href="#launch">起動と終了</a> に進んでください。</p>
+<h2 id="archive">アーカイブから入れる</h2>
+  <p>「この Mac について」で CPU を確認し、<a href="https://github.com/AkitoTsukahara/stacklens/releases/latest">GitHub Releases の最新版</a>から該当するファイルと <code>SHA256SUMS</code> を同じ空のフォルダに保存します。</p>
+<dl class="downloads">
+  <div><dt>Apple Silicon</dt><dd><code>…-macos-arm64.tar.gz</code></dd></div>
+  <div><dt>Intel</dt><dd><code>…-macos-x86_64.tar.gz</code></dd></div>
+</dl>
+  <p>保存したフォルダで次を実行し、対象ファイルだけが <b>OK</b> と表示されることを確認します。公開ノートの SHA-256 とも照合し、失敗した場合は展開を中止してください。</p>
+  <pre><code>archive="stacklens-{{version}}-macos-$(uname -m).tar.gz"
+grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -</code></pre>
+  <p><a href="https://github.com/AkitoTsukahara/stacklens/blob/main/README.ja.md">ビルド証明の確認手順</a>も参照してください。確認後に次を実行して、展開したフォルダに移動します。</p>
+  <pre><code>tar -xzf "$archive" &amp;&amp; cd "${archive%.tar.gz}"</code></pre>
+
+<h2 id="launch">起動と終了</h2>
+<ol>
+  <li>Homebrew 版なら <code>stacklens</code>、直接導入なら展開先で <code>./stacklens</code> を実行します。</li>
+  <li>ブラウザーのアドレス欄に <code>http://127.0.0.1:8000/</code> を入力します。「ソフトウェア資産」が開けば準備完了です。英語表示なら右上の「日本語」を押します。</li>
+  <li>使い終わったらターミナルで <kbd>Ctrl+C</kbd> を押します。タブを閉じるだけではサーバーは終了しません。次回は起動だけで前回の記録を開けます。</li>
+</ol>
+<h2 id="language">日本語に切り替える</h2>
+<p>初回はブラウザーの言語が日本語なら日本語、それ以外は英語で表示します。右上の「日本語」または「English」で切り替えます。設定はこのブラウザーにだけ保存されます。保存が禁止されている場合は、ページを開いている間だけ有効です。</p>

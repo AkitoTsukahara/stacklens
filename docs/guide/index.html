@@ -1,0 +1,21 @@
+<p>StackLens は、Mac にどの版のソフトウェアがあり、どこを更新すればよいかを確認するためのツールです。最初はひとつの対象で、検出から再確認まで試してみましょう。GitHub アカウントは必要ありません。</p>
+<div class="callout"><b>まだインストールしていない方へ</b><p>macOS 15・26 の Apple Silicon と Intel に対応しています。<a href="install.html">インストールと起動に進む →</a></p></div>
+<h2 id="start">初めて使うときの流れ</h2>
+<p>まずは Mac にあるソフトウェアを調べる手順です。ターミナルで <code>stacklens</code> を実行し、ブラウザーで <code>http://127.0.0.1:8000/</code> を開いてください。直接導入した方は展開したフォルダで <code>./stacklens</code> を実行します。</p>
+<figure><a href="../start-ja.png"><img src="../start-ja.png" width="900" height="242" alt="初回のソフトウェア資産画面。右側に「この Mac をスキャン」、上部にセクションの選択と「移動」"></a><figcaption>各画像を選ぶと拡大できます。画面例のデータは架空です。</figcaption></figure>
+<ol>
+<li><a href="scan.html">この Mac をスキャン</a> を押します。端末の最終スキャン日時と macOS のバージョンが表示されることを確認します。</li>
+<li>画面上部のメニューで「公開データ」を選び、「移動」を押します。<a href="sync.html">macOS のリリース · SOFA</a> の行の「同期」を押します。最終成功日時が表示されれば、オフラインでも確認できます。</li>
+<li>「オペレーティングシステム」へ移動します。保存した情報と同じ系列の最新版が一致するか、更新候補があるか、未確認かを読み取ります。更新候補は Mac の「システム設定」→「一般」→「ソフトウェアアップデート」でも確認してください。</li>
+</ol>
+<p>ここまでで Mac の状態を一度確認できました。ターミナルで <kbd>Ctrl+C</kbd> を押すと終了します。次回起動すると保存された結果が表示されます。</p>
+<h2 id="choose">目的から選ぶ</h2>
+<div class="routes">
+<a href="projects.html">開発中のプロジェクトを調べる<span>npm・Composer のロックファイルを登録する</span></a>
+<a href="dashboard.html">検出された脆弱性を読む<span>深刻度、修正版、複数の影響先を見分ける</span></a>
+<a href="github.html">GitHub の問い合わせを確認する<span>連携したリポジトリの新着 Issue を見る</span></a>
+<a href="manage.html">StackLens を更新する<span>使用中の版とバックアップを確認する</span></a>
+</div>
+<h2 id="local">端末で行う操作と外部通信</h2>
+<p>スキャンは Mac の情報を読み取ります。同期は選んだ配布元から公開データを取得します。照合は両方の記録を Mac 内で比較します。資産一覧やスキャン結果は外部に送信しません。GitHub 連携の取得操作だけは、指定したリポジトリとトークンを GitHub に送ります。</p>
+<p><a href="../privacy.html">プライバシーポリシー</a>と<a href="../security.html">セキュリティポリシー</a>を確認してください。このガイドは最新の公開版のみを対象としています。</p>

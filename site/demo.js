@@ -9,14 +9,3 @@ check.addEventListener('click', () => {
     : '同じ問題が 2 つの導入先にあります。'
   check.firstChild.textContent = updated ? '更新前に戻す ' : '手動版を更新して再確認 '
 })
-const copy = document.querySelector('#copy')
-if (navigator.clipboard) copy.hidden = false
-copy.addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(document.querySelector('pre code').textContent)
-    copy.textContent = 'コピーしました'
-  } catch {
-    copy.textContent = '手動で選択してください'
-  }
-  setTimeout(() => { copy.textContent = 'コピー' }, 2500)
-})

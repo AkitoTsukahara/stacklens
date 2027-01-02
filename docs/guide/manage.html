@@ -1,0 +1,10 @@
+<p>Homebrew 版は <code>stacklens --version</code>、アーカイブ版は展開先で <code>./stacklens --version</code> を実行します。現行の公開版は <b>v{{version}}</b> です。</p>
+<h2 id="compare">変更点を確認する</h2>
+<p>端末のスキャンが 2 回以上あれば <b>パッケージの変更</b> で比較元と比較先を古い順に指定し、<b>比較</b> を押します。追加・更新・削除と、比較できなかった項目を分けて確認します。</p>
+<h2 id="sbom">SBOM を書き出す</h2>
+<p><b>SBOM の出力</b> で保存済みの端末スキャンを選び、<b>JSON をダウンロード</b> を押します。CycloneDX 1.6 形式です。ローカルパス、プロジェクト、GitHub の記録は含みません。共有前に非公開のパッケージ名を確認してください。</p>
+<h2 id="update">StackLens を最新版に更新する</h2>
+<p>終了して <code>~/Library/Application Support/StackLens</code> を丸ごとバックアップしてください。Homebrew 版は <code>brew update</code> の後に <code>brew upgrade stacklens</code> を実行します。直接導入した場合は <a href="install.html">01 の手順</a>で別のフォルダに展開します。</p>
+<p><a href="https://github.com/AkitoTsukahara/stacklens/releases">リリース履歴と更新時の注意 ↗</a></p>
+<h2 id="remove">アンインストールとデータの削除</h2>
+<p>終了してから Homebrew 版は <code>brew uninstall stacklens</code> を実行します。アーカイブ版は展開したフォルダを削除します。どちらも Mac 内の履歴は残ります。保存内容も消す場合は、先に<a href="../privacy.html#storage">保存と削除の手順</a>を確認してください。</p>
