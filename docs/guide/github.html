@@ -19,6 +19,7 @@
     <tr><th scope="row">アラートを取得</th><td>Dependabot alerts</td></tr>
   </tbody>
 </table>
+<p><b>All repositories</b> は対象リポジトリの範囲です。<b>Read access to issues and metadata</b> と表示されていれば、一覧と Issue には十分です。<b>User permissions</b> は空のままでかまいません。</p>
 <p>「アクセスを確認」が成功しても、Issue やアラートの読み取り権限までは確認できません。それぞれの取得ボタンで確認します。</p>
 <h2 id="choose">一覧からまとめて登録する</h2>
 <ol>
@@ -42,6 +43,8 @@
 <ul>
   <li><b>一覧に出てこない</b>　トークンの有効期限、Resource owner、Repository access の選択を確認します。組織の承認が必要な場合は承認状況も確認してください。</li>
   <li><b>一覧は取得できるのに Issue を読めない</b>　対象のトークンで Issues が Read-only になっているか確認します。操作ごとに入力欄は空になります。取得時にもう一度トークンを入力してください。</li>
+  <li><b>SBOM が「未確認」</b>　対象リポジトリで Dependency graph が有効か確認します。非公開の場合は Contents の読み取りも必要です。「未確認」だけでは権限不足とは断定できません。</li>
+  <li><b>アラートで「機能が無効」</b>　リポジトリの Settings → Advanced Security で Dependabot alerts を確認してください。トークンの読み取り権限とリポジトリ側の有効化は別の設定です。自動修正 PR の有効化は不要です。</li>
   <li><b>Issue が 0 件</b>　取得の成功日時とエラーの有無を確認します。閉じた Issue や PR は一覧に含まれません。</li>
 </ul>
 <h2 id="other">SBOM と Dependabot アラートも確認する</h2><p><a href="#permissions">必要な読み取り権限</a>を追加し、<b>SBOM を取得</b> または <b>アラートを取得</b> を押します。<b>製品別の影響範囲</b> で端末の観測と見比べます。取得日時やリビジョンの違いに注意してください。</p>

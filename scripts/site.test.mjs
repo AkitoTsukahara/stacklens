@@ -46,6 +46,7 @@ test('token creation opens an external tab with no request context',()=>{
 test('GitHub guide maps each operation to its read-only permission',()=>{
   const page=output.get('docs/github.html')
   assert.ok(page.includes('Add permissions') && page.includes('Read-only'))
+  for(const term of ['All repositories','User permissions','Dependency graph','機能が無効'])assert.ok(page.includes(term))
   for(const [action,permission] of [['一覧を取得・アクセスを確認','Metadata'],['Issue を取得','Issues'],['SBOM を取得','Contents'],['アラートを取得','Dependabot alerts']]){
     assert.ok(page.includes('scope="row">'+action+'</th><td>'+permission+'</td>'))
   }

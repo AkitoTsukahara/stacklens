@@ -66,8 +66,15 @@ pub fn selected(store: &impl Repositories, id: i64) -> Result<Slug> {
         .map(|r| r.slug)
         .ok_or(Failure::Inactive)
 }
+pub struct Candidate {
+    pub slug: Slug,
+    pub private: bool,
+    pub archived: bool,
+    pub has_issues: bool,
+}
+
 pub struct Candidates {
-    pub names: Vec<Slug>,
+    pub rows: Vec<Candidate>,
     pub more: bool,
 }
 

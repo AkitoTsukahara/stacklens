@@ -136,7 +136,9 @@ HTTP の回帰テストは `web/` で `npm run build`、`cargo build --locked`�
 
 ## 個人のGitHub連携
 
-`POST /github/repositories` は一覧取得時に限り、入力された一時トークンで GitHub の [GET /user/repos](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user) を参照する。返すのは検証済みのリポジトリ名と次ページの有無だけ。ページ番号から固定ホストの URL を組み立て、応答内のリンクには接続しない。一覧は Inertia の履歴や SQLite に入れず、`POST /github` の select_many で選択した名前だけをトランザクションで登録する。
+`POST /github/repositories` は一覧取得時に限り、入力された一時トークンで GitHub の [GET /user/repos](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user) を参照する。検証した名前、非公開・アーカイブ・Issue 機能の状態、次ページの有無だけを返す。ページ番号から固定ホストの URL を組み立て、応答内のリンクには接続しない。一覧は Inertia の履歴や SQLite に入れず、`POST /github` の select_many で選択した名前だけをトランザクションで登録する。
+
+開発版では「一覧を取得」から最大 100 件を選び「登録して同期」を押す。登録済みの対象は一覧を取得せず「選択したリポジトリを同期」で更新できる。初期選択は未完了の Issue。依存関係を追加すると SBOM と Dependabot アラートを取得し、アラートは個別に外せる。`POST /github/sync` は有効な対象の ID と情報源を 1 組ずつ受け取り、個別のアクセス確認は行わない。認証・通信・保存の失敗で後続を停止し、権限不足や機能無効は情報源ごとに報告して続行する。中止しても送信済みのリクエストは完了することがある。
 
 [権限と解除方法](#github-の権限と解除)を確認する。初期設定では無効とし、GitHubアカウントがなくても端末のスキャンを利用できるようにする。利用者が選んだリポジトリに限り、必要最小限の読み取り権限で依存関係、SBOM、Dependabotアラートを取得する。取得結果は端末内に保存し、ローカルの資産情報をGitHubへ送信しない。
 
@@ -278,16 +280,16 @@ v0.1.5 以降に同期した OSV の CVSS v3.0・3.1 基本ベクトルを [FIRS
 
 | 操作 | 読み取り権限 |
 | --- | --- |
-| [Verify access](https://docs.github.com/en/rest/repos/repos#get-a-repository) | Metadata。対象名のみ確認 |
+| [一覧を取得](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user) | Metadata |
 | [SBOM](https://docs.github.com/en/rest/dependency-graph/sboms#export-a-software-bill-of-materials-sbom-for-a-repository) | Contents |
 | [アラート](https://docs.github.com/en/rest/dependabot/alerts#list-dependabot-alerts-for-a-repository) | Dependabot alerts |
 | [Issue を取得](https://docs.github.com/en/rest/issues/issues#list-repository-issues) | Issues |
 
-必要な操作の権限だけを付ける。操作ごとに入力し、ローカルの Authorization ヘッダーから受け取り、固定ホスト api.github.com への GET でのみ使用する。curl の標準入力を使用し、引数・環境変数・DB・セッション・ログ・Inertia props・SBOM に残さない。リダイレクトは追わない。ブラウザーのパスワード保存は避ける。Disable で再取得を止め、過去の観測は残す。トークン自体の失効は GitHub の Developer settings で行う。401 は認証エラー、403 は権限や制限、404 は非公開・権限や機能の不明も含む。失敗時もローカルの操作を継続できる。
+必要な操作の権限だけを付ける。トークンは一括同期ごとに 1 回入力する。ブラウザーで一覧からの選択を待つのは最大 5 分。完了・中止・画面移動で破棄する。サーバーはローカルの Authorization ヘッダーから受け取り、固定ホスト api.github.com への GET でのみ使用する。curl の標準入力を使用し、引数・環境変数・DB・セッション・ログ・Inertia props・SBOM に残さない。リダイレクトは追わない。ブラウザーのパスワード保存は避ける。Disable で再取得を止め、過去の観測は残す。トークン自体の失効は GitHub の Developer settings で行う。401 は認証エラー、403 は権限や制限、404 は非公開・権限や機能の不明も含む。失敗時もローカルの操作を継続できる。
 
-「Issue を取得」は state=open の一覧を起票日時の降順で読み、pull_request を含む行を除く。1 ページ 100 件（PR を含む）、最大 100 ページ。次のページ番号だけを検証し、同じリポジトリの固定 URL を組み立て直す。途中で失敗した場合は直前の完全な一覧を保持する。番号、題名、起票日時、新着の印を既存の github_history に情報源 issues として保存する。初回は新着扱いせず、前回成功時の取得開始日時以降の起票で、前回の一覧になかったものを次の成功まで新着とする。連携停止中はホームに集計しない。コメントやクローズ済みの問い合わせは追跡しない。SBOM と影響判定の入力にも使わない。
+「未完了の Issue」は state=open の一覧を起票日時の降順で読み、pull_request を含む行を除く。1 ページ 100 件（PR を含む）、最大 100 ページ。次のページ番号だけを検証し、同じリポジトリの固定 URL を組み立て直す。途中で失敗した場合は直前の完全な一覧を保持する。番号、題名、起票日時、新着の印を既存の github_history に情報源 issues として保存する。初回は新着扱いせず、前回成功時の取得開始日時以降の起票で、前回の一覧になかったものを次の成功まで新着とする。連携停止中はホームに集計しない。コメントやクローズ済みの問い合わせは追跡しない。SBOM と影響判定の入力にも使わない。
 
-Fetch SBOM は Dependency Graph の SPDX 2.x からパッケージ識別子・名前・版・エコシステムを取り込む。Fetch alerts は Dependabot の状態を限定せず、番号・マニフェスト・パッケージ・GHSA/CVE・状態から参照先を組み立てる。各応答 16 MiB、アラート 100 件 × 100 ページまで。次ページは Link の after カーソルだけを固定 URL に付ける。通信失敗・上限超過では部分結果を採用しない。無効化が明示された場合は区別し、権限など原因が不明なら未確認。情報源別に取得履歴と最後の成功を保持する。どちらも取得開始時刻を記録し、対象コミットは不明とする。GitHub の状態変更やローカルの判断の自動変更は行わない。
+依存関係の同期では Dependency Graph の SPDX 2.x からパッケージ識別子・名前・版・エコシステムを取り込む。アラートは Dependabot の状態を限定せず、番号・マニフェスト・パッケージ・GHSA/CVE・状態から参照先を組み立てる。各応答 16 MiB、アラート 100 件 × 100 ページまで。次ページは Link の after カーソルだけを固定 URL に付ける。通信失敗・上限超過では部分結果を採用しない。無効化が明示された場合は区別し、権限など原因が不明なら未確認。情報源別に取得履歴と最後の成功を保持する。どちらも取得開始時刻を記録し、対象コミットは不明とする。GitHub の状態変更やローカルの判断の自動変更は行わない。
 
 ## 影響先の比較
 

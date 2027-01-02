@@ -1,6 +1,6 @@
 mod data;
 use serde_json::Value;
-use stacklens_app::github::{Access, Candidates, Directory, Failure, Result, Slug};
+use stacklens_app::github::{Access, Candidate, Candidates, Directory, Failure, Result, Slug};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 
@@ -55,16 +55,21 @@ fn parse_candidates(response: Response, number: u32) -> Result<Candidates> {
     if rows.len() > 100 {
         return Err(Failure::Limit);
     }
-    let names = rows
+    let rows = rows
         .iter()
         .map(|r| {
-            r["full_name"]
-                .as_str()
-                .and_then(Slug::parse)
-                .ok_or(Failure::Invalid)
+            Ok(Candidate {
+                slug: r["full_name"]
+                    .as_str()
+                    .and_then(Slug::parse)
+                    .ok_or(Failure::Invalid)?,
+                private: r["private"].as_bool().ok_or(Failure::Invalid)?,
+                archived: r["archived"].as_bool().ok_or(Failure::Invalid)?,
+                has_issues: r["has_issues"].as_bool().ok_or(Failure::Invalid)?,
+            })
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok(Candidates { names, more })
+    Ok(Candidates { rows, more })
 }
 
 impl GitHub {
@@ -167,14 +172,15 @@ impl Access for GitHub {
     }
 }
 #[test]
-fn directory_retains_only_valid_names_and_follows_only_page_numbers() {
+fn directory_reads_validated_metadata_and_follows_only_page_numbers() {
     let reply = br#"HTTP/1.1 200 OK
 Link: <https://example.org/user/repos?page=2>; rel="next"
 
-[{"full_name":"Demo/Shop","description":"private","clone_url":"ignore"}]"#;
+[{"full_name":"Demo/Shop","description":"private","clone_url":"ignore","private":true,"archived":false,"has_issues":true}]"#;
     let wire = String::from_utf8_lossy(reply).replace('\n', "\r\n");
     let result = parse_candidates(parse_response(wire.as_bytes()).unwrap(), 1).unwrap();
-    assert_eq!(result.names[0].name(), "demo/shop");
+    assert_eq!(result.rows[0].slug.name(), "demo/shop");
+    assert!(result.rows[0].private && result.rows[0].has_issues && !result.rows[0].archived);
     assert!(result.more);
     assert!(parse_candidates(parse_response(wire.as_bytes()).unwrap(), 2).is_err());
     assert!(

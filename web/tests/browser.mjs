@@ -945,8 +945,7 @@ test('GitHub issue inbox distinguishes failed, empty, new and inactive snapshots
     {...repo,id:'4',name:'demo/off',active:false,issues:snapshot},
     {...repo,id:'5',name:'demo/first',issues:empty}
   ]
-  let posted
-  const page=await dashboard(t,p,(url,body)=>{posted={url,body}},'ja-JP')
+  const page=await dashboard(t,p,null,'ja-JP')
   await page.getByText('直近の取得で見つかった GitHub の新着 Issue · 1').click()
   await focused(page.locator('#github'))
   const issues=page.locator('details.issues')
@@ -963,16 +962,10 @@ test('GitHub issue inbox distinguishes failed, empty, new and inactive snapshots
   await issues.nth(2).locator('summary').click()
   assert.match(await issues.nth(2).innerText(),/前回成功時の結果/)
   assert.match(await issues.nth(4).innerText(),/未取得/)
-  assert.equal(await page.locator('button[value=issues]').count(),4)
+  assert.equal(await page.locator('[data-panel=github] article button[value]').count(),0)
+  assert.equal(await page.locator('input[type=password]').count(),1)
   await page.getByRole('button',{name:'English',exact:true}).click()
   assert.match(await issues.first().innerText(),/Open issues · 26/)
-  const token='github_pat_only_a_fake_value'
-  await page.locator('input[type=password]').first().fill(token)
-  const response=page.waitForResponse(r=>r.request().method()==='POST')
-  await page.locator('button[value=issues]').first().click()
-  assert.equal((await response).request().headers().authorization,'Bearer '+token)
-  assert.deepEqual(posted,{url:'/github',body:{action:'issues',value:'1'}})
-  assert.equal(await page.locator('input[type=password]').first().inputValue(),'')
 })
 
 test('cooldown shows security prompts, keeps findings and allows editing in both languages',async t=>{
@@ -1142,27 +1135,40 @@ test('UX recovery retains a draft per exact observation and supports browser bac
   assert.equal(await detail.locator('textarea').inputValue(),'')
 })
 
-test('repository picker loads names only on request and saves just the confirmed selection',async t=>{
+const fakeToken='github_pat_only_a_fake_value'
+const emptyGitHub={attempted:null,success:null,error:null,rows:null}
+function githubRepo(name,id){
+  return {id:String(id),name,active:true,issues:emptyGitHub,alerts:emptyGitHub,sbom:emptyGitHub}
+}
+test('repository picker uses one token for discovery and just the confirmed repositories',async t=>{
   const props=fixture()
-  const empty={attempted:null,success:null,error:null,rows:null}
-  props.repositories=[{id:'1',name:'demo/registered',active:true,issues:empty,alerts:empty,sbom:empty}]
+  props.repositories=[githubRepo('demo/registered',1)]
   const saved=[]
   const page=await dashboard(t,props,(path,body)=>{
     assert.equal(path,'/github')
     assert.equal(body.action,'select_many')
     saved.push(...JSON.parse(body.value))
+    for(const name of saved)props.repositories.push(githubRepo(name,props.repositories.length+1))
     props.githubFailed=false
-    props.githubMessage='Selected repositories saved. Fetch issues separately.'
+    props.githubMessage='Selected repositories saved.'
   },'ja-JP')
   await page.setViewportSize({width:375,height:730})
   await page.context().addCookies([{name:'XSRF-TOKEN',value:'test%3D',url:origin}])
   const calls=[]
-  const token='github_pat_only_a_fake_value'
-  const replies=[{error:'GitHub request failed or rate limited.'},{names:['demo/shop','demo/registered','other/lib'],more:true},{names:['demo/docs','demo/shop'],more:false}]
-  await page.route('**/github/repositories',route=>{
+  const actions=[]
+  const replies=[
+    {error:'GitHub request failed or rate limited.'},
+    {rows:[{name:'demo/shop',private:true},{name:'demo/registered'},{name:'other/lib'}],more:true},
+    {rows:[{name:'demo/docs',archived:true,hasIssues:false},{name:'demo/shop',private:true}],more:false}
+  ]
+  await page.route('**/github/*',route=>{
     const req=route.request()
-    assert.equal(req.headers().authorization,'Bearer '+token)
+    assert.equal(req.headers().authorization,'Bearer '+fakeToken)
     assert.equal(req.headers()['x-xsrf-token'],'test=')
+    if(req.url().endsWith('/sync')){
+      actions.push(req.postDataJSON())
+      return route.fulfill({json:{stop:false,error:null}})
+    }
     calls.push(req.postDataJSON())
     return route.fulfill({json:replies.shift()})
   })
@@ -1172,55 +1178,114 @@ test('repository picker loads names only on request and saves just the confirmed
   assert.equal(await link.getAttribute('target'),'_blank')
   assert.equal(await link.getAttribute('rel'),'noopener noreferrer')
   const picker=page.locator('.picker')
-  await picker.getByText('GitHub の一覧から選ぶ').click()
   assert.deepEqual(calls,[])
   const password=picker.locator('input[type=password]')
-  await password.fill(token)
+  await password.fill(fakeToken)
   await picker.getByText('一覧を取得',{exact:true}).click()
   await picker.getByRole('alert').waitFor()
   assert.equal(await password.inputValue(),'')
-  await password.fill(token)
+  await password.fill(fakeToken)
   await picker.getByText('一覧を取得',{exact:true}).click()
-  await picker.getByText('demo/docs',{exact:true}).waitFor()
+  await picker.getByText(/demo\/docs.*アーカイブ済み.*Issue 無効/).waitFor()
   assert.deepEqual(calls,[{page:'1'},{page:'1'},{page:'2'}])
-  assert.ok(await picker.getByLabel(/demo\/registered/).isDisabled())
-  assert.equal(await picker.getByRole('checkbox').count(),4)
+  assert.equal(await password.inputValue(),'')
+  assert.ok(!await picker.getByLabel(/demo\/registered/).isChecked())
+  assert.equal(await picker.locator('.candidates input').count(),4)
   await picker.getByLabel('other/lib').check()
   await picker.locator('input[type=search]').fill('Shop')
-  await picker.getByLabel('demo/shop').check()
+  await picker.getByLabel(/demo\/shop.*非公開/).check()
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.deepEqual(saved,[])
+  assert.deepEqual(actions,[])
   const post=page.waitForRequest(r=>r.url()===origin+'/github')
-  await picker.getByRole('button',{name:/選択したリポジトリを登録/}).click()
+  await picker.getByRole('button',{name:/登録して同期/}).click()
   assert.equal((await post).headers().authorization,undefined)
-  await picker.locator('.candidates').waitFor({state:'detached'})
+  await picker.getByText(/同期完了.*2 \/ 2/).waitFor()
   assert.deepEqual(saved,['other/lib','demo/shop'])
-  const state=await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,history.state]))
-  assert.ok(!state.includes(token) && !state.includes('demo/docs'))
+  assert.deepEqual(actions,[{action:'issues',value:'2'},{action:'issues',value:'3'}])
+  const state=await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,history.state,location.href]))
+  assert.ok(!state.includes(fakeToken) && !state.includes('demo/docs'))
 })
 
-test('UX GitHub errors stay on the selected repository and tokens are cleared',async t=>{
+test('registered repositories sync together, keep failures separate and stop on invalid credentials',async t=>{
   const props=fixture()
-  const empty={attempted:null,success:null,rows:null,error:null}
-  props.repositories=['one','two'].map(id=>({id,name:'demo/'+id,active:true,issues:empty,alerts:empty,sbom:empty}))
-  const page=await dashboard(t,props,()=>{
-    props.githubMessage='GitHub request failed or rate limited.'
-    props.githubFailed=true
-    props.repositories[1].issues={...empty,success:123,error:props.githubMessage}
+  props.repositories=[githubRepo('demo/one',1),githubRepo('demo/two',2),{...githubRepo('demo/off',3),active:false}]
+  const page=await dashboard(t,props)
+  const calls=[]
+  await page.route('**/github/sync',route=>{
+    const req=route.request()
+    assert.equal(req.headers().authorization,'Bearer '+fakeToken)
+    const {action,value}=req.postDataJSON()
+    calls.push(value+action)
+    if(calls.length>6)return route.fulfill({json:{error:'Missing, invalid or expired fine-grained token.',stop:true}})
+    const error=action==='alerts'?'Feature disabled.':null
+    props.repositories[Number(value)-1][action]={...emptyGitHub,attempted:123,error,rows:error?null:[],success:error?null:123}
+    return route.fulfill({json:{error,stop:false}})
   })
   await visit(page,'github')
-  const repo=page.locator('[data-panel=github] article').last()
-  await repo.locator('input[type=password]').fill('github_pat_only_a_fake_value')
-  await repo.locator('button[value=issues]').click()
-  await repo.locator('[role=status]').waitFor()
-  assert.match(await page.locator('.toast').innerText(),/GitHub request failed/)
+  const picker=page.locator('.picker')
+  const input=picker.locator('input[type=password]')
+  await picker.getByLabel(/Dependencies/).check()
+  await input.fill(fakeToken)
+  await picker.getByText(/Sync selected/).click()
+  await picker.getByText(/Sync finished.*6 \/ 6.*Sync failed 2/).waitFor()
+  assert.deepEqual(calls,['1issues','1sbom','1alerts','2issues','2sbom','2alerts'])
+  await page.locator('details.issues').first().getByText(/Open issues · 0/).waitFor()
+  const alerts=page.locator('[data-panel=github] article').first().locator('details').last()
+  await alerts.locator('summary').click()
+  assert.match(await alerts.innerText(),/Settings → Advanced Security/)
   assert.equal(new URL(page.url()).hash,'#github')
-  assert.equal(await repo.locator('input[type=password]').inputValue(),'')
-  await visit(page,'sources')
-  await page.locator('.toast').waitFor({state:'hidden'})
+  assert.equal(await input.inputValue(),'')
+  await picker.getByLabel(/Dependencies/).uncheck()
+  await input.fill(fakeToken)
+  await picker.getByText(/Sync selected/).click()
+  await picker.getByText(/Sync stopped.*1 \/ 2/).waitFor()
+  assert.equal(calls.length,7)
+  assert.equal(await input.inputValue(),'')
+})
+
+test('GitHub sync stops at a stale session and never displays the raw response',async t=>{
+  const props=fixture()
+  props.repositories=[githubRepo('demo/one',1),githubRepo('demo/two',2)]
+  const page=await dashboard(t,props)
+  let calls=0
+  await page.route('**/github/sync',route=>{
+    calls++
+    return route.fulfill({status:419,body:'RAW_CSRF_ERROR'})
+  })
   await visit(page,'github')
-  await page.reload()
-  await page.locator('#github').waitFor()
+  const picker=page.locator('.picker')
+  const input=picker.locator('input[type=password]')
+  await input.fill(fakeToken)
+  await picker.getByText(/Sync selected/).click()
+  await page.locator('.toast').getByText(/Could not complete this action/).waitFor()
+  assert.equal(await input.inputValue(),'')
+  assert.equal(calls,1)
+  assert.ok(!(await page.locator('body').innerText()).includes('RAW_CSRF_ERROR'))
+})
+
+test('GitHub selection expires, cancels and clears on navigation without registering or syncing',async t=>{
+  const page=await dashboard(t,fixture())
+  await page.clock.install()
+  await page.route('**/github/repositories',route=>route.fulfill({json:{rows:[{name:'demo/private'}],more:false}}))
+  await visit(page,'github')
+  const picker=page.locator('.picker')
+  const input=picker.locator('input[type=password]')
+  for(const mode of ['cancel','timeout','leave']){
+    await input.fill(fakeToken)
+    await picker.getByText('Fetch list').click()
+    await picker.getByLabel('demo/private').check()
+    if(mode==='timeout'){
+      await page.clock.fastForward(300001)
+      await picker.getByText(/Selection expired/).waitFor()
+    }else if(mode==='leave'){
+      await visit(page,'sources')
+      await visit(page,'github')
+    }else await picker.getByText('Cancel').click()
+    await input.waitFor()
+    assert.equal(await input.inputValue(),'')
+    assert.equal(await picker.getByText('demo/private').count(),0)
+  }
 })
 
 test('UX agent draft is scoped, editable and encoded as one parameter, with manual fallback',async t=>{
