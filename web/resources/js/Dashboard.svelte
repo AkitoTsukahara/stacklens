@@ -791,6 +791,7 @@
   nav select { min-width: 0; margin: 0; padding: .5rem; }
   .language { background: white; color: #006859; border: 1px solid #92bdb3; white-space: nowrap; }
   @media(max-width: 44rem) {
+    :global(html) { scroll-padding-top: 8rem; }
     header { flex-wrap: wrap; }
     nav { order: 1; width: 100%; }
     nav select { flex: 1; }
