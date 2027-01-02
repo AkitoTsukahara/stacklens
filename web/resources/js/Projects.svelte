@@ -17,7 +17,7 @@
   }
 </script>
 <section>
-  <h2>Local projects</h2>
+  <h2 id="projects" tabindex="-1">Local projects</h2>
   <p>Scan only selected folders. Removing one stops collection and keeps its history.</p>
   <form onsubmit={e => { e.preventDefault(); change('add', root) }}>
     <label>Project folder <input required bind:value={root} placeholder="/absolute/path" /></label>

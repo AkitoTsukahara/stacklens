@@ -25,7 +25,7 @@
   const missing = $derived([...new Set(found.filter(p => p.reason === 'notSynced' || p.reason === 'unavailable').map(p => p.source))])
 </script>
 <section>
-  <h2>Package checks</h2>
+  <h2 id="packages" tabindex="-1">Package checks</h2>
   <p>GitHub advisories in saved OSV feeds · stable releases only</p>
   {#if !packages}<p role="alert">Cannot read package inventory.</p>
   {:else if !packages.length}<p>No recorded packages. Check the scan results for gaps.</p>

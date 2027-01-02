@@ -33,7 +33,7 @@
   </ul>
 {/snippet}
 <section>
-  <h2>Impact by product</h2>
+  <h2 id="impact" tabindex="-1">Impact by product</h2>
   <p>Related advisories across saved snapshots. Dates and revisions can differ. Each status applies to its own source.</p>
   {#if impact.githubUnreadable}<p role="alert">GitHub history is incomplete.</p>{/if}
   {#each impact.products as product}

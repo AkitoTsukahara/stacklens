@@ -138,3 +138,70 @@ test('package filters retain the query and separate hidden, unsynced and incompl
   await page.getByText(/ranges could not/).waitFor()
   await page.getByText('GHSA-test').waitFor()
 })
+
+test('review targets the exact copy and advisory, runtime and OS without leaking paths', async t => {
+  const props = fixture()
+  const paths = ['/demo/first', '/demo/second']
+  props.composer.copies = paths.map(path => ({path, aliases:[], version:'1.0'}))
+  props.checks.composer = paths.map(path => ({
+    path, generation:'2', scan:'3', guidance:{source:'brew',steps:'Verify first'},
+    findings:['A','B','C','D'].map(id => ({id,aliases:[],evidence:[],url:'https://example.org/'+id})),
+  }))
+  props.checks.runtimes = ['php','node'].map(source => ({source,path:'/demo/'+source,name:source}))
+  props.checks.os = {reason:'OS candidate'}
+  props.checks.priorities = [
+    {source:'composer',path:paths[1],advisory:'D'}, {source:'node',path:'/demo/node'},
+    {source:'macos'}, {source:'composer',path:paths[1],advisory:'missing'},
+  ]
+  const page = await dashboard(t,props)
+  const review = page.getByRole('button',{name:'Review details'})
+  await review.first().click()
+  await focused(page.locator('#finding-1-3'))
+  const copy = page.locator('article').filter({hasText:paths[1]})
+  assert.equal(await copy.locator('details[open]').count(),1)
+  assert.equal(await copy.locator('a:focus').textContent(),'D')
+  assert.equal(await copy.getByText(/Decision ·/).count(),4)
+  await copy.getByText(/Update this copy/).waitFor()
+  await review.nth(1).click()
+  await focused(page.locator('#runtime-1'))
+  await review.nth(2).click()
+  await focused(page.locator('#os'))
+  await page.getByText('Show 1 more').click()
+  await page.getByText(/Details unavailable/).waitFor()
+  assert.equal(await review.count(),3)
+  assert.equal(page.url(),origin+'/')
+})
+
+test('keyboard section jumps keep filters and open details on small and large screens', async t => {
+  const props = fixture()
+  props.groups = [{title:'Tools',inventory:{gaps:[],copies:Array.from({length:125},(_,i)=>({name:'demo'+i}))}}]
+  const page = await dashboard(t,props)
+  const nav = page.getByRole('navigation')
+  const select = nav.getByRole('combobox')
+  const filter = page.getByLabel('Filter installed packages')
+  await filter.fill('demo')
+  await page.locator('.package summary').first().click()
+  for (const width of [390,1100]) {
+    await page.setViewportSize({width,height:640})
+    for (const id of ['projects','packages','sources','changes','export','inventory']) {
+      await select.selectOption(id)
+      await select.focus()
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Enter')
+      const heading = page.locator('#'+id)
+      await focused(heading)
+      assert.ok(await heading.evaluate(el =>
+        el.getBoundingClientRect().top >= document.querySelector('header').getBoundingClientRect().bottom))
+    }
+    assert.equal(await filter.inputValue(),'demo')
+    assert.equal(await page.locator('.package[open]').count(),1)
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  }
+})
+
+test('only rendered sections are offered before a scan', async t => {
+  const page = await dashboard(t,{...fixture(), attemptedAt:null, observedAt:null, status:'empty', checks:null, comparison:null})
+  const options = await page.locator('nav option').evaluateAll(opts =>
+    opts.map(o => document.getElementById(o.value)?.id))
+  assert.deepEqual(options,['top','os','projects','github','composer'])
+})

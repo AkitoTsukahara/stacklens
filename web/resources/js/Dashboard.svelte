@@ -104,14 +104,34 @@
 
   const checkedCopies = $derived(composer?.copies.map(copy => ({copy, check: copyChecks.get(copy.path)})) ?? [])
 
+  function detailFor(item: Checks['priorities'][number]) {
+    if (item.source === 'macos') return checks?.os && observedAt !== null ? 'os' : null
+    if (item.source === 'composer') {
+      const index = checkedCopies.findIndex(({copy}) => copy.path === item.path)
+      const finding = checkedCopies[index]?.check?.findings.findIndex(f => f.id === item.advisory) ?? -1
+      return finding < 0 ? null : `finding-${index}-${finding}`
+    }
+    const runtime = checks?.runtimes.findIndex(r => r.source === item.source && r.path === item.path) ?? -1
+    return runtime < 0 ? null : 'runtime-' + runtime
+  }
+
+  function reveal(id: string) {
+    const target = document.getElementById(id)
+    if (!target) return
+    const details = target.closest('details')
+    if (details) details.open = true
+    target.focus({preventScroll: true})
+    target.scrollIntoView()
+  }
+
+  let destination: HTMLSelectElement
+
   onMount(() => {
     if (location.hash === '#changes') {
       // Inertia restores the saved scroll position on its first frame after reload.
       let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(showComparison) })
       function showComparison() {
-        const heading = document.getElementById('changes')
-        heading?.focus({preventScroll: true})
-        heading?.scrollIntoView()
+        reveal('changes')
       }
       return () => cancelAnimationFrame(frame)
     }
@@ -146,13 +166,18 @@
   {#if feeds.get(id)?.error}<span class="warning"> · {feeds.get(id)?.error}</span>{/if}
 {/snippet}
 
-{#snippet priority(item: Checks['priorities'][number])}
+{#snippet priority(item: Checks['priorities'][number], detail: string | null)}
   <li>
     <strong>{item.kind}</strong> · {item.name} {item.advisory ?? ''}
     {#if item.path}<code>{item.path}</code>{/if}
     <small>{item.reason}{item.severity ? ' · ' + item.severity : ''} · {@render sourceLink(item.source, 'Source')}
       {#if item.advisory} · {@render sourceLink('kev', 'KEV')}{/if}
     </small>
+    {#if detail}
+      <button class="review" type="button" onclick={() => reveal(detail)}>Review details</button>
+    {:else}
+      <small>Details unavailable for this scan.</small>
+    {/if}
   </li>
 {/snippet}
 
@@ -162,11 +187,31 @@
   </svg>
   <strong>StackLens</strong>
   <span>This device</span>
+  <nav aria-label="Dashboard sections">
+    <select aria-label="Jump to section" bind:this={destination}>
+      <option value="top">Local inventory</option>
+      {#if checks && attemptedAt !== null}<option value="review">What to review first</option>{/if}
+      <option value="os">Operating system</option>
+      {#if checks}<option value="impact">Impact by product</option>{/if}
+      <option value="projects">Local projects</option>
+      <option value="github">GitHub · optional</option>
+      {#if checks}<option value="packages">Package checks</option>{/if}
+      {#if checks}<option value="sources">Public data</option>{/if}
+      <option value="composer">Composer</option>
+      {#if checks?.rechecks?.length}<option value="rechecks">Recheck history</option>{/if}
+      {#if checks?.decisions?.length}<option value="decisions">Decision history</option>{/if}
+      {#if checks?.runtimes.length}<option value="runtimes">Runtime support</option>{/if}
+      {#if groups.length}<option value="inventory">Installed packages</option>{/if}
+      {#if comparison}<option value="changes">Package changes</option>{/if}
+      {#if comparison && comparison.state !== 'unreadable'}<option value="export">Export SBOM</option>{/if}
+    </select>
+    <button type="button" onclick={() => reveal(destination.value)}>Go</button>
+  </nav>
 </header>
 <main>
   <div class="title">
     <div>
-      <h1>Local inventory</h1>
+      <h1 id="top" tabindex="-1">Local inventory</h1>
       {#if attemptedAt !== null}
         <small>Last scan · {formatTime(attemptedAt)}</small>
       {:else if status === 'empty'}
@@ -183,7 +228,7 @@
   <div aria-live="polite">
     {#if checks && attemptedAt !== null}
       <section>
-        <h2>What to review first</h2>
+        <h2 id="review" tabindex="-1">What to review first</h2>
         <small>Known exploitation first, then end of life, other security fixes and routine updates.
           Use and external exposure are unknown. PATH order does not prove use.</small>
         {#if !checks.priorities.length}
@@ -191,7 +236,7 @@
         {:else}
           <ol>
             {#each checks.priorities.slice(0, 3) as item}
-              {@render priority(item)}
+              {@render priority(item, detailFor(item))}
             {/each}
           </ol>
           {#if checks.priorities.length > 3}
@@ -199,7 +244,7 @@
               <summary>Show {checks.priorities.length - 3} more</summary>
               <ol start="4">
                 {#each checks.priorities.slice(3) as item}
-                  {@render priority(item)}
+                  {@render priority(item, detailFor(item))}
                 {/each}
               </ol>
             </details>
@@ -208,7 +253,7 @@
       </section>
     {/if}
     <section>
-      <h2>Operating system</h2>
+      <h2 id="os" tabindex="-1">Operating system</h2>
       {#if status === 'empty'}
         <p>Scan to identify your macOS version and build.</p>
       {:else if status === 'unreadable'}
@@ -251,7 +296,7 @@
     {/if}
     {#if checks}
       <section>
-        <h2>Public data</h2>
+        <h2 id="sources" tabindex="-1">Public data</h2>
         <small>Sync downloads the selected public feed. Your inventory stays on this Mac.</small>
         {#each checks.sources as source}
           <article id={'source-' + source.id}>
@@ -275,12 +320,12 @@
       </section>
     {/if}
     <section>
-      <h2>Composer</h2>
+      <h2 id="composer" tabindex="-1">Composer</h2>
       <small>Checks Composer itself against saved upstream advisories. Dependencies are outside this check.</small>
       {#if !composer}
         <p>{status === 'empty' ? 'Checks Homebrew and local Composer PHARs.' : 'No Composer scan results available.'}</p>
       {:else}
-        {#each checkedCopies as {copy, check} (copy.path)}
+        {#each checkedCopies as {copy, check}, index (copy.path)}
           <article>
             <div class="summary">
               <strong>{copy.version ? 'Composer ' + copy.version : 'Version unknown'}</strong>
@@ -294,8 +339,8 @@
               {#if check.findings.length}
                 <details open={check.findings.length <= 3}>
                   <summary>Upstream matches · {check.findings.length}</summary>
-                  {#each check.findings as f (f.id)}
-                    <p><a href={f.url} target="_blank" rel="noreferrer">{f.id}</a> {f.aliases.join(', ')}</p>
+                  {#each check.findings as f, finding (f.id)}
+                    <p><a id={'finding-' + index + '-' + finding} href={f.url} target="_blank" rel="noreferrer">{f.id}</a> {f.aliases.join(', ')}</p>
                     <small>{f.start ? '≥ ' + f.start : ''}{f.start && f.end ? ' and ' : ''}{f.end ? '< ' + f.end : ''} · Upstream fix {f.fixed ?? 'unknown'}</small>
                     <p>{@render sourceLink('composer', 'CVSS · GitHub')} · {f.cvss?.toFixed(1) ?? 'Unknown'} · Advisory updated {f.updated ?? 'unknown'}</p>
                     {#each f.evidence as e}
@@ -356,7 +401,7 @@
       <p role="alert">Could not verify the history of earlier findings.</p>
     {:else if checks?.rechecks.length}
       <section>
-        <h2>Recheck history</h2>
+        <h2 id="rechecks" tabindex="-1">Recheck history</h2>
         <small>{@render sourceLink('composer', 'Composer advisories and last sync')}</small>
         <Rechecks rechecks={checks.rechecks} decisions={checks.decisions} />
       </section>
@@ -365,7 +410,7 @@
       <p role="alert">Decision history is unreadable.</p>
     {:else if checks?.decisions.length}
       <section>
-        <h2>Decision history</h2>
+        <h2 id="decisions" tabindex="-1">Decision history</h2>
         <small>Local decisions only. Marking an item done does not verify a fix.</small>
         {#each checks.decisions as entry}
           <article>
@@ -380,10 +425,10 @@
     {/if}
     {#if checks?.runtimes.length}
       <section>
-        <h2>Runtime support</h2>
+        <h2 id="runtimes" tabindex="-1">Runtime support</h2>
         <small>Upstream schedules · {new Date(checks.checkedAt * 1000).toISOString().slice(0, 10)} UTC</small>
-        {#each checks.runtimes as runtime}
-          <article>
+        {#each checks.runtimes as runtime, index}
+          <article id={'runtime-' + index} tabindex="-1">
             <div class="summary">
               <strong>{runtime.name} {runtime.version ?? 'Version unknown'}</strong>
               <span class={{ warning: ['Unknown', 'End of life'].includes(runtime.status) }}>{runtime.status}</span>
@@ -402,7 +447,7 @@
     {/if}
     {#if groups.length}
       <section>
-        <h2>Installed packages</h2>
+        <h2 id="inventory" tabindex="-1">Installed packages</h2>
         <input type="search" aria-label="Filter installed packages" placeholder="Filter by package, version or location" bind:value={filter} />
         {#each visibleGroups as group}
           <details class="collection" open={!!query}>
@@ -492,7 +537,7 @@
     {/if}
     {#if comparison && comparison.state !== 'unreadable'}
       <section>
-        <h2>Export SBOM</h2>
+        <h2 id="export" tabindex="-1">Export SBOM</h2>
         <p>Download a saved inventory as CycloneDX 1.6 JSON.</p>
         <form method="get" action="/sbom">
           <label>Saved scan
@@ -515,7 +560,18 @@
   :global(body) { margin: 0; background: #f5f7fa; color: #162a38; font: 1rem/1.55 system-ui; }
   main, header { max-width: 48rem; margin: auto; padding: 0 6vw; }
   header, .title, .summary { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
-  header { padding-block: 1.5rem; color: #006859; }
+  :global(html) { scroll-padding-top: 5.5rem; }
+  header { position: sticky; top: 0; z-index: 2; background: #f5f7fa; padding-block: .7rem; color: #006859; border-bottom: 1px solid #d6dfe7; flex-wrap: nowrap; }
+  nav { margin-left: auto; display: flex; align-items: center; gap: .4rem; min-width: 0; font-size: .9rem; }
+  nav select { min-width: 0; margin: 0; padding: .5rem; }
+  nav button { padding: .5rem .8rem; }
+  .review { margin-top: .4rem; font-size: .85rem; padding: .4rem .8rem; }
+  @media (max-width: 40rem) {
+    header span { display: none; }
+    header { padding-inline: 3vw; gap: .4rem; }
+    section, .projects :global(section) { padding: 1rem; }
+  }
+  @media (max-width: 24rem) { header svg { display: none; } }
   header strong { font-size: 1.1rem; }
   header span { padding-left: .9rem; border-left: 1px solid #ced8e0; }
   ol { margin-bottom: 0; padding-left: 1.5rem; }
@@ -535,7 +591,7 @@
   code, .projects :global(code) { display: block; font-size: .875rem; color: #405564; overflow-wrap: anywhere; margin-top: .2rem; }
   details, .projects :global(details) { margin-top: .65rem; font-size: .9rem; }
   summary, .projects :global(summary) { cursor: pointer; color: #006859; width: fit-content; }
-  input { width: 100%; margin-top: 1rem; border-radius: .5rem; padding: .68rem; border: 1px solid #98a9b5; font: inherit; }
+  input { box-sizing: border-box; width: 100%; margin-top: 1rem; border-radius: .5rem; padding: .68rem; border: 1px solid #98a9b5; font: inherit; }
   .collection { border-top: 1px solid #e3e8ed; padding-top: .65rem; overflow-wrap: anywhere; }
   .collection > summary { font-size: 1rem; font-weight: 600; }
   .package { margin-left: 1rem; }
@@ -549,7 +605,7 @@
   button, .projects :global(button) { font: inherit; font-weight: 600; background: #006859; color: white; border: 0; border-radius: .5rem; padding: .65rem 1rem; cursor: pointer; }
   button:hover, .projects :global(button:hover) { background: #004d41; }
   button:disabled, .projects :global(button:disabled) { cursor: wait; opacity: .7; }
-  .projects :global(input:not([type=checkbox])) { border: 1px solid #98a9b5; border-radius: .5rem; font: inherit; padding: .6rem; display: block; box-sizing: border-box; max-width: 100%; }
+  .projects :global(input:not([type=checkbox],[type=radio])) { border: 1px solid #98a9b5; border-radius: .5rem; font: inherit; padding: .6rem; display: block; box-sizing: border-box; max-width: 100%; }
   .projects :global(button) { font-size: .9rem; padding: .58rem .85rem; }
   footer { margin: 1.5rem 0 3rem; }
 </style>

@@ -30,7 +30,7 @@
   {/if}
 {/snippet}
 <section>
-  <h2>GitHub · optional</h2>
+  <h2 id="github" tabindex="-1">GitHub · optional</h2>
   <p>Select a repository, then enter a fine-grained token for each read. Tokens are never saved. Disabling access keeps previous results.</p>
   <form onsubmit={e=>{e.preventDefault();change('enable',name)}}>
     <label>Repository <input required placeholder="owner/repository" bind:value={name} /></label>
