@@ -15,10 +15,7 @@ impl Fetch for GitHub {
 fn fetch(api: &impl ReadApi, repo: &Slug, source: Source) -> Result<Data> {
     match source {
         Source::Issues => issues(api, repo),
-        Source::Sbom => {
-            let response = api.get(repo, "/dependency-graph/sbom")?;
-            sbom(repo, &response.body["sbom"])
-        }
+        Source::Sbom => sbom(repo, &api.report(repo)?),
         Source::Alerts => {
             let mut alerts = BTreeMap::new();
             let mut seen = BTreeSet::new();
@@ -288,12 +285,15 @@ mod tests {
     use std::cell::RefCell;
     struct Mock(RefCell<Vec<Result<Response>>>);
     impl ReadApi for Mock {
+        fn report(&self, repo: &Slug) -> Result<Value> {
+            assert_eq!(repo.name(), "org/sample");
+            Ok(self.0.borrow_mut().remove(0)?.body)
+        }
         fn get(&self, repo: &Slug, path: &str) -> Result<Response> {
             assert_eq!(repo.name(), "org/sample");
             assert!(matches!(
                 path,
-                "/dependency-graph/sbom"
-                    | "/issues?state=open&sort=created&direction=desc&per_page=100&page=1"
+                "/issues?state=open&sort=created&direction=desc&per_page=100&page=1"
                     | "/issues?state=open&sort=created&direction=desc&per_page=100&page=2"
                     | "/dependabot/alerts?per_page=100"
                     | "/dependabot/alerts?per_page=100&after=abc"
@@ -350,7 +350,7 @@ mod tests {
         let item = |n| json!({"number":n,"state":"open","security_vulnerability":{"first_patched_version":{"identifier":"2.0.1"}},"dependency":{"manifest_path":"package-lock.json","package":{"ecosystem":"npm","name":"@org/lib"}},"security_advisory":{"ghsa_id":"GHSA-a","cve_id":"CVE-2026-1001"}});
         let spdx = json!({"sbom":{"name":"org/sample","spdxVersion":"SPDX-2.3","packages":[{"SPDXID":"SPDXRef-Repository"},{"SPDXID":"SPDXRef-id","versionInfo":"1.2.3","externalRefs":[{"referenceType":"purl","referenceLocator":"pkg:npm/%40org/lib@1.2.3"}]}]}});
         let client = Mock(RefCell::new(vec![
-            page(spdx, None),
+            page(spdx["sbom"].clone(), None),
             page(json!([item(1)]), Some("abc")),
             page(json!([item(1), item(2)]), None),
             page(json!([item(3)]), Some("abc")),

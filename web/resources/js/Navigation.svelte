@@ -84,7 +84,7 @@
     {@render link('rechecks',tr('Recheck history'),'history')}
     {@render link('decisions',tr('Decision history'),'check')}
     {@render link('package-history',tr('Package decisions'),'list')}
-    {@render link('export',tr('Export SBOM'),'export')}
+    {@render link('export',tr('Export device inventory (SBOM)'),'export')}
   {/if}
   </div>
   <div class="management" role="group" aria-label={tr('Management')}>

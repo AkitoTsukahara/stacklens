@@ -183,6 +183,8 @@ fn code(error: Failure) -> &'static str {
         Failure::Limit => "limit",
         Failure::Invalid => "invalid",
         Failure::Transport => "transport",
+        Failure::Pending => "pending",
+        Failure::Expired => "expired",
         Failure::Inactive => "inactive",
         Failure::Storage => "storage",
     }
@@ -196,6 +198,8 @@ fn failure(s: &str) -> Failure {
         Failure::Limit,
         Failure::Invalid,
         Failure::Transport,
+        Failure::Pending,
+        Failure::Expired,
         Failure::Inactive,
     ]
     .into_iter()

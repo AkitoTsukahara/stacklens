@@ -43,6 +43,8 @@ pub enum Failure {
     Unavailable,
     Disabled,
     Transport,
+    Pending,
+    Expired,
     Invalid,
     Limit,
     Storage,

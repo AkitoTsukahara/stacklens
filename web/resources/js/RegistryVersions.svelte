@@ -89,7 +89,7 @@
   {#if !allowed}
     <a href="#registry-permission">{tr('Allow registry lookups in Settings')}</a>
   {:else if !items.size}
-    <p>{tr('Sync an active repository with npm or Composer SBOM entries first.')}</p>
+    <p>{tr('Sync dependencies for an active npm or Composer repository first.')}</p>
   {:else}
     <p>{tr('Compare with the npm latest tag or the highest stable three-part Packagist release. Results last until you leave this view.')}</p>
     <div class="controls">
