@@ -7,30 +7,89 @@
 </script>
 <script lang="ts">
   import { tr, describe, language } from './i18n.svelte'
+  import { notify } from './Notice.svelte'
+  import { tick } from 'svelte'
   import { router } from '@inertiajs/svelte'
-  let { projects, projectError }: { projects: Project[] | null, projectError: boolean } = $props()
+  import type {PackageCheck} from './Packages.svelte'
+  let { projects, projectError, packages, review }: { projects: Project[] | null, projectError: boolean, packages:PackageCheck[]|null, review:(scope:string,name?:string)=>void } = $props()
+  let search=$state<Record<string,string>>({})
+  let limited=$state<Record<string,boolean>>({})
+  let limits=$state<Record<string,number>>({})
+  const flagged=$derived(new Set((packages??[]).filter(p=>!p.complete||p.hits.length).map(p=>JSON.stringify([p.scope,p.position]))))
   let root = $state('')
   let busy = $state(false)
+  let editing = $state(false)
+  let choosing = $state(false)
+  let unavailable = $state(false)
+  let input = $state<HTMLInputElement>()
+
+  async function edit() {
+    editing = true
+    await tick()
+    input?.focus()
+  }
+  async function choose() {
+    if (busy || choosing) return
+    choosing = true
+    unavailable = false
+    try {
+      const token = document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='))
+      const response = await fetch('/projects/pick', {
+        method:'POST', mode:'same-origin', redirect:'error',
+        headers:{'X-XSRF-TOKEN':decodeURIComponent(token?.slice('XSRF-TOKEN='.length) ?? '')}
+      })
+      if (response.status===403 || response.status===419) {
+        notify(tr('Could not complete this action.'),true,true)
+        return
+      }
+      if (!response.ok) throw new Error()
+      const result = await response.json()
+      if (result.path === null) return
+      if (typeof result.path !== 'string') throw new Error()
+      root = result.path
+    } catch {
+      unavailable = true
+    } finally {
+      choosing = false
+    }
+    await edit()
+  }
   function change(action: string, value = '') {
-    if (busy) return
+    if (busy || choosing) return
     busy = true
-    router.post('/projects', { action, value }, { preserveScroll: true, onFinish: () => {busy = false} })
+    router.post('/projects', { action, value }, { preserveScroll: true, preserveUrl:true,
+      onSuccess: page => {
+        if (action==='add' && !page.props.projectError) {
+          editing = false
+          root = ''
+          unavailable = false
+        }
+      }, onFinish: () => {busy = false} })
   }
 </script>
 <section>
   <h2 id="projects" tabindex="-1">{tr('Local projects')}</h2>
   <p>{tr('Scan only selected folders. Removing one stops collection and keeps its history.')}</p>
-  <form onsubmit={e => { e.preventDefault(); change('add', root) }}>
-    <label>{tr('Project folder')} <input required bind:value={root} placeholder="/absolute/path" /></label>
-    <button disabled={busy}>{tr('Add')}</button>
-    <button type="button" disabled={busy || !projects?.some(p => p.active)} onclick={() => change('scan')}>{tr('Scan projects')}</button>
-  </form>
+  <div class="tools">
+    <button disabled={busy || choosing} onclick={choose}>{choosing ? tr('Selecting folder…') : tr('Add')}</button>
+    <button class="manual" disabled={busy || choosing} onclick={()=>edit()}>{tr('Enter path manually')}</button>
+    <button disabled={busy || choosing || !projects?.some(p => p.active)} onclick={() => change('scan')}>{tr('Scan projects')}</button>
+  </div>
+  {#if editing}
+    {#if unavailable}<p role="alert">{tr('Could not open the folder picker. Enter the absolute path below.')}</p>{/if}
+    <form onsubmit={e => { e.preventDefault(); change('add', root) }}>
+      <label>{tr('Project folder')} <input required bind:this={input} bind:value={root} disabled={busy || choosing} placeholder="/absolute/path" /></label>
+      <button disabled={busy || choosing}>{tr('Register folder')}</button>
+      <button class="manual" type="button" disabled={busy || choosing} onclick={()=>{editing=false;root='';unavailable=false}}>{tr('Cancel')}</button>
+    </form>
+  {/if}
   {#if projectError || !projects}<p role="alert">{tr('Check the folder and local database access.')}</p>{/if}
   {#each projects ?? [] as p}
     <article id={'project-'+p.id} tabindex="-1">
       <strong>{p.root}</strong>
-      {#if p.active}<button disabled={busy} onclick={() => change('remove', p.id)}>{tr('Remove')}</button>
+      {#if p.active}<button disabled={busy || choosing} onclick={() => change('remove', p.id)}>{tr('Remove')}</button>
       {:else}<small>{tr('Inactive · last recorded data')}</small>{/if}
+      {#if p.active && p.latest && packages}<button class="manual" onclick={()=>review(p.root)}>{tr('Review findings')}</button>{/if}
       {#if p.latest}
         <p>{new Date(p.latest.at * 1000).toLocaleString(language.code)} {tr('· Working tree, may include uncommitted changes')}</p>
         <small>{tr('Revision unverified ·')} {#if p.latest.head}{tr('HEAD for context only ·')} {p.latest.head}{:else}{tr('HEAD unavailable ·')} {describe(p.latest.headReason)}{/if}</small>
@@ -45,14 +104,24 @@
           <details><summary>{lock.name} · {describe(lock.state)}</summary>
             {#if lock.digest}<code>SHA-256 {lock.digest}</code>{/if}
             {#if lock.state === 'Parsed'}
-              <p>{lock.packages.length} {tr('entries')}</p>
+              {const id=$derived(p.id+'-'+lock.name)}
+              {const matches=$derived(lock.packages.filter(pkg=>pkg.name.toLowerCase().includes((search[id]??'').toLowerCase()) && (!limited[id]||flagged.has(JSON.stringify([p.root,lock.name+' · '+pkg.position])))))}
+              <label>{tr('Search lockfile packages')}
+                <input type="search" bind:value={search[id]} oninput={()=>limits[id]=20}/>
+              </label>
+              <label><input type="checkbox" bind:checked={limited[id]} onchange={()=>limits[id]=20}/> {tr('Only matches or incomplete checks')}</label>
+              <p>{matches.length} / {lock.packages.length} {tr('entries')}</p>
               <ul>
-                {#each lock.packages as pkg}
+                {#each matches.slice(0,limits[id]??20) as pkg}
                   <li>{pkg.name} · {pkg.version ?? tr('Unverified version or reference')} {pkg.dev ? tr('· Development') : ''}
                     <small>{pkg.position}</small>
+                    {#if p.active && packages}<button class="manual" onclick={()=>review(p.root,pkg.name)}>{tr('Review findings')}</button>{/if}
                   </li>
-                {/each}
+                {:else}<li>{tr('No matching packages.')}</li>{/each}
               </ul>
+              {#if matches.length>(limits[id]??20)}
+                <button onclick={()=>limits[id]=(limits[id]??20)+20}>{tr('Show next 20')}</button>
+              {/if}
             {/if}
           </details>
         {/each}
@@ -62,7 +131,17 @@
 </section>
 <style>
   section { overflow-wrap:anywhere }
+  .tools { display:flex; gap:1rem; flex-wrap:wrap; margin:1rem 0 }
+  .tools button:last-child { margin-left:auto }
+  button.manual { background:#edf5f3; color:#006451 }
+  button.manual:hover { background:#daeee8 }
   article { margin-block:1rem }
-  input { padding:.55rem; width:min(23rem,85%) }
-  details { margin:.6rem 0 }
+  details label {display:block;margin:1rem 0}
+  input[type=search] {display:block;width:100%;padding:.5rem;margin-top:.5rem;font:inherit}
+  li {margin-bottom:.5rem}
+  li button {margin-left:.5rem}
+  @media(max-width:36rem) {
+    .tools button,form button { flex:1 1 10rem }
+  }
+  details { margin:.5rem 0 }
 </style>

@@ -37,9 +37,11 @@ export async function checkDecisions({ post, dashboard, db, stop, start, hit, ad
     const result = await decide({status:'accepted',reason,review})
     assert.equal(result.checks.decisions[0].reason,reason)
     assert.equal(result.checks.decisions[0].review,review)
+    assert.deepEqual(result.checks.priorities.find(i=>i.path===hit.path && i.advisory===advisory.id).hold,{reason,review})
   }
   const reopened = await decide({status:'open'})
   assert.equal(reopened.checks.decisions[0].status,'open')
+  assert.equal(reopened.checks.priorities.some(i=>i.hold),false)
   const closed = await decide({status:'done'})
   assert.equal(closed.checks.decisions.length,11)
   db.exec("CREATE TRIGGER reject_decision BEFORE INSERT ON decisions BEGIN SELECT RAISE(ABORT,'full'); END")

@@ -15,6 +15,8 @@
 </script>
 <script lang="ts">
   import { locationLabel, revisionLabel, tr, describe, language } from './i18n.svelte'
+  import { needsFeed } from './checks'
+  import PackageGaps from './PackageGaps.svelte'
   import { tick } from 'svelte'
   import type { Project } from './Projects.svelte'
   import PackageRisk, {type Risk, type Context} from './PackageRisk.svelte'
@@ -33,12 +35,17 @@
   const matches = $derived(found.filter(p => p.hits.length))
   const incomplete = $derived(found.filter(p => !p.complete))
   const visible = $derived(mode === 'all' ? found : mode === 'incomplete' ? incomplete : matches)
-  const missing = $derived([...new Set(found.filter(p => p.reason === 'notSynced' || p.reason === 'unavailable').map(p => p.source))])
   const feeds = $derived(new Map(context.sources.map(s => [s.id,s])))
   const size = 200
   let offset = $state(0)
   const start = $derived(Math.min(offset, Math.max(0, Math.floor((visible.length-1)/size)*size)))
   let results = $state<HTMLDivElement>()
+  export function showAll(name='') {
+    history=false
+    filter=name
+    mode='all'
+    offset=0
+  }
   export async function showIncomplete() {
     history=false
     filter=''
@@ -91,14 +98,12 @@
       {#if !found.length}
         <p>{tr('No packages match this search. Try another name, version or location.')}</p>
       {:else}
-        {#if missing.length}
-          <p>{tr('Public data needed ·')} {#each missing as source}<a href={'#source-'+source}>{tr('Review')} {source} {tr('sync')}</a> {/each}</p>
-        {/if}
-        {#if !visible.length}
+        <PackageGaps rows={incomplete}/>
+        {#if !visible.length && !found.every(needsFeed)}
           <p>{mode === 'matches' ? tr('No advisory matches in the available checks.') : tr('No incomplete checks.')}</p>
         {/if}
         {#if visible.length < found.length}
-          <p>{found.length - visible.length} {tr('hidden by the selected view.')}
+          <p class="hidden-count">{found.length - visible.length} {tr('hidden by the selected view.')}
             <button type="button" onclick={() => {mode = 'all'; offset=0}}>{tr('Show all results')}</button>
           </p>
         {/if}
@@ -135,10 +140,15 @@
 </section>
 <style>
   section {overflow-wrap:anywhere}
-  fieldset {border:none;padding:0;margin:1rem 0 .6rem;display:flex;flex-wrap:wrap;gap:.5rem 1rem}
-  legend {color:#526574;font-size:.85rem;margin-bottom:.4rem}
-  input[type=radio] {accent-color:#006859}
-  .finding {border-left:3px solid #cfdee5;padding-left:.8rem;margin-top:.7rem}
+  label:has(input[type=search]) { display:block; margin-top:1rem }
+  .hidden-count { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap }
+  fieldset label { display:flex; gap:.5rem; align-items:center; flex:none; overflow-wrap:normal }
+  fieldset {border:none;padding:0;margin:1rem 0 .5rem;display:flex;flex-wrap:wrap;gap:.5rem 1rem}
+  legend {color:#526574;font-size:.85rem;margin-bottom:.5rem}
+  input[type=radio] { flex:none }
+  [role=status] { margin-bottom:1rem }
+  button + button { margin-inline-start:.5rem }
+  .finding {border-left:3px solid #cfdee5;padding-left:1rem;margin-top:.5rem}
   .reason {color:#913909}
   li {margin-block:1rem}
 </style>

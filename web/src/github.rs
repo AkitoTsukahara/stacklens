@@ -75,6 +75,7 @@ pub async fn update(request: Request) -> laravel::Result<Redirect> {
     })
     .await
     .map_err(|_| laravel::abort(500))?;
+    request.session()?.flash("github_failed", result.is_err());
     request
         .session()?
         .flash("github_message", result.unwrap_or_else(message).to_owned());

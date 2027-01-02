@@ -1,5 +1,6 @@
 use rustix::fs::{CWD, Mode, OFlags, openat};
 mod locks;
+pub mod picker;
 pub(crate) mod tools;
 use stacklens_app::projects::{HeadIssue, Lock, Revision, Snapshot, WorkingTree};
 use std::{fs::File, io::Read, path::Path};

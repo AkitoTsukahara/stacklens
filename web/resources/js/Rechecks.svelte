@@ -45,11 +45,11 @@
 {/each}
 
 <style>
-  details { border-top: 1px solid #e3e8ed; margin-top: 1rem; padding-top: .75rem; }
+  details { border-top: 1px solid #e3e8ed; margin-top: 1rem; padding-top: 1rem; }
   summary, a { color: #006859; cursor: pointer; }
   summary { overflow-wrap: anywhere; font-weight: 600; }
-  p { margin: .3rem 0; font-size: .9rem; }
-  code { display: block; font-size: .875rem; color: #405564; overflow-wrap: anywhere; margin: .25rem 0; }
+  p { margin: .5rem 0; font-size: .9rem; }
+  code { display: block; font-size: .875rem; color: #405564; overflow-wrap: anywhere; margin: .5rem 0; }
   ol { padding-left: 1.5rem; }
-  li { margin: .75rem 0; font-size: .9rem; }
+  li { margin: 1rem 0; font-size: .9rem; }
 </style>

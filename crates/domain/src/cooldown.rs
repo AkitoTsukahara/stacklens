@@ -24,8 +24,18 @@ impl Default for Cooldown {
 }
 
 impl Cooldown {
+    pub const MAX_DAYS: u16 = 30;
+
+    // v0.1.7 allowed up to a year. Keep the user's security preference on upgrade.
+    pub fn from_saved(days: u16, bypass_security: bool) -> Option<Self> {
+        if days > 365 {
+            return None;
+        }
+        Self::new(days.min(Self::MAX_DAYS), bypass_security)
+    }
+
     pub fn new(days: u16, bypass_security: bool) -> Option<Self> {
-        (days <= 365).then_some(Self {
+        (days <= Self::MAX_DAYS).then_some(Self {
             days,
             bypass_security,
         })
@@ -84,7 +94,9 @@ mod tests {
             Cooldown::new(0, false).unwrap().timing(regular, 100),
             Timing::Ready
         );
-        assert!(Cooldown::new(365, true).is_some());
-        assert!(Cooldown::new(366, true).is_none());
+        assert!(Cooldown::new(30, true).is_some());
+        assert!(Cooldown::new(31, true).is_none());
+        assert_eq!(Cooldown::from_saved(365, false), Cooldown::new(30, false));
+        assert!(Cooldown::from_saved(366, true).is_none());
     }
 }

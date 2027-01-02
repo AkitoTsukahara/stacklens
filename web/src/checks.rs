@@ -7,10 +7,15 @@ use stacklens_app::cooldown::{self, Settings, Timing};
 use stacklens_app::evidence::Sources;
 use stacklens_app::guidance::Guidance;
 use stacklens_app::history::{DeviceHistory, HistoryError};
-use stacklens_app::priority;
 use stacklens_app::report::{self, Snapshot, snapshot};
 use stacklens_app::runtime::{self, Phase, RuntimeCheck};
 use stacklens_app::updates::{self, Release, Update};
+use stacklens_app::{
+    decision::Decisions,
+    hold::{self, Store as _},
+    package_decision::Store as _,
+    priority,
+};
 use stacklens_infra::feeds::distribution::{BrewFeed, PharFeed};
 use stacklens_infra::feeds::evidence::{EpssFeed, KevFeed};
 use stacklens_infra::feeds::macos::MacFeed;
@@ -188,11 +193,11 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
         .ok()
         .map(Option::unwrap_or_default);
     let mut overview = stacklens_app::overview::Overview::default();
-    let packages = targets.map(|items| {
+    let packages = targets.as_ref().map(|items| {
         let mut rows = Vec::new();
         for p in items {
             let feed = feeds.feed(p.manager);
-            impact.package(&p, &feeds, false);
+            impact.package(p, &feeds, false);
             let check = p.check(feed);
             use packages::{Gap, Reason};
             let reason = check.reason.map(|reason| match reason {
@@ -204,7 +209,7 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
             });
             let risks=check.hits.iter().map(|notice| {
                 let risk=p.risk(notice,sources);
-                overview.include(rows.len(),&p,feed.id,&risk);
+                overview.include(rows.len(),p,feed.id,&risk);
                 let evidence = risk.evidence.iter().map(|e|json!({
                     "cve":e.cve,"epss":e.probability,"listedOn":e.listed_on
                 })).collect::<Vec<_>>();
@@ -248,7 +253,50 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
         update.as_ref(),
     );
     let schedule = cooldown::schedule(tasks, policy, now);
-    let priorities: Vec<_> = schedule.ready.into_iter().map(task).collect();
+    let decisions = log
+        .map(|db| db.decisions())
+        .transpose()
+        .ok()
+        .map(Option::unwrap_or_default);
+    let package_decisions = log
+        .map(|db| db.package_decisions())
+        .transpose()
+        .ok()
+        .map(Option::unwrap_or_default);
+    let updates = log
+        .map(|db| db.update_holds())
+        .transpose()
+        .ok()
+        .map(Option::unwrap_or_default);
+    let generations = [
+        (php.id, php.generation),
+        (node.id, node.generation),
+        (mac.id, mac.generation),
+    ];
+    let priorities: Vec<_> = schedule.ready.into_iter().map(|pair|{
+        let item=&pair.0;
+        let mut device=None;
+        let held=(||{
+            if let Some(index)=item.package {
+                let target=targets.as_ref()?.get(index)?;
+                return hold::package(package_decisions.as_deref()?,item,target,now);
+            }
+            if item.source=="composer" {
+                return hold::composer(decisions.as_deref()?,item,history?,log?,now);
+            }
+            let target=hold::Update::for_task(item,history?)?;
+            let generation=generations.iter().find(|(id,_)| *id==item.source)?.1?;
+            let entries=updates.as_ref()?;
+            device=Some(json!({"scan":history?.os.latest.id.to_string(),"generation":generation.to_string()}));
+            entries.iter().find(|(key,_)|key==&target).map(|(_,d)| d).filter(|d| d.on_hold(now))
+        })();
+        let mut value=task(pair);
+        if let Some(device)=device {value["device"]=device;}
+        if let Some(d)=held {
+            value["hold"]=json!({"reason":d.reason,"review":d.review.as_ref().map(|r|r.label())});
+        }
+        value
+    }).collect();
     let deferred: Vec<_> = schedule.deferred.into_iter().map(task).collect();
     let groups = overview
         .groups()
@@ -267,8 +315,9 @@ pub fn props(log: Option<&SqliteLog>, history: Option<&DeviceHistory>, now: i64)
         "cooldown":{"days":policy.days(),"bypass":policy.bypass_security,"unavailable":unavailable},
         "deferred":deferred,
         "rechecks": rechecks,
-        "decisions": crate::decisions::props(log,now),
-        "packageDecisions":crate::decisions::package_props(log,now),
+        "updateHoldsUnavailable": updates.is_none(),
+        "decisions": crate::decisions::props(decisions,now),
+        "packageDecisions":crate::decisions::package_props(package_decisions,now),
         "packages":packages,"overview":groups,
         "impact":crate::impact::props(impact),
         "sources": [

@@ -136,6 +136,12 @@ test('only a local, session-protected POST records a scan', async t => {
   assert.equal((await send('/scans', { origin, 'sec-fetch-site': 'same-origin' }, 'POST')).status, 403)
   assert.equal((await post({ 'x-xsrf-token': 'invalid' })).status, 403)
   assert.equal((await send('/sbom?scan=1')).status, 404)
+  assert.ok([404,405].includes((await send('/projects/pick')).status))
+  for (const headers of [{host:'other'}, {origin:'https://example.org'}, {'x-xsrf-token':'bad'}]) {
+    assert.equal((await post(headers,'/projects/pick')).status,403)
+  }
+  assert.equal((await send('/projects/pick',{origin},'POST')).status,403)
+  assert.deepEqual((await dashboard()).projects,[])
   const sources = (await dashboard()).checks.sources
   for (const {id, attemptedAt} of sources) {
     assert.equal(attemptedAt, null)
@@ -149,11 +155,13 @@ test('only a local, session-protected POST records a scan', async t => {
   for (const headers of [{host:'other'}, {origin:'https://example.org'}, {'x-xsrf-token':'bad'}]) {
     assert.equal((await post(headers, '/decisions')).status, 403)
     assert.equal((await post(headers, '/package-decisions')).status, 403)
+    assert.equal((await post(headers, '/update-decisions')).status, 403)
   }
   assert.equal((await send('/decisions', {origin}, 'POST')).status, 403)
   assert.ok([404,405].includes((await send('/decisions')).status))
   assert.equal((await send('/package-decisions',{origin},'POST')).status,403)
   assert.ok([404,405].includes((await send('/package-decisions')).status))
+  assert.ok([404,405].includes((await send('/update-decisions')).status))
   assert.equal(existsSync(file), false)
   if (process.env.STACKLENS_LIVE_FEEDS === '1') {
     for (const {id} of sources) {
@@ -355,10 +363,13 @@ test('only a local, session-protected POST records a scan', async t => {
     for (const headers of [{host:'other'}, {origin:'https://other.test'}, {'x-xsrf-token':'bad'}]) {
       assert.equal((await policy('0','false',headers)).status,403)
     }
-    for (const [days,bypass] of [['-1','false'],['366','true'],['1.5','false'],['7','yes']]) {
+    for (const [days,bypass] of [['-1','false'],['31','true'],['365','true'],['1.5','false'],['7','yes']]) {
       assert.equal((await policy(days,bypass)).status,422)
     }
     assert.deepEqual((await dashboard()).checks.cooldown,defaults)
+    assert.equal((await policy('30','true')).status,303)
+    assert.equal((await dashboard()).checks.cooldown.days,30)
+    assert.equal((await policy('7','true')).status,303)
     const today=new Date().toISOString().slice(0,10)+'T00:00:00Z'
     const updateFeed=(security)=>({OSVersions:[
       {OSVersion:'Sequoia 15',Latest:{...release('15.2','24C1'),ReleaseDate:today,UniqueCVEsCount:security?1:0},
@@ -371,7 +382,26 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.equal(deferred.find(i=>i.name==='macOS 15.2').timing,'hold')
     assert.equal(deferred.find(i=>i.name==='macOS 26.0').timing,'unknown')
     setOs(updateFeed(true))
-    assert.ok((await dashboard()).checks.priorities.some(i=>i.name==='macOS 15.2'&&i.timing==='security'))
+    const update=(await dashboard()).checks.priorities.find(i=>i.name==='macOS 15.2'&&i.timing==='security')
+    assert.ok(update?.device)
+    const hold=async (extra={})=>{
+      const entry={...update.device,source:update.source,path:update.path,name:update.name,
+        status:'accepted',reason:'Compatibility test',review:'2099-02-01',...extra}
+      assert.equal((await post({'content-type':'application/json'},'/update-decisions',JSON.stringify(entry))).status,303)
+      return dashboard()
+    }
+    for(const bad of [{name:'macOS unknown'},{status:'done'},{reason:' '},{review:'2000-01-01'},{generation:'-1'},{scan:'-1'}]) {
+      assert.equal((await hold(bad)).decisionFailed,true)
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM update_holds').get().n,0)
+    }
+    assert.equal((await hold()).decisionFailed,false)
+    await stop()
+    await start()
+    const held=(await dashboard()).checks.priorities.filter(i=>i.hold)
+    assert.deepEqual(held.map(i=>i.hold),[{reason:'Compatibility test',review:'2099-02-01'}])
+    assert.equal(held[0].name,update.name)
+    const resumed=await hold({status:'open',reason:'',review:null})
+    assert.ok(!resumed.decisionFailed && !resumed.checks.priorities.some(i=>i.hold))
     assert.equal((await policy('7','false')).status,303)
     await stop()
     await start()

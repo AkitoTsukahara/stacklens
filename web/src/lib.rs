@@ -46,6 +46,7 @@ pub fn configure() -> ApplicationBuilder {
                     router.post("/github", github::update);
                     router.post("/cooldown", cooldown::save);
                     router.post("/projects", projects::update);
+                    router.post("/projects/pick", projects::pick);
                     router.post(
                         "/sync/packagist",
                         checks::sync::<stacklens_infra::feeds::packages::Packagist>,
@@ -57,6 +58,7 @@ pub fn configure() -> ApplicationBuilder {
                     router.post("/scans", scan);
                     router.post("/decisions", decisions::save);
                     router.post("/package-decisions", decisions::save_package);
+                    router.post("/update-decisions", decisions::save_update);
                     router.post(
                         "/sync/composer",
                         checks::sync::<stacklens_infra::feeds::composer::ComposerFeed>,
@@ -302,6 +304,7 @@ async fn index(request: Request) -> laravel::Result<Page> {
             status => status,
             repositories => repositories,
             cooldownSaved => request.session()?.get::<bool>("cooldown_saved"),
+            githubFailed => request.session()?.get::<bool>("github_failed"),
             githubMessage => request.session()?.get::<String>("github_message"),
             projects => projects,
             projectError => request.session()?.get::<bool>("project_error").unwrap_or(false),

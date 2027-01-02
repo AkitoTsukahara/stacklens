@@ -2,7 +2,7 @@ use super::{HistoryError, OptionalExtension, SqliteLog, params};
 use stacklens_app::cooldown::{Cooldown, Settings};
 
 pub const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS update_policy(
-    id INTEGER PRIMARY KEY CHECK(id=1), days INTEGER NOT NULL CHECK(days BETWEEN 0 AND 365),
+    id INTEGER PRIMARY KEY CHECK(id=1), days INTEGER NOT NULL CHECK(days BETWEEN 0 AND 30),
     bypass_security INTEGER NOT NULL CHECK(bypass_security IN (0,1))
 );";
 
@@ -26,7 +26,7 @@ impl Settings for SqliteLog {
             .map_err(|_| HistoryError)?;
         match row {
             None => Ok(Cooldown::default()),
-            Some((days, bypass)) => Cooldown::new(days, bypass).ok_or(HistoryError),
+            Some((days, bypass)) => Cooldown::from_saved(days, bypass).ok_or(HistoryError),
         }
     }
     fn save_cooldown(&mut self, value: Cooldown) -> Result<(), HistoryError> {
@@ -40,6 +40,32 @@ impl Settings for SqliteLog {
             .map_err(|_| HistoryError)
     }
 }
+#[test]
+fn previous_limit_is_capped_without_writing_on_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("legacy");
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(include_str!("../os_scans.sql")).unwrap();
+    db.execute_batch("CREATE TABLE update_policy(id INTEGER PRIMARY KEY, days INTEGER CHECK(days BETWEEN 0 AND 365), bypass_security INTEGER);
+        INSERT INTO update_policy VALUES(1, 31, 0);").unwrap();
+    let current = SqliteLog::open_read_only(&path)
+        .unwrap()
+        .unwrap()
+        .cooldown()
+        .unwrap();
+    assert_eq!(current, Cooldown::new(30, false).unwrap());
+    let stored = || {
+        db.query_row("SELECT days FROM update_policy", [], |r| r.get::<_, u16>(0))
+            .unwrap()
+    };
+    assert_eq!(stored(), 31);
+    SqliteLog::open(&path)
+        .unwrap()
+        .save_cooldown(current)
+        .unwrap();
+    assert_eq!(stored(), 30);
+}
+
 #[test]
 fn old_databases_are_readable_without_migration() {
     let dir = tempfile::tempdir().unwrap();
