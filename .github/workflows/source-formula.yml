@@ -1,0 +1,43 @@
+name: Verify Homebrew source formula
+on:
+  pull_request:
+    paths:
+      - 'scripts/homebrew/stacklens.rb'
+      - '.github/workflows/source-formula.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: macos-26
+    timeout-minutes: 55
+    env:
+      HOMEBREW_NO_ANALYTICS: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the source recipe in an isolated tap
+        run: |
+          set -eu
+          brew update
+          export HOMEBREW_NO_AUTO_UPDATE=1
+          tap=stacklens-test/source
+          formula="$tap/stacklens"
+          test ! -d "$(brew --repo "$tap")"
+          test ! -e "$(brew --prefix)/bin/stacklens"
+          mkdir -p "$RUNNER_TEMP/tap/Formula"
+          cp scripts/homebrew/stacklens.rb "$RUNNER_TEMP/tap/Formula/"
+          git init -q "$RUNNER_TEMP/tap"
+          git -C "$RUNNER_TEMP/tap" add Formula
+          git -C "$RUNNER_TEMP/tap" -c user.name=Test -c user.email=test@example.org commit -qm Candidate
+          brew tap "$tap" "file://$RUNNER_TEMP/tap"
+          brew trust --formula "$formula"
+          brew install --formula --build-from-source "$formula"
+          brew test "$formula"
+          brew style "$formula"
+          brew uninstall --formula "$formula"
+          test ! -e "$(brew --prefix)/bin/stacklens"
+          brew untap "$tap"
