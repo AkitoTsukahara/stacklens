@@ -124,7 +124,7 @@ cargo run --locked
 
 ### SBOM の出力
 
-「Export SBOM」の「Saved scan」で 1 回分の記録を選び、「Download JSON」を押す。`GET /sbom?scan=<ID>` は指定した時点のローカル DB だけを読み、[CycloneDX 1.6 JSON](https://cyclonedx.org/docs/1.6/json/) を `stacklens.cdx.json` として返す。再スキャンや外部への送信は行わない。存在しない ID と、記録はあるが確認できた資産が 0 件の状態を区別する。後者は空の components 配列になる。
+「Export SBOM」の「Saved scan」で 1 回分の記録を選び、「Download JSON」を押す。`GET /sbom?scan=<ID>` は指定した時点のローカル DB だけを読み、[CycloneDX 1.6 JSON](https://cyclonedx.org/docs/1.6/json/) を `stacklens-device-scan-<ID>.cdx.json` として返す。対象はその端末スキャンに限り、別途収集したローカルプロジェクトや GitHub の結果は含まない。再スキャンや外部への送信は行わない。存在しない ID と、記録はあるが確認できた資産が 0 件の状態を区別する。後者は空の components 配列になる。
 
 [App の出力項目](../crates/app/src/export.rs)は製品種別、名前、確認できた版に限定する。[Web の変換](../web/src/sbom.rs)で各実体にファイル内の連番を割り当てる。同じ版の別コピーも別々に残す。識別可能な製品は [Homebrew](https://github.com/package-url/purl-spec/blob/main/types/brew-definition.json)、[Composer](https://github.com/package-url/purl-spec/blob/main/types/composer-definition.json)、[npm](https://github.com/package-url/purl-spec/blob/main/types/npm-definition.json) などの PURL を付ける。外部 tap の所有者やパスを出力せず、版が不明な場合や開発ブランチ名の場合は version を省略する。パッケージ名には非公開の組織名が含まれる可能性があるため、共有前に内容を確認する。未確認の場所は画面で確認する。
 
