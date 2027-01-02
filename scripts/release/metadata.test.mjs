@@ -17,6 +17,7 @@ test('pair each CPU with its digest regardless of ordering', () => {
   const sums = [...lines].reverse().join('\n') + '\n'
   assert.deepEqual(parseChecksums(sums), { arm64: arm, x86_64: intel })
   const ruby = formula(sums)
+  assert.match(ruby, /^  license "MIT"$/m)
   for (const [cpu, hash] of [['arm64', arm], ['x86_64', intel]]) {
     assert.ok(ruby.includes(archive(cpu) + '"\n    sha256 "' + hash + '"'))
   }

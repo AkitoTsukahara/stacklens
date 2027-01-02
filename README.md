@@ -94,3 +94,7 @@ Your project's dependencies may be up to date while the Composer executable on y
 The design keeps inventory and scan history on your Mac. The local web dashboard uses downloaded advisory data for offline checks. GitHub access is optional and read-only. StackLens suggests updates and leaves installation to you.
 
 A scan can only cover software it recognizes and advisories it has received. The dashboard will show coverage gaps and the last successful data refresh alongside findings.
+
+## License
+
+StackLens is available under the [MIT License](LICENSE). Third-party components retain their own licenses.
