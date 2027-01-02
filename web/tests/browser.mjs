@@ -961,7 +961,8 @@ test('GitHub issue inbox distinguishes failed, empty, new and inactive snapshots
   assert.match(await issues.nth(1).innerText(),/未完了の Issue はありません/)
   await issues.nth(2).locator('summary').click()
   assert.match(await issues.nth(2).innerText(),/前回成功時の結果/)
-  assert.match(await issues.nth(4).innerText(),/未取得/)
+  assert.match(await issues.nth(3).innerText(),/未取得/)
+  assert.match(await issues.last().innerText(),/未完了の Issue · 26/)
   assert.equal(await page.locator('[data-panel=github] article button[value]').count(),0)
   assert.equal(await page.locator('input[type=password]').count(),1)
   await page.getByRole('button',{name:'English',exact:true}).click()
@@ -1141,9 +1142,73 @@ const emptyGitHub={attempted:null,success:null,error:null,rows:null}
 function githubRepo(name,id){
   return {id:String(id),name,active:true,issues:emptyGitHub,alerts:emptyGitHub,sbom:emptyGitHub}
 }
+test('GitHub moves disabled repositories last and preserves row details and stable order',async t=>{
+  const props=fixture()
+  props.repositories=['one','two','three','four'].map((name,i)=>({
+    ...githubRepo('demo/'+name,i+1),active:i%2===0
+  }))
+  const page=await dashboard(t,props,(path,{action,value})=>{
+    assert.equal(path,'/github')
+    const repo=props.repositories.find(r=>action==='disable'?r.id===value:r.name===value)
+    repo.active=action==='enable'
+    props.githubFailed=false
+  })
+  await visit(page,'github')
+  const panel=page.locator('[data-panel=github]')
+  const names=panel.locator('article .repo-actions > strong')
+  const original=['demo/one','demo/three','demo/two','demo/four']
+  assert.deepEqual(await names.allInnerTexts(),original)
+  const one=panel.locator('article').filter({hasText:'demo/one'})
+  await one.locator('details.issues summary').click()
+  await one.getByRole('button',{name:'Disable',exact:true}).click()
+  const enable=one.getByRole('button',{name:'Select again'})
+  await enable.waitFor()
+  assert.deepEqual(await names.allInnerTexts(),['demo/three','demo/one','demo/two','demo/four'])
+  assert.equal(await one.locator('details.issues[open]').count(),1)
+  assert.equal(await panel.locator('.candidates input').count(),1)
+  await enable.click()
+  await one.getByRole('button',{name:'Disable',exact:true}).waitFor()
+  assert.deepEqual(await names.allInnerTexts(),original)
+  await page.reload()
+  await page.locator('#github').waitFor()
+  assert.deepEqual(await names.allInnerTexts(),original)
+})
+
+test('GitHub list removal confirms locally, supports cancellation and needs no token',async t=>{
+  const props=fixture()
+  props.repositories=[githubRepo('demo/on',1),{...githubRepo('demo/off',2),active:false}]
+  const requests=[]
+  const page=await dashboard(t,props,(path,body)=>{
+    assert.equal(path,'/github')
+    assert.equal(body.action,'remove')
+    requests.push(body.value)
+    props.repositories=props.repositories.filter(r=>r.id!==body.value)
+    props.githubFailed=false
+    props.githubMessage='Removed from this list. Local history retained.'
+  },'ja-JP')
+  await page.setViewportSize({width:320,height:720})
+  await visit(page,'github')
+  const rows=page.locator('[data-panel=github] article')
+  for(const id of ['2','1']){
+    const row=rows.last()
+    await row.getByText('リストから削除').click()
+    assert.match(await row.innerText(),/再登録すると確認できます/)
+    await row.getByText('キャンセル').click()
+    assert.ok(!requests.includes(id))
+    await row.getByText('リストから削除').click()
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    const post=page.waitForRequest(r=>r.url()===origin+'/github')
+    await row.getByText('削除を確定').click()
+    assert.equal((await post).headers().authorization,undefined)
+    await rows.nth(Number(id)-1).waitFor({state:'detached'})
+  }
+  assert.deepEqual(requests,['2','1'])
+  assert.equal(await page.locator('.picker .candidates').count(),0)
+})
+
 test('repository picker uses one token for discovery and just the confirmed repositories',async t=>{
   const props=fixture()
-  props.repositories=[githubRepo('demo/registered',1)]
+  props.repositories=[githubRepo('demo/registered',1),{...githubRepo('demo/old',9),active:false}]
   const saved=[]
   const page=await dashboard(t,props,(path,body)=>{
     assert.equal(path,'/github')
@@ -1159,7 +1224,7 @@ test('repository picker uses one token for discovery and just the confirmed repo
   const actions=[]
   const replies=[
     {error:'GitHub request failed or rate limited.'},
-    {rows:[{name:'demo/shop',private:true},{name:'demo/registered'},{name:'other/lib'}],more:true},
+    {rows:[{name:'demo/old'},{name:'demo/shop',private:true},{name:'demo/registered'},{name:'other/lib'}],more:true},
     {rows:[{name:'demo/docs',archived:true,hasIssues:false},{name:'demo/shop',private:true}],more:false}
   ]
   await page.route('**/github/*',route=>{
@@ -1191,7 +1256,8 @@ test('repository picker uses one token for discovery and just the confirmed repo
   assert.deepEqual(calls,[{page:'1'},{page:'1'},{page:'2'}])
   assert.equal(await password.inputValue(),'')
   assert.ok(!await picker.getByLabel(/demo\/registered/).isChecked())
-  assert.equal(await picker.locator('.candidates input').count(),4)
+  assert.equal(await picker.locator('.candidates input').count(),5)
+  assert.match(await picker.locator('.candidates label').last().innerText(),/demo\/old.*無効/)
   await picker.getByLabel('other/lib').check()
   await picker.locator('input[type=search]').fill('Shop')
   await picker.getByLabel(/demo\/shop.*非公開/).check()
@@ -1203,7 +1269,7 @@ test('repository picker uses one token for discovery and just the confirmed repo
   assert.equal((await post).headers().authorization,undefined)
   await picker.getByText(/同期完了.*2 \/ 2/).waitFor()
   assert.deepEqual(saved,['other/lib','demo/shop'])
-  assert.deepEqual(actions,[{action:'issues',value:'2'},{action:'issues',value:'3'}])
+  assert.deepEqual(actions,[{action:'issues',value:'3'},{action:'issues',value:'4'}])
   const state=await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,history.state,location.href]))
   assert.ok(!state.includes(fakeToken) && !state.includes('demo/docs'))
 })

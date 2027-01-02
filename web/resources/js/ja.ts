@@ -1,4 +1,7 @@
 export const japanese = {
+  "Remove from list": "リストから削除",
+  "Confirm removal": "削除を確定",
+  "Remove this repository from the list and stop syncing? GitHub is unchanged. Local history will be available if you add it again.": "リストから削除して同期を停止しますか？ GitHub 側は変更しません。履歴はこの Mac に残り、再登録すると確認できます。",
   "New registrations include lockfiles up to eight levels deep. Clear the checkbox after registration to scan the root only.": "新規登録時は最大 8 階層下のロックファイルも対象です。登録後にチェックを外すと直下だけをスキャンします。",
   "Dependabot alerts are disabled on GitHub. Check Settings → Advanced Security.": "GitHub 側でアラートが無効です。Settings → Advanced Security を確認してください。",
   "GitHub did not return an SBOM. Check Dependency graph, repository access and Contents read permission.": "GitHub から SBOM を取得できません。Dependency graph、対象リポジトリ、Contents の読み取り権限を確認してください。",
@@ -464,6 +467,7 @@ export const japanese = {
 
 // Only for display fields supplied by StackLens. Never translate arbitrary asset data.
 export const messages: Readonly<Record<string, string>> = {
+  "Removed from this list. Local history retained.": "リストから削除しました。履歴はこの Mac に残っています。",
   "Selected repositories saved.": "選択したリポジトリを登録しました。",
   "A stable release version is required.": "安定版のバージョンが必要です。",
   "Access denied. Check repository permissions and rate limits.": "アクセスが拒否されました。リポジトリの権限と利用回数の制限を確認してください。",

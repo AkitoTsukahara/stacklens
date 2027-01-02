@@ -57,6 +57,8 @@ pub trait Repositories {
     fn repositories(&self) -> Result<Vec<Repository>>;
     fn enable(&mut self, slug: &Slug) -> Result<()>;
     fn disable(&mut self, id: i64) -> Result<()>;
+    /// Stop reads and remove from registered views while retaining local history.
+    fn remove_from_list(&mut self, id: i64) -> Result<()>;
 }
 pub fn selected(store: &impl Repositories, id: i64) -> Result<Slug> {
     store
@@ -161,6 +163,9 @@ mod tests {
         fn enable(&mut self, _: &Slug) -> Result<()> {
             self.active = true;
             Ok(())
+        }
+        fn remove_from_list(&mut self, _: i64) -> Result<()> {
+            unreachable!()
         }
         fn disable(&mut self, _: i64) -> Result<()> {
             self.active = false;

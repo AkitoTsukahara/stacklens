@@ -2,6 +2,7 @@ use super::SqliteLog;
 use stacklens_app::github::*;
 pub const SCHEMA:&str="
 CREATE TABLE IF NOT EXISTS repositories(id INTEGER PRIMARY KEY,slug TEXT UNIQUE NOT NULL,active INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS removed_repositories(repo INTEGER PRIMARY KEY REFERENCES repositories);
 CREATE TABLE IF NOT EXISTS github_history(
  id INTEGER PRIMARY KEY, repo INTEGER NOT NULL REFERENCES repositories, source TEXT NOT NULL, at INTEGER NOT NULL,
  failure TEXT, payload TEXT,CHECK((failure IS NULL)!=(payload IS NULL)));
@@ -11,6 +12,10 @@ impl Selection for SqliteLog {
         let tx = self.0.transaction().map_err(|_| Failure::Storage)?;
         for slug in slugs {
             tx.execute("INSERT INTO repositories(slug,active) VALUES(?,1) ON CONFLICT(slug) DO UPDATE SET active=1",[slug.name()]).map_err(|_|Failure::Storage)?;
+            tx.execute(
+                "DELETE FROM removed_repositories WHERE repo=(SELECT id FROM repositories WHERE slug=?)",
+                [slug.name()],
+            ).map_err(|_|Failure::Storage)?;
         }
         tx.commit().map_err(|_| Failure::Storage)
     }
@@ -24,8 +29,17 @@ impl Repositories for SqliteLog {
         {
             return Ok(vec![]);
         }
+        let sql = if self
+            .0
+            .table_exists(None, "removed_repositories")
+            .map_err(|_| Failure::Storage)?
+        {
+            "SELECT id,slug,active FROM repositories WHERE id NOT IN (SELECT repo FROM removed_repositories) ORDER BY id"
+        } else {
+            "SELECT id,slug,active FROM repositories ORDER BY id"
+        };
         self.0
-            .prepare("SELECT id,slug,active FROM repositories ORDER BY id")
+            .prepare(sql)
             .and_then(|mut s| {
                 s.query_map([], |row| {
                     let name: String = row.get(1)?;
@@ -43,12 +57,24 @@ impl Repositories for SqliteLog {
         self.enable_all(std::slice::from_ref(slug))
     }
     fn disable(&mut self, id: i64) -> Result<()> {
-        self.0
-            .execute("UPDATE repositories SET active=0 WHERE id=?", [id])
-            .ok()
-            .filter(|n| *n == 1)
-            .map(|_| ())
-            .ok_or(Failure::Inactive)
+        deactivate(&self.0, id)
+    }
+    fn remove_from_list(&mut self, id: i64) -> Result<()> {
+        let tx = self.0.transaction().map_err(|_| Failure::Storage)?;
+        deactivate(&tx, id)?;
+        tx.execute("INSERT INTO removed_repositories(repo) VALUES(?)", [id])
+            .map_err(|_| Failure::Storage)?;
+        tx.commit().map_err(|_| Failure::Storage)
+    }
+}
+
+fn deactivate(db: &rusqlite::Connection, id: i64) -> Result<()> {
+    match db.execute(
+        "UPDATE repositories SET active=0 WHERE id=? AND id NOT IN (SELECT repo FROM removed_repositories)",
+        [id],
+    ).map_err(|_| Failure::Storage)? {
+        1 => Ok(()),
+        _ => Err(Failure::Inactive),
     }
 }
 

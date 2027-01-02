@@ -25,6 +25,7 @@
   let total=$state(0)
   let results=$state<Outcome[]>([])
   const active=$derived(repositories.filter(r=>r.active))
+  const inactive=$derived(new Set(repositories.filter(r=>!r.active).map(r=>r.name)))
   const registered=$derived(new Set(active.map(r=>r.name)))
   const selected=$derived(list ? chosen : [...registered].filter(n=>!excluded.includes(n)))
   const filtered=$derived<Candidate[]>((list ?? active).filter(r=>r.name.includes(query.trim().toLowerCase())))
@@ -108,7 +109,7 @@
             more=data.more
           }
           if(!rows.size){failure=tr('No repositories returned. Check the repository access granted to your token.');return}
-          list=[...rows.values()]
+          list=[...rows.values()].sort((a,b)=>Number(inactive.has(a.name))-Number(inactive.has(b.name)))
           waiting=true
           timer ??= window.setTimeout(()=>{
             failure=tr('Selection expired. Enter your token again.')
@@ -188,6 +189,7 @@
               onchange={e=>choose(e.currentTarget.checked?[...selected,row.name]:selected.filter(n=>n!==row.name))}/>
             <span>{row.name}
               {#if list && registered.has(row.name)} · {tr('Already registered')}{/if}
+              {#if inactive.has(row.name)} · {tr('Disabled')}{/if}
               {#if row.private} · {tr('Private')}{/if}
               {#if row.archived} · {tr('Archived')}{/if}
               {#if row.hasIssues===false} · {tr('Issues disabled')}{/if}
