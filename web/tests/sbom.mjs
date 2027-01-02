@@ -15,7 +15,7 @@ export async function checkSbom(send, db) {
     const response = await send('/sbom?scan=' + id)
     assert.equal(response.status, 200)
     assert.match(response.headers['content-type'], /^application\/vnd\.cyclonedx\+json/)
-    assert.match(response.headers['content-disposition'], /^attachment; filename="stacklens\.cdx\.json"$/)
+    assert.equal(response.headers['content-disposition'], `attachment; filename="stacklens-device-scan-${id}.cdx.json"`)
     assert.match(response.headers['cache-control'], /no-store/)
     assert.doesNotMatch(response.body, /Users|sensitive-user|private-token|example\.org|\/brew|\/manual|auth\.json|\.npmrc/)
     const doc = JSON.parse(response.body)

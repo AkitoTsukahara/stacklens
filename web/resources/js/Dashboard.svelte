@@ -538,7 +538,7 @@
     {#if comparison && comparison.state !== 'unreadable'}
       <section>
         <h2 id="export" tabindex="-1">Export SBOM</h2>
-        <p>Download a saved inventory as CycloneDX 1.6 JSON.</p>
+        <p>Download the selected device scan as CycloneDX 1.6 JSON. Local project scans and GitHub data are excluded.</p>
         <form method="get" action="/sbom">
           <label>Saved scan
             <select name="scan" required>

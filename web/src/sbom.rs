@@ -28,7 +28,7 @@ pub(super) async fn download(request: Request) -> laravel::Result<Response> {
         .with_header("content-type", "application/vnd.cyclonedx+json")
         .with_header(
             "content-disposition",
-            "attachment; filename=\"stacklens.cdx.json\"",
+            format!("attachment; filename=\"stacklens-device-scan-{scan}.cdx.json\""),
         )
         .with_header("cache-control", "no-store")
         .with_header("x-content-type-options", "nosniff"))

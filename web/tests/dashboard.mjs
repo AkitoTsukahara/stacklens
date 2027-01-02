@@ -352,8 +352,10 @@ test('only a local, session-protected POST records a scan', async t => {
     assert.equal((await dashboard()).saveFailed, true)
     assert.equal((await dashboard()).saveFailed, false)
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM os_scans').get().n, 7)
+    const deviceOnly = (await send('/sbom?scan=3')).body
     await checkProjects({cwd, post, dashboard, db, cache})
     await checkGitHub({post,dashboard,send,file,db,logs:()=>serverLogs})
+    assert.equal((await send('/sbom?scan=3')).body, deviceOnly)
   } finally {
     db.close()
   }
