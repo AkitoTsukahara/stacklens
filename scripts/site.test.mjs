@@ -5,16 +5,18 @@ import { readFileSync, readdirSync } from 'node:fs'
 const site = new URL('../site/', import.meta.url)
 const html = readFileSync(new URL('index.html', site), 'utf8')
 const privacy = readFileSync(new URL('privacy.html', site), 'utf8')
+const security = readFileSync(new URL('security.html', site), 'utf8')
 test('Pages ships only static public files and all internal references resolve', () => {
-  const files = ['demo.js', 'index.html', 'mark.svg', 'privacy.css', 'privacy.html', 'style.css']
+  const files = ['demo.js', 'index.html', 'mark.svg', 'policy.css', 'privacy.html', 'security.html', 'style.css']
   assert.deepEqual(readdirSync(site).sort(), files)
-  const pages = new Map([['index.html',html], ['privacy.html',privacy]])
+  const pages = new Map([['index.html',html], ['privacy.html',privacy], ['security.html',security]])
   for (const [name, page] of pages) {
     const anchors = Array.from(page.matchAll(/ id="([^"]+)"/g), match => match[1])
     assert.equal(new Set(anchors).size, anchors.length)
     for (const [, element, url] of page.matchAll(/<(\w+)\b[^>]*?\s(?:src|href)="([^"]+)"/g)) {
       if (element === 'a' && (url.startsWith('https://github.com/AkitoTsukahara/') ||
         url.startsWith('https://docs.github.com/en/pages/'))) continue
+      if (element === 'a' && url === './') continue
       const [file, fragment] = url.split('#')
       assert.ok(files.includes(file || name),url)
       if (fragment) assert.ok(pages.get(file || name)?.includes('id="'+fragment+'"'),url)
@@ -22,16 +24,27 @@ test('Pages ships only static public files and all internal references resolve',
   }
 })
 
-test('the policy is linked before installation and has no active or third-party content', () => {
+test('both policies are linked before installation and only load bundled resources', () => {
+  const report = 'https://github.com/AkitoTsukahara/stacklens/security/advisories/new'
+  const beforeInstall = html.split('<pre><code>')[0]
+  assert.ok(beforeInstall.includes('href="security.html"'))
+  assert.ok(readFileSync(new URL('../SECURITY.md',import.meta.url),'utf8').includes(report))
+  assert.ok(security.includes('href="'+report+'"'))
+  assert.ok(privacy.includes('href="security.html#report"'))
+  assert.ok(security.includes('href="privacy.html#storage"'))
   assert.match(html.split('<pre><code>')[0], /href="privacy\.html"/)
   for (const file of ['README.md','README.ja.md']) {
     const guide = readFileSync(new URL('../'+file,import.meta.url),'utf8')
     assert.ok(guide.includes('https://akitotsukahara.github.io/stacklens/privacy.html'))
+    assert.ok(guide.includes(report))
   }
-  assert.doesNotMatch(privacy, /<(script|iframe|form|object|embed)\b|127\.0\.0\.1:\d+\//i)
-  assert.ok(privacy.includes("default-src 'none'"))
+  for (const policy of [privacy,security]) {
+    assert.doesNotMatch(policy, /<(script|iframe|form|object|embed)\b|127\.0\.0\.1:\d+\//i)
+    assert.ok(policy.includes("default-src 'none'"))
+    assert.ok(policy.includes('<meta name="referrer" content="no-referrer">'))
+  }
   assert.ok(privacy.includes('二次利用') && privacy.includes('外部に送信しません'))
-  for (const css of ['style.css','privacy.css']) {
+  for (const css of ['style.css','policy.css']) {
     assert.doesNotMatch(readFileSync(new URL(css,site),'utf8'),/@import|url\s*\(/i)
   }
 })

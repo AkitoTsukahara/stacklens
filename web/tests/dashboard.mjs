@@ -113,6 +113,22 @@ test('only a local, session-protected POST records a scan', async t => {
   options.env.STACKLENS_NPM_PREFIXES = npmRoot
   await start()
   assert.equal((await dashboard()).status, 'empty')
+  for (const [asset,type] of Object.entries({
+    'privacy.html':'text/html','security.html':'text/html','style.css':'text/css',
+    'policy.css':'text/css','mark.svg':'image/svg+xml',
+  })) {
+    const path = '/' + asset
+    const page = await send(path)
+    assert.equal(page.status,200,path)
+    assert.equal(page.headers['content-type'].split(';')[0],type)
+    assert.equal(page.headers['x-content-type-options'],'nosniff')
+    assert.equal(page.headers['referrer-policy'],'no-referrer')
+    assert.equal(page.body,readFileSync(new URL('../../site/'+asset, import.meta.url),'utf8'))
+    for (const headers of [{host:'example.org'},{origin:'https://example.org'}]) {
+      assert.equal((await send(path,headers)).status,403,path)
+    }
+  }
+  assert.equal((await dashboard()).status, 'empty')
   assert.equal((await send('/', { host: 'example.org' })).status, 403)
   assert.equal((await send('/', { origin: 'https://example.org' })).status, 403)
   assert.equal((await post({ host: 'example.org' })).status, 403)

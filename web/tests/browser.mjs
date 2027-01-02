@@ -217,10 +217,14 @@ test('the scan scope and sharing summary opens locally before any scan', async t
   await page.keyboard.press('Enter')
   await page.getByText(/Scan results stay on this Mac/).waitFor()
   await page.getByText(/Sync contacts the selected public feed/).waitFor()
-  const link = page.getByRole('link',{name:/Full privacy policy/})
-  assert.equal(await link.getAttribute('href'),'https://akitotsukahara.github.io/stacklens/privacy.html')
-  assert.match(await link.getAttribute('rel'), /noreferrer/)
+  await page.getByText(/Do not forward the port/).waitFor()
   await summary.click()
   assert.deepEqual(requests,[])
+  for (const kind of ['Privacy','Security']) {
+    const link = page.getByRole('link',{name:kind+' policy'})
+    assert.equal(await link.getAttribute('href'),'/'+kind.toLowerCase()+'.html')
+    assert.match(await link.getAttribute('rel'), /noreferrer/)
+    assert.ok(await link.evaluate(el => el.getBoundingClientRect().bottom < innerHeight))
+  }
   assert.equal(page.url(),origin+'/')
 })

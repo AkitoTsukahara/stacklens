@@ -2,17 +2,17 @@
 
 StackLens is a local-first security dashboard for developers. Its goal is to help you decide what to update first across your Mac and the personal GitHub repositories you choose to connect.
 
-[Website (Japanese)](https://akitotsukahara.github.io/stacklens/) · [Privacy policy (Japanese)](https://akitotsukahara.github.io/stacklens/privacy.html) · [日本語](README.ja.md) · [Product design (Japanese)](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
+[Website (Japanese)](https://akitotsukahara.github.io/stacklens/) · [Privacy policy (Japanese)](https://akitotsukahara.github.io/stacklens/privacy.html) · [Security policy](https://github.com/AkitoTsukahara/stacklens/security/policy) · [日本語](README.ja.md) · [Product design (Japanese)](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
 
-## Install v0.1.2
+## Install v0.1.3
 
-For a single trusted user on macOS 15 or 26, Intel (x86_64) or Apple Silicon (arm64). Open Terminal in native mode, outside Rosetta. No administrator account, developer tools, GitHub account or background service required. Use a new, empty folder and the [official release](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.2). Use the CPU archive, not GitHub's automatic source download.
+For a single trusted user on macOS 15 or 26, Intel (x86_64) or Apple Silicon (arm64). Open Terminal in native mode, outside Rosetta. No administrator account, developer tools, GitHub account or background service required. Use a new, empty folder and the [official release](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.3). Use the CPU archive, not GitHub's automatic source download.
 
 **Trust and availability.** The binary has an ad hoc signature. There is no Apple Developer ID signature or notarization. Gatekeeper or device policy may prevent startup. If blocked, stop and keep security protections enabled. See [Apple's guidance](https://support.apple.com/en-us/102445).
 
 ### Homebrew
 
-Review the [tap formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) before trusting it. Skip the trust line only if your Homebrew lacks that command. When upgrading from v0.1.0 or v0.1.1, stop the old server and back up all of `~/Library/Application Support/StackLens` first. Both methods share the same key and history.
+Review the [tap formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) before trusting it. Skip the trust line only if your Homebrew lacks that command. When upgrading from v0.1.0 through v0.1.2, stop the old server and back up all of `~/Library/Application Support/StackLens` first. Both methods share the same key and history.
 
 ~~~sh
 brew tap akitotsukahara/stacklens
@@ -28,8 +28,8 @@ Open [127.0.0.1:8000](http://127.0.0.1:8000/). Stop with Ctrl+C. Next time run `
 
 ~~~sh
 arch=$(uname -m)
-archive="stacklens-0.1.2-macos-$arch.tar.gz"
-base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.2"
+archive="stacklens-0.1.3-macos-$arch.tar.gz"
+base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.3"
 curl -fLO --proto '=https' --proto-redir '=https' "$base/$archive" &&
 curl -fLO --proto '=https' --proto-redir '=https' "$base/SHA256SUMS" &&
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
@@ -44,7 +44,7 @@ gh attestation verify "$archive" --repo AkitoTsukahara/stacklens \
 
 ~~~sh
 tar -xzf "$archive" &&
-cd "stacklens-0.1.2-macos-$arch" &&
+cd "stacklens-0.1.3-macos-$arch" &&
 ./stacklens --version &&
 ./stacklens
 ~~~
@@ -53,7 +53,7 @@ Open [127.0.0.1:8000](http://127.0.0.1:8000/) in your browser. Stop with Ctrl+C 
 
 ## Try an offline recheck
 
-Device and project scans stay on your Mac. StackLens does not upload scan results, and the developer does not collect or reuse them. Manual feed sync and optional GitHub requests contact external services. [Review scan scope, network requests and local data deletion (Japanese)](https://akitotsukahara.github.io/stacklens/privacy.html).
+Device and project scans stay on your Mac. StackLens does not upload scan results, and the developer does not collect or reuse them. Manual feed sync and optional GitHub requests contact external services. Read **Privacy policy** and **Security policy** offline in Japanese before your first scan. [Report vulnerabilities in StackLens privately](https://github.com/AkitoTsukahara/stacklens/security/advisories/new).
 
 1. Select **Scan this Mac** to record local inventory. The browser only shows saved data until you scan. The scan reads macOS metadata, standard Homebrew Cellars, Composer PHARs on PATH and configured paths, Composer homes and global npm prefixes including standard nodebrew versions. It does not install updates or execute project scripts.
 2. In **Public data**, sync Composer advisories while online. Pick other feeds separately for updates, runtime support or prioritization. Anonymous requests expose your IP and the requested feed to its publisher. Scanning and matching send no inventory. Entire feeds can be large, especially npm (over 200 MB).
