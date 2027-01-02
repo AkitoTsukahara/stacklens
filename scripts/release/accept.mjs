@@ -156,9 +156,15 @@ async function verify(){
   const hit=copies.find(c=>c.path===phar)
   await post('/decisions',{scan:hit.scan,generation:hit.generation,path:phar,
     advisory:hit.findings[0].id,status:'planned',reason:'fixture'})
-  await post('/projects',{action:'add',value:project})
-  await post('/projects',{action:'scan',value:''})
+  if(previous===archive){
+    await post('/projects',{action:'add-scan',value:project})
+  }else{
+    // Older versions registered the folder and scanned it in two steps.
+    await post('/projects',{action:'add',value:project})
+    await post('/projects',{action:'scan',value:''})
+  }
   const local=await dashboard()
+  if(previous===archive) assert.equal(local.projects[0].subfolders,true)
   assert.equal(local.projects[0].latest.tools[0].requested,'20.1.0')
   assert.ok(local.checks.packages.some(p=>p.name==='@demo/lib'&&p.hits.length===1))
   await post('/github',{action:'enable',value:'demo/sample'})
@@ -217,15 +223,23 @@ async function verify(){
   await post('/scans')
   receipt(2)
   const direct=await dashboard()
-  assert.equal(direct.projects[0].subfolders,false)
+  // Preserve the observed scope across upgrades, including root-only legacy registrations.
+  assert.equal(direct.projects[0].subfolders,local.projects[0].subfolders ?? false)
   mkdirSync(join(project,'scripts'))
   writeFileSync(join(project,'scripts/package-lock.json'),readFileSync(join(project,'package-lock.json')))
+  await post('/projects',{action:'root',value:direct.projects[0].id})
+  const rootOnly=await dashboard()
+  assert.equal(rootOnly.projects[0].subfolders,false)
+  assert.ok(rootOnly.checks.packages.some(p=>p.scope===project && p.position.startsWith('package-lock.json · ')))
+  assert.ok(!rootOnly.checks.packages.some(p=>p.scope===project && p.position.startsWith('scripts/')))
   await post('/projects',{action:'subfolders',value:direct.projects[0].id})
   const nested=await dashboard()
   assert.equal(nested.projects[0].subfolders,true)
   assert.ok(nested.checks.packages.some(p=>p.position.startsWith('scripts/package-lock.json · ') && p.hits.length))
   await post('/projects',{action:'root',value:direct.projects[0].id})
   const after=await dashboard()
+  assert.equal(after.projects[0].subfolders,false)
+  assert.ok(!after.checks.packages.some(p=>p.scope===project && p.position.startsWith('scripts/')))
   assert.deepEqual(after.backups,{packaged:true,ids:[]})
   const check=path=>after.checks.composer.find(c=>c.path===path)
   assert.equal(check(brew).findings.length,1)
