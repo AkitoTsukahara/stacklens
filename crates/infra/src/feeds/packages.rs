@@ -7,7 +7,7 @@ use stacklens_app::catalog::{
 use stacklens_domain::{
     asset::Manager,
     cvss::{Severity, base},
-    packages::{Index, Notice, Range, stable},
+    packages::{Index, Notice, PackageVersion, Range},
 };
 use std::io::{Cursor, Read};
 pub struct Packagist;
@@ -201,13 +201,13 @@ fn intervals(manager: Manager, events: Events) -> Option<Vec<Range>> {
                 start = Some(if value == "0" {
                     None
                 } else {
-                    Some(stable(manager, &value)?)
+                    Some(PackageVersion::parse(manager, &value)?)
                 })
             }
             "fixed" | "last_affected" => {
                 let start = start.take()?;
-                let end = stable(manager, &value)?;
-                if start.is_some_and(|s| s > end) {
+                let end = PackageVersion::parse(manager, &value)?;
+                if start.as_ref().is_some_and(|s| s > &end) {
                     return None;
                 }
                 out.push(Range {
@@ -271,6 +271,53 @@ mod tests {
         assert!(Npm::prepare(vec![1, 2]).is_err());
     }
     #[test]
+    fn npm_prerelease_ranges_respect_package_and_series_boundaries() {
+        let index=decode(br#"[
+            ["demo","GHSA-a",[],[[["introduced","4.0.0-rc.1"],["fixed","4.3.9"]]],null,null],
+            ["demo","GHSA-a",[],[[["introduced","5.0.0-beta.1"],["fixed","5.1.8"]]],null,null],
+            ["demo","GHSA-b",[],[[["introduced","8.4.0-beta.1"],["fixed","8.4.0-beta.2"]]],null,null],
+            ["demo","GHSA-c",[],[[["introduced","1.0.0-next.2"],["last_affected","1.0.0-next.24"]]],null,null],
+            ["broken","GHSA-d",[],[[["introduced","1.0.0-01"],["fixed","3.0.0"]]],null,null]
+        ]"#,Manager::Npm).unwrap();
+        let check = |v| index.assess(Manager::Npm, "demo", Some(v));
+        for v in [
+            "4.0.0-rc.1",
+            "5.0.0-beta.1",
+            "5.1.7",
+            "8.4.0-beta.1",
+            "1.0.0-next.24",
+        ] {
+            assert_eq!(check(v).hits.len(), 1, "{v}");
+            assert_eq!(check(v).gap, None);
+        }
+        for v in [
+            "4.3.9",
+            "5.1.8",
+            "5.2.1",
+            "8.4.0-beta.2",
+            "8.4.0",
+            "8.4.6",
+            "1.0.0-next.25",
+        ] {
+            assert!(check(v).hits.is_empty(), "{v}");
+            assert_eq!(check(v).gap, None);
+        }
+        let beta = PackageVersion::parse(Manager::Npm, "8.4.0-beta.1").unwrap();
+        assert_eq!(
+            check("8.4.0-beta.1").hits[0]
+                .fixed_for(&beta)
+                .unwrap()
+                .to_string(),
+            "8.4.0-beta.2"
+        );
+        assert_eq!(
+            index
+                .assess(Manager::Npm, "broken", Some("1.2.3"))
+                .unverified,
+            ["GHSA-d"]
+        );
+    }
+    #[test]
     fn legacy_and_multiple_intervals() {
         let old = decode(
             br#"[["a","GHSA-x",[],[[["introduced","0"]]]]]"#,
@@ -284,8 +331,8 @@ mod tests {
         assert_eq!(hit.severity, Severity::High);
         for (version, fixed) in [("1.1.0", "1.2.0"), ("2.0.0", "2.1.0")] {
             assert_eq!(
-                hit.fixed_for(stable(Manager::Npm, version).unwrap()),
-                stable(Manager::Npm, fixed)
+                hit.fixed_for(&PackageVersion::parse(Manager::Npm, version).unwrap()),
+                PackageVersion::parse(Manager::Npm, fixed).as_ref()
             );
         }
     }

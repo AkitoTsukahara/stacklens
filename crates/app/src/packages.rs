@@ -21,11 +21,11 @@ impl Target {
         let version = self
             .version
             .as_deref()
-            .and_then(|v| stacklens_domain::packages::stable(self.manager, v));
+            .and_then(|v| stacklens_domain::packages::PackageVersion::parse(self.manager, v));
         Risk {
             notice,
             fixed: version
-                .and_then(|v| notice.fixed_for(v))
+                .and_then(|v| notice.fixed_for(&v))
                 .map(|v| v.to_string()),
             evidence: sources.for_aliases(&notice.aliases),
         }

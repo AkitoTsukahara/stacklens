@@ -322,7 +322,7 @@ export const japanese = {
   "No recorded matches or alerts. Check scan coverage and public data.": "一致やアラートの記録はありません。スキャン範囲と公開データの同期状況を確認してください。",
   "No CVE identifier. EPSS and KEV unknown.": "CVE 番号がないため、EPSS と KEV は不明です。",
   "· Link unavailable": "· リンクなし",
-  "GitHub advisories in saved OSV feeds · stable releases only": "保存済みの OSV データに含まれる GitHub 勧告 · 安定版のみ",
+  "GitHub advisories in saved OSV feeds · npm SemVer and stable Composer versions": "保存済みの OSV データに含まれる GitHub 勧告 · npm はプレリリースを含む SemVer、Composer は安定版",
   "Global environments and": "グローバル環境と",
   "Include inactive projects": "無効なプロジェクトも含める",
   "Project coverage unavailable.": "プロジェクトの確認範囲を取得できません。",
@@ -593,7 +593,7 @@ export const messages: Readonly<Record<string, string>> = {
   "auto_dismissed": "自動却下",
   "Not synced. Sync the public feed to check this package.": "未同期です。公開データを同期して照合してください。",
   "No usable feed. Review the sync error and retry.": "利用できるデータがありません。同期エラーを確認して再試行してください。",
-  "Version unverified. Check the recorded version against a stable three-part release.": "バージョン未確認です。記録されたバージョンが 3 要素の安定版か確認してください。",
+  "Version unverified. Rescan and check for an alias, local reference or unsupported version.": "版を確認できません。再スキャンし、別名・ローカル参照・未対応の形式かどうかを確認してください。",
   "Package identity unverified. Check the package name and ecosystem.": "パッケージの識別情報が未確認です。名前とエコシステムを確認してください。",
   "Some advisory ranges could not be evaluated. Review the upstream advisories.": "評価できなかった影響範囲があります。開発元の勧告を確認してください。"
 }

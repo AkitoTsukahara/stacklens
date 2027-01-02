@@ -91,7 +91,10 @@ fn npm(data: &Value) -> Parsed {
         }
         let version = item["version"]
             .as_str()
-            .filter(|v| !local && Version::parse(v).is_some_and(|n| n.to_string() == *v))
+            .filter(|v| {
+                !local
+                    && stacklens_domain::packages::PackageVersion::parse(Manager::Npm, v).is_some()
+            })
             .map(str::to_owned);
         packages.push(Package {
             name: name.into(),

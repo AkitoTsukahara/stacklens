@@ -2,7 +2,7 @@
   const reasons = {
     notSynced: 'Not synced. Sync the public feed to check this package.',
     unavailable: 'No usable feed. Review the sync error and retry.',
-    version: 'Version unverified. Check the recorded version against a stable three-part release.',
+    version: 'Version unverified. Rescan and check for an alias, local reference or unsupported version.',
     identity: 'Package identity unverified. Check the package name and ecosystem.',
     ranges: 'Some advisory ranges could not be evaluated. Review the upstream advisories.',
   }
@@ -70,7 +70,7 @@
 {/snippet}
 <section>
   <h2 id="packages" tabindex="-1">{tr('Package checks')}</h2>
-  <p>{tr('GitHub advisories in saved OSV feeds · stable releases only')}</p>
+  <p>{tr('GitHub advisories in saved OSV feeds · npm SemVer and stable Composer versions')}</p>
   <p>{tr('Global environments and')} {history ? tr('all projects including inactive history') : tr('active projects')}</p>
   {#if hasHistory}
     <label><input type="checkbox" bind:checked={history} onchange={() => offset=0} /> {tr('Include inactive projects')}</label>
