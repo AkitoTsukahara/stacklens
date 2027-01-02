@@ -110,6 +110,33 @@ for (const locale of ['ja-JP','en-US']) test('first visit to offline restore ins
   assert.deepEqual(requests,['/scans','/sync/macos','/backups','/backups'])
 })
 
+test('setup tracks a successful check, separates stale data and ignores inactive folders',async t=>{
+  const props=fixture()
+  props.projects=[{id:'1',active:false,root:'/demo/inactive',latest:{at:50,locks:[],tools:[]}}]
+  const feed=props.checks.sources.at(-1)
+  const page=await dashboard(t,props,path=>{
+    assert.equal(path,'/sync/macos')
+    feed.syncedAt=50
+    props.checks.os={incomplete:false,reason:'current'}
+  },'ja-JP')
+  const setup=page.locator('.setup')
+  await setup.getByText(/1 \/ 2/).waitFor()
+  assert.match(await page.locator('.steps a[href="#projects"]').innerText(),/任意/)
+  await setup.getByRole('button').click()
+  await setup.getByText(/基本設定完了/).waitFor()
+  assert.ok(!await setup.locator('details').evaluate(d=>d.open))
+  await visit(page,'settings')
+  await page.locator('a[href="#setup"]').click()
+  await setup.locator('details[open]').waitFor()
+  feed.error='offline'
+  await page.reload()
+  await setup.getByText(/同期失敗/).waitFor()
+  Object.assign(props,{status:'invalid',attemptedAt:99})
+  await page.reload()
+  await setup.getByText(/0 \/ 2/).waitFor()
+  await page.getByText(/直近のスキャン失敗/).waitFor()
+})
+
 test('project controls stay separated',async t=>{
   const props=fixture()
   props.projects=[{id:'1',active:true,root:'/demo/shop',latest:{at:1785650400,head:'ab12cd',tools:[],locks:[]}}]
@@ -124,7 +151,9 @@ test('project controls stay separated',async t=>{
         return {left,right,top,bottom}
       }))
       const [a,b]=boxes
-      assert.equal(boxes.length,2)
+      assert.equal(boxes.length,3)
+      const c=boxes[2]
+      assert.ok(Math.max(c.left-b.right,c.top-b.bottom)>=16)
       assert.ok(Math.max(b.left-a.right,b.top-a.bottom)>=16,locale+' '+width)
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     }
@@ -137,6 +166,8 @@ test('project controls stay separated',async t=>{
     const remove=row.getByRole('button',{name:locale==='ja-JP'?'削除':'Remove'})
     await review.focus()
     await review.press('Tab')
+    await focused(row.getByRole('button',{name:locale==='ja-JP'?'このフォルダをスキャン':'Scan this folder'}))
+    await page.keyboard.press('Tab')
     await focused(remove)
   }
 })
@@ -161,11 +192,13 @@ test('subfolder scope rescans the selected project and surfaces incomplete trave
   await toggle.click()
   await page.locator('#project-1 summary').filter({hasText:'scripts/package-lock.json'}).waitFor()
   assert.ok(await toggle.isChecked())
+  assert.match(await page.locator('#project-1 .result').innerText(),/解析済みファイル 1.*パッケージ数 0/)
   await visit(page,'packages')
   await page.locator('[data-panel=packages]').getByText(/未確認のサブフォルダ/).waitFor()
   await visit(page,'projects')
   await toggle.click()
-  await page.locator('#project-1 summary').waitFor({state:'detached'})
+  await page.locator('#project-1 summary').filter({hasText:'scripts/package-lock.json'}).waitFor({state:'detached'})
+  await page.locator('#project-1 .result').getByText(/対応するロックファイルは見つかりません/).waitFor()
   assert.ok(!await toggle.isChecked())
   assert.deepEqual(actions,['subfolders','root'])
 })
@@ -891,6 +924,7 @@ test('Japanese follows the browser, preserves identifiers and switches without n
   await visit(page,'sources')
   assert.equal(await page.getByRole('button',{name:'同期する情報源 · macOS のリリース · SOFA'}).count(),1)
   await visit(page,'projects')
+  await page.getByText('Git の記録と確認範囲').click()
   assert.match(await page.innerText('body'),/\.git がありません/)
   assert.match(await page.innerText('body'),/Future format/)
   assert.match(await page.innerText('body'),/\/demo\/Open/)
@@ -1076,10 +1110,11 @@ test('folder picker is explicit, cancel is inert, only confirmation registers a 
   await input.waitFor()
   assert.equal(await input.inputValue(),'/demo/日本語 project')
   assert.deepEqual(changes,[])
-  await page.getByText('Register folder').click()
+  assert.ok(await page.getByLabel('Scan lockfiles in subfolders').isChecked())
+  await page.getByText('Register and scan this folder').click()
   await page.locator('#project-1').waitFor()
   assert.ok(await page.getByLabel('Scan lockfiles in subfolders').isChecked())
-  assert.deepEqual(changes,[{url:'/projects',data:{action:'add',value:'/demo/日本語 project'}}])
+  assert.deepEqual(changes,[{url:'/projects',data:{action:'add-scan',value:'/demo/日本語 project'}}])
   await add.click()
   await page.getByText(/Could not open the folder picker/).waitFor()
   await input.fill('/demo/manual')
@@ -1593,7 +1628,7 @@ test('UX find a dependency, switch views in context, compare severity colors and
   await page.locator('#waiting').waitFor()
   await visit(page,'projects')
   const projects=page.locator('[data-panel=projects]')
-  await projects.locator('summary').click()
+  await projects.locator('summary').filter({hasText:'package-lock.json'}).click()
   assert.equal(await projects.locator('li').count(),20)
   await projects.locator('input[type=search]').fill('parser')
   assert.equal(await projects.locator('li').count(),1)

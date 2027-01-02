@@ -25,7 +25,7 @@ export async function checkProjects({cwd, post, dashboard, db, cache, stop, star
   symlinkSync(join(a,'.git'),join(b,'.git'))
   const update = (action,value='',headers={}) => post({'content-type':'application/json',...headers},'/projects',JSON.stringify({action,value}))
   for (const headers of [{host:'example.org'}, {origin:'https://example.org'}, {'x-xsrf-token':'invalid'}]) {
-    assert.equal((await update('add',a,headers)).status,403)
+    for(const action of ['add','add-scan','add-root']) assert.equal((await update(action,a,headers)).status,403)
   }
   for (const path of ['relative','/',join(a,'composer.lock')]) await update('add',path)
   assert.deepEqual((await dashboard()).projects,[])
@@ -210,9 +210,17 @@ export async function checkProjects({cwd, post, dashboard, db, cache, stop, star
   await stop()
   await start()
   assert.equal((await dashboard()).projects[0].subfolders,false)
+  const count=()=>db.prepare('SELECT COUNT(*) n FROM project_scans').get().n
+  const before=count()
+  await update('add-scan',a)
+  assert.equal((await dashboard()).projectError,true)
+  assert.equal(count(),before)
   await update('remove',one.id)
-  await update('add',a)
-  await update('scan')
+  await update('add-root',a)
+  assert.equal((await dashboard()).projects[0].latest.locks.length,2)
+  await update('remove',one.id)
+  await update('add-scan',a)
+  assert.equal(count(),before+2)
   await scoped()
   // Keep the downstream impact fixture scoped to the root lockfiles.
   await update('root',one.id)

@@ -2,8 +2,8 @@
   import type {Checks} from './checks'
   import type {PackageCheck} from './Packages.svelte'
   import {tr,language} from './i18n.svelte'
-  let {checks,attemptedAt,latestProject,groups,unchecked,showIncomplete,projectCount,clearScope}:{
-    clearScope:()=>void,checks:Checks,attemptedAt:number|null,projectCount:number,latestProject:number|null,groups:number,
+  let {checks,observed,attemptedAt,latestProject,groups,unchecked,showIncomplete,projectCount,clearScope}:{
+    clearScope:()=>void,observed:boolean,checks:Checks,attemptedAt:number|null,projectCount:number,latestProject:number|null,groups:number,
     unchecked:PackageCheck[],showIncomplete:()=>void
   }=$props()
   const last=$derived(Math.max(0,...checks.sources.map(s=>s.syncedAt??0)))
@@ -11,11 +11,12 @@
 </script>
 <section aria-label={tr('Check next steps')}>
   <div class="steps">
-    <a href="#os">{tr('Device scan')}<small>{attemptedAt ? tr('Last device scan ·')+' '+date(attemptedAt) : tr('No device scans yet. Results stay on this Mac.')}</small></a>
+    <a href="#os">{tr('Device scan')}<small>{attemptedAt ? (observed?tr('Last device scan ·'):tr('Last scan attempt failed ·'))+' '+date(attemptedAt) : tr('No device scans yet. Results stay on this Mac.')}</small></a>
     <a href="#projects">{tr('Project scan')}<small>{latestProject ? tr('Last project scan')+' · '+date(latestProject) : projectCount ? tr('No project scans yet') : tr('Optional · selected folders')}</small></a>
     <a href="#sources">{tr('Public data')}<small>{tr('Most recent sync')} · {date(last)} · {checks.sources.filter(s=>s.syncedAt!==null).length}/{checks.sources.length}</small></a>
   </div>
   <div class="totals">
+    {#if !groups && (!observed || checks.os?.incomplete || unchecked.length)}<span>{tr('Results cover completed checks only.')}</span>{/if}
     <span>{tr('Action groups')} <b>{groups}</b></span>
     <span>{tr('Findings to review')} <b>{checks.priorities.filter(i=>!i.hold).length}</b></span>
     <a href="#dependencies" onclick={clearScope}>{tr('Dependency advisories')} <b>{checks.overview?.length??0}</b></a>
