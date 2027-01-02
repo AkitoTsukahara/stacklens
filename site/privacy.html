@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="StackLens がスキャンで読む場所、Mac に保存する情報、外部通信が発生する操作、履歴を削除する方法を説明します。">
+  <meta name="theme-color" content="#f7f8f2">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>プライバシー方針とスキャンの範囲 | StackLens</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="privacy.css">
+</head>
+<body id="top">
+<header class="wrap">
+  <a class="brand" href="index.html"><img width="38" height="38" src="mark.svg" alt="">StackLens</a>
+  <a href="index.html">製品トップへ戻る</a>
+</header>
+<main class="wrap">
+  <section class="overview" aria-labelledby="policy">
+    <div>
+      <p class="eyebrow"><i></i> PRIVACY &nbsp; / &nbsp; StackLens v0.1.2</p>
+      <h1 id="policy">スキャンと<br><em>データの取り扱い</em></h1>
+      <p>StackLens は、端末やプロジェクトのスキャン結果を外部に送信しません。棚卸し、脆弱性の照合、履歴の管理は Mac 内で完結します。</p>
+      <p><strong>開発者はスキャン結果を収集せず、広告・利用分析・AI の学習などに二次利用しません。</strong> 第三者への提供や販売、利用状況やクラッシュレポートの自動送信も行いません。</p>
+    </div>
+    <div class="flows">
+      <h2>操作ごとの通信先</h2>
+      <dl>
+        <div><dt>端末・プロジェクトのスキャン</dt><dd>Mac 内</dd></div>
+        <div><dt>保存済みの情報との照合</dt><dd>Mac 内</dd></div>
+        <div><dt>SBOM の書き出し</dt><dd>Mac 内</dd></div>
+        <div><dt>公開データの同期</dt><dd class="remote">配布元へ</dd></div>
+        <div><dt>GitHub 連携での取得</dt><dd class="remote">GitHub へ</dd></div>
+      </dl>
+      <a href="#network">外部に伝わる内容を確認する ↓</a>
+    </div>
+  </section>
+  <div class="reading">
+    <nav aria-label="プライバシー方針の目次">
+      <a href="#scope">01　スキャンの範囲</a>
+      <a href="#network">02　外部との通信</a>
+      <a href="#storage">03　保存と削除</a>
+      <a href="#sharing">04　共有と問い合わせ</a>
+    </nav>
+    <div>
+      <section id="scope">
+        <h2>スキャンで読む場所</h2>
+        <p>画面を開くだけではスキャンは始まりません。ディスク全体の検索や、プロジェクトの自動探索も行いません。各操作で調べる場所は次のとおりです。</p>
+        <h3>端末を調べる <small>Scan this Mac</small></h3>
+        <ul>
+          <li>macOS のバージョンとビルド番号をシステムの <code>sw_vers</code> から取得します。</li>
+          <li>Homebrew の標準配置である <code>/opt/homebrew/Cellar</code> と <code>/usr/local/Cellar</code> で、導入済みの Formula や同梱ツールを確認します。</li>
+          <li><code>PATH</code> 上の <code>composer</code>・<code>composer.phar</code> と明示したファイルを調べます。リンク先の実体を確認し、PHAR から版の情報を読みます。</li>
+          <li>Composer のホームや npm のグローバル導入先で、<code>installed.json</code> や <code>package.json</code> を読みます。nvm・nodebrew の標準配置や環境変数で追加した場所も対象です。</li>
+        </ul>
+        <p class="note">検出したツールやプロジェクトのスクリプトは実行しません。ネットワークドライブやクラウド同期先を対象に含めると、ファイルの読み取りに伴って OS や同期サービスが通信する場合があります。</p>
+        <h3>プロジェクトを調べる <small>Scan projects</small></h3>
+        <p>利用者が登録した有効なフォルダの直下で、<code>composer.lock</code>、<code>package-lock.json</code>、<code>mise.toml</code>、<code>.mise.toml</code>、<code>.tool-versions</code>、<code>.nvmrc</code> を確認します。PHP や Node.js の指定と、mise・asdf・nvm の標準配置にある版を比較します。</p>
+        <p>登録先の <code>.git/HEAD</code> と、そこから参照できるローカルブランチの値を参考情報として読みます。親フォルダのリポジトリは探索しません。ソースコード全体や <code>.env</code>、<code>.npmrc</code>、<code>auth.json</code> を収集する機能はありません。</p>
+      </section>
+      <section id="network">
+        <h2>外部に伝わる情報</h2>
+        <p>スキャンと保存済みデータの照合はオフラインで使えます。以下の操作では、接続先に IP アドレスやリクエスト内容が伝わります。接続先での取り扱いには各サービスの方針が適用されます。</p>
+        <h3>公開データの同期 <small>Public data → Sync</small></h3>
+        <p>選んだ情報源のデータを HTTPS で取得します。配布元には取得対象の製品名やパッケージの種類、StackLens からのリクエストであることが伝わります。端末のパッケージ名や導入版、パスを検索条件として送りません。例えば npm の同期では、公開情報を一括取得してから Mac 内で照合します。</p>
+        <details>
+          <summary>公開データの配布元一覧</summary>
+          <dl class="hosts">
+            <dt>Composer のアドバイザリ・配布版</dt>
+            <dd>api.github.com、formulae.brew.sh、getcomposer.org</dd>
+            <dt>npm・Packagist のアドバイザリ</dt>
+            <dd>osv-vulnerabilities.storage.googleapis.com</dd>
+            <dt>EPSS・CISA KEV</dt>
+            <dd>epss.empiricalsecurity.com、www.cisa.gov</dd>
+            <dt>PHP・Node.js のサポート期限、macOS の更新情報</dt>
+            <dd>endoflife.date、raw.githubusercontent.com、sofafeed.macadmins.io</dd>
+          </dl>
+        </details>
+        <h3>任意の GitHub 連携</h3>
+        <p>初期状態では無効です。リポジトリの選択だけでは通信しません。<b>Verify access</b>、<b>Fetch SBOM</b>、<b>Fetch alerts</b> の実行時に、選択した所有者名・リポジトリ名と入力したトークンを <code>api.github.com</code> に送ります。端末の資産一覧は添付しません。</p>
+        <p>トークンはその操作の認証にのみ使い、StackLens は保存しません。対象を限定した短期間の読み取り専用トークンを使い、ブラウザーにも保存しないでください。<b>Disable</b> で連携を停止できます。トークンを失効させる場合は GitHub 側で行います。</p>
+        <h3>このサイトの閲覧・インストール・外部リンク</h3>
+        <p>このサイトは GitHub Pages で配信し、独自のアクセス解析や広告を設置していません。<a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">GitHub はセキュリティ目的で訪問者の IP アドレスを記録・保存します</a>。このページから Mac 上の StackLens に接続することはありません。</p>
+        <p>導入や更新では Homebrew や GitHub などと通信します。アプリから外部リンクを開くと、ブラウザーがリンク先に接続します。URL にアドバイザリ ID やリポジトリ名が含まれることがあります。</p>
+      </section>
+      <section id="storage">
+        <h2>Mac に残る情報と削除方法</h2>
+        <p>配布版の保存先は <code>~/Library/Application Support/StackLens</code> です。アプリの鍵は <code>.env</code> に、次の情報は <code>storage/stacklens.sqlite</code> に保存します。</p>
+        <ul>
+          <li>スキャン日時、製品名・版・導入元・絶対パス、読み取りに失敗した場所と理由</li>
+          <li>登録フォルダ、依存関係、ロックファイルのハッシュ、ツールの指定、取得できた Git の参照値</li>
+          <li>同期した公開情報、選択した GitHub リポジトリと取得した依存関係・アラート、対応判断や入力した理由</li>
+        </ul>
+        <p class="note"><strong>SQLite は平文です。</strong> パスにはユーザー名や非公開のプロジェクト名が含まれることがあります。画面は <code>127.0.0.1:8000</code> で開き、同じ Mac の他のプロセスからもアクセスできます。信頼できる個人の Mac で使い、ポート転送は避けてください。</p>
+        <h3>履歴も消したいとき</h3>
+        <p>履歴の自動削除はありません。<b>Remove</b> や <b>Disable</b> は今後の収集を止めます。過去の履歴はアプリ本体を削除した後も残ります。</p>
+        <ol>
+          <li>ターミナルで <kbd>Ctrl+C</kbd> を押し、StackLens を終了します。</li>
+          <li>Finder の「移動」→「フォルダへ移動」で上記の保存先を確認します。履歴と鍵をすべて消したい場合だけ、StackLens フォルダ全体を削除します。元のプロジェクトを消す必要はありません。</li>
+          <li>別の場所に保存したバックアップや書き出しファイルも、不要なら個別に削除してください。</li>
+        </ol>
+      </section>
+      <section id="sharing">
+        <h2>共有する前に</h2>
+        <p><b>Export SBOM</b> は選択した端末スキャンを JSON ファイルに書き出します。自動でアップロードしません。ローカルパス、登録プロジェクトや GitHub の取得結果は含みませんが、非公開のパッケージ名や版が含まれる場合があります。送付前に内容を確認してください。</p>
+        <p>方針に関する質問や改善案は <a href="https://github.com/AkitoTsukahara/stacklens/issues">GitHub Issues</a> で受け付けます。投稿は公開されます。トークン、鍵、実際のパス、DB、未加工の画面キャプチャは投稿しないでください。</p>
+        <p class="revision">2027年1月2日 制定 · 対象は <a href="https://github.com/AkitoTsukahara/stacklens/tree/v0.1.2">StackLens v0.1.2</a> の macOS 配布版です。取り扱いに変更がある場合は、このページに対象バージョンと変更内容を掲載します。</p>
+      </section>
+    </div>
+  </div>
+</main>
+<footer><div class="wrap"><a class="brand" href="index.html"><img width="32" height="32" src="mark.svg" alt="">StackLens</a><a href="#top">ページ上部へ ↑</a></div></footer>
+</body>
+</html>

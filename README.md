@@ -2,7 +2,7 @@
 
 StackLens is a local-first security dashboard for developers. Its goal is to help you decide what to update first across your Mac and the personal GitHub repositories you choose to connect.
 
-[Website (Japanese)](https://akitotsukahara.github.io/stacklens/) · [日本語](README.ja.md) · [Product design (Japanese)](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
+[Website (Japanese)](https://akitotsukahara.github.io/stacklens/) · [Privacy policy (Japanese)](https://akitotsukahara.github.io/stacklens/privacy.html) · [日本語](README.ja.md) · [Product design (Japanese)](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
 
 ## Install v0.1.2
 
@@ -52,6 +52,8 @@ cd "stacklens-0.1.2-macos-$arch" &&
 Open [127.0.0.1:8000](http://127.0.0.1:8000/) in your browser. Stop with Ctrl+C and close the tab. Next time run `./stacklens` inside the extracted folder. If startup fails, check the CPU, free port 8000, stop other instances and verify the archive and data permissions. Never run it with sudo.
 
 ## Try an offline recheck
+
+Device and project scans stay on your Mac. StackLens does not upload scan results, and the developer does not collect or reuse them. Manual feed sync and optional GitHub requests contact external services. [Review scan scope, network requests and local data deletion (Japanese)](https://akitotsukahara.github.io/stacklens/privacy.html).
 
 1. Select **Scan this Mac** to record local inventory. The browser only shows saved data until you scan. The scan reads macOS metadata, standard Homebrew Cellars, Composer PHARs on PATH and configured paths, Composer homes and global npm prefixes including standard nodebrew versions. It does not install updates or execute project scripts.
 2. In **Public data**, sync Composer advisories while online. Pick other feeds separately for updates, runtime support or prioritization. Anonymous requests expose your IP and the requested feed to its publisher. Scanning and matching send no inventory. Entire feeds can be large, especially npm (over 200 MB).

@@ -1,0 +1,44 @@
+.overview { display:grid; grid-template-columns:1.2fr 1fr; gap:8%; align-items:center; padding:72px 0 }
+h1 { font-size:clamp(38px,4.1vw,58px) }
+.overview p { text-wrap:pretty }
+strong { color:var(--ink) }
+.flows { background:var(--ink); color:var(--paper); padding:30px 34px; border-radius:18px }
+.flows h2 { font-size:21px; margin:0 }
+.flows dl { margin:18px 0 22px }
+.flows dl div { display:flex; align-items:center; justify-content:space-between; gap:1em; padding:13px 0; border-bottom:1px solid #3e4e45; line-height:1.55 }
+.flows dd { margin:0; flex-shrink:0; font-size:13px; font-weight:600; color:var(--acid); background:#2b402f; border-radius:6px; padding:3px 9px }
+.flows .remote { color:#ffdcac; background:#42392f }
+.flows a { font-size:14px; color:var(--acid) }
+.reading { display:grid; grid-template-columns:25% minmax(0,750px); gap:7%; border-block:1px solid var(--line) }
+.reading nav { position:sticky; top:32px; align-self:start; display:grid; gap:10px; margin:56px 0; font-size:15px; font-weight:600 }
+.reading nav a { text-decoration:none; padding-block:4px }
+.reading nav a:hover { text-decoration:underline }
+.reading section { padding:50px 0 }
+.reading section+section { border-top:1px solid var(--line) }
+.reading h2 { font-size:clamp(25px,3vw,34px); margin:0 }
+.reading h3 { margin:32px 0 10px; font-size:20px }
+.reading small { display:inline-block; font-size:14px; font-weight:500; color:#365a46; letter-spacing:0 }
+.reading ul,.reading ol { padding-left:1.5em; color:var(--muted) }
+.reading li+li { margin-top:.6em }
+.reading li::marker { color:#36764c; font-weight:600 }
+.reading code { font-size:.92em }
+.reading a { color:#255537 }
+.reading details { margin-top:18px; border-bottom:1px solid var(--line) }
+.hosts { margin:0 0 20px }
+.hosts dd { margin:0 0 12px; font:14px/1.7 monospace; color:var(--muted) }
+.revision { margin-top:32px; font-size:14px }
+@media(max-width:940px) {
+  .overview,.reading { display:block }
+  .overview { padding:44px 0 }
+  .flows { margin-top:28px }
+  .reading nav { position:static; margin:0; padding:22px 0; grid-template-columns:1fr 1fr; border-bottom:1px solid var(--line) }
+  .reading section { padding:36px 0 }
+}
+@media(max-width:540px) {
+  .flows { padding:22px 18px; font-size:14px }
+  .flows dd { font-size:12px }
+  .reading nav { font-size:13px; gap:6px }
+  header .brand { font-size:20px; gap:6px }
+  header a { font-size:13px }
+  h1 { font-size:9.7vw }
+}

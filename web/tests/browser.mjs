@@ -205,3 +205,22 @@ test('only rendered sections are offered before a scan', async t => {
     opts.map(o => document.getElementById(o.value)?.id))
   assert.deepEqual(options,['top','os','projects','github','composer'])
 })
+
+test('the scan scope and sharing summary opens locally before any scan', async t => {
+  const page = await dashboard(t,{...fixture(), attemptedAt:null, observedAt:null, status:'empty', checks:null, comparison:null})
+  await page.setViewportSize({width:375,height:750})
+  const requests = []
+  page.on('request', request => requests.push(request.method()))
+  const summary = page.getByText('What does StackLens scan and share?')
+  assert.ok(await summary.evaluate(el => el.getBoundingClientRect().bottom < innerHeight))
+  await summary.focus()
+  await page.keyboard.press('Enter')
+  await page.getByText(/Scan results stay on this Mac/).waitFor()
+  await page.getByText(/Sync contacts the selected public feed/).waitFor()
+  const link = page.getByRole('link',{name:/Full privacy policy/})
+  assert.equal(await link.getAttribute('href'),'https://akitotsukahara.github.io/stacklens/privacy.html')
+  assert.match(await link.getAttribute('rel'), /noreferrer/)
+  await summary.click()
+  assert.deepEqual(requests,[])
+  assert.equal(page.url(),origin+'/')
+})
