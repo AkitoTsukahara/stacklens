@@ -219,7 +219,9 @@
   {#if !busy || waiting}
     <p>{tr('Enter a token once per sync. It is discarded on completion, cancellation or leaving this panel. Issue titles and results stay on this Mac.')}</p>
     <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">{tr('Create a token on GitHub')} ↗</a>
-    <small>{tr('Choose only the repositories you need. Listing requires read-only Metadata.')}</small>
+    <small>{tr('Choose only the repositories you need. Listing requires read-only Metadata.')}
+      <a href="https://akitotsukahara.github.io/stacklens/docs/github.html#permissions" target="_blank" rel="noopener noreferrer">{tr('Setup guide')} ↗</a>
+    </small>
     {#if waiting}<p>{tr('Select repositories to register and sync within five minutes. Only selected repositories will be read.')}</p>{/if}
     {#if !retry.length && (list || active.length)}
       {#if list || active.length>5}
