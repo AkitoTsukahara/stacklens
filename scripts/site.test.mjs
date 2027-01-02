@@ -7,7 +7,7 @@ const html = readFileSync(new URL('index.html', site), 'utf8')
 const privacy = readFileSync(new URL('privacy.html', site), 'utf8')
 const security = readFileSync(new URL('security.html', site), 'utf8')
 test('Pages ships only static public files and all internal references resolve', () => {
-  const files = ['demo.js', 'index.html', 'mark.svg', 'policy.css', 'privacy.html', 'security.html', 'style.css']
+  const files = ['dashboard-ja.png', 'demo.js', 'index.html', 'mark.svg', 'policy.css', 'privacy.html', 'security.html', 'style.css']
   assert.deepEqual(readdirSync(site).sort(), files)
   const pages = new Map([['index.html',html], ['privacy.html',privacy], ['security.html',security]])
   for (const [name, page] of pages) {
@@ -66,4 +66,17 @@ test('installation snippet matches the Japanese guide', () => {
   const snippet = html.match(/<pre><code>([^<]+)<\/code>/)[1]
   assert.ok(readme.includes(snippet))
   assert.ok(html.includes('id="faq"') && html.includes('<summary>'))
+})
+
+test('the Japanese demo and download instructions match the release channels', () => {
+  const png = readFileSync(new URL('dashboard-ja.png',site))
+  assert.equal(png.toString('ascii',1,4),'PNG')
+  const size = 'width="'+png.readUInt32BE(16)+'" height="'+png.readUInt32BE(20)+'"'
+  assert.ok(html.includes('src="dashboard-ja.png" '+size))
+  assert.match(html,/alt="依存パッケージの脆弱性[^"]+2 環境|alt="依存パッケージの脆弱性[^"]+shop[^"]+admin/)
+  for (const text of ['架空','macos-arm64.tar.gz','macos-x86_64.tar.gz','SHA256SUMS','brew upgrade stacklens',
+    'https://github.com/AkitoTsukahara/stacklens/releases/latest','href="https://github.com/AkitoTsukahara/stacklens/releases"']) {
+    assert.ok(html.includes(text),text)
+  }
+  assert.ok(html.indexOf('公証') < html.indexOf('brew tap'))
 })
