@@ -170,4 +170,37 @@ export async function checkProjects({cwd, post, dashboard, db, cache, stop, star
   db.exec("ALTER TABLE package_decisions RENAME COLUMN reason TO broken")
   assert.equal((await dashboard()).checks.packageDecisions,null)
   db.exec("ALTER TABLE package_decisions RENAME COLUMN broken TO reason")
+
+  mkdirSync(join(a,'scripts'))
+  writeFileSync(join(a,'scripts/package-lock.json'),npmLock)
+  writeFileSync(join(a,'scripts/composer.lock'),lock('1.0.1'))
+  db.exec("DROP TABLE project_search")
+  assert.equal((await dashboard()).projects[0].subfolders,false)
+  assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name='project_search'").get().n,0)
+  for(const headers of [{host:'other'},{origin:'https://example.org'},{'x-xsrf-token':'bad'}]){
+    assert.equal((await update('subfolders',one.id,headers)).status,403)
+  }
+  await update('subfolders',a)
+  assert.equal((await dashboard()).projectError,true)
+  await update('subfolders',two.id)
+  assert.equal((await dashboard()).projectError,true)
+  const scoped=async()=>{
+    const data=await dashboard()
+    assert.equal(data.projects[0].subfolders,true)
+    assert.equal(data.projects[0].searchIncomplete,false)
+    assert.equal(data.projects[0].latest.locks.length,4)
+    const nested=data.checks.packages.filter(p=>p.scope===one.root && p.position.startsWith('scripts/'))
+    assert.deepEqual(nested.map(p=>p.source).sort(),['npm','npm','packagist'])
+    assert.ok(nested.some(p=>p.position.startsWith('scripts/package-lock.json · ') && p.version==='1.0.0'))
+  }
+  await update('subfolders',one.id)
+  await scoped()
+  await stop()
+  await start()
+  await update('scan')
+  await scoped()
+  await update('root',one.id)
+  const direct=(await dashboard()).projects[0]
+  assert.equal(direct.subfolders,false)
+  assert.equal(direct.latest.locks.length,2)
 }

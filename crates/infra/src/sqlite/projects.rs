@@ -3,6 +3,7 @@ use rusqlite::{OptionalExtension, params};
 use stacklens_app::{history::HistoryError, projects::*};
 pub const SCHEMA:&str="
 CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,root TEXT UNIQUE NOT NULL,active INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS project_search(project INTEGER PRIMARY KEY REFERENCES projects,incomplete INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS project_scans(id INTEGER PRIMARY KEY,project INTEGER NOT NULL REFERENCES projects,at INTEGER NOT NULL,head TEXT);
 CREATE TABLE IF NOT EXISTS project_revision_gaps(scan INTEGER PRIMARY KEY REFERENCES project_scans,reason TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS project_history ON project_scans(project,id);
@@ -20,14 +21,26 @@ impl Projects for SqliteLog {
         {
             return Ok(vec![]);
         }
+        let sql = if self
+            .0
+            .table_exists(None, "project_search")
+            .map_err(|_| HistoryError)?
+        {
+            "SELECT id,root,active,incomplete FROM projects LEFT JOIN project_search ON project=id ORDER BY id"
+        } else {
+            "SELECT id,root,active,NULL FROM projects ORDER BY id"
+        };
         self.0
-            .prepare("SELECT id,root,active FROM projects ORDER BY id")
+            .prepare(sql)
             .and_then(|mut s| {
                 s.query_map([], |r| {
                     Ok(Project {
                         id: r.get(0)?,
                         root: r.get(1)?,
                         active: r.get(2)?,
+                        search: r
+                            .get::<_, Option<bool>>(3)?
+                            .map_or(Search::Root, |incomplete| Search::Subfolders { incomplete }),
                     })
                 })?
                 .collect()
@@ -38,14 +51,17 @@ impl Projects for SqliteLog {
         self.0.execute("INSERT INTO projects(root,active) VALUES(?,1) ON CONFLICT(root) DO UPDATE SET active=1",[root]).map(|_|()).map_err(|_|HistoryError)
     }
     fn deselect(&mut self, id: i64) -> Result<()> {
-        self.0
-            .execute("UPDATE projects SET active=0 WHERE id=?", [id])
+        let tx = self.0.transaction().map_err(|_| HistoryError)?;
+        tx.execute("DELETE FROM project_search WHERE project=?", [id])
+            .map_err(|_| HistoryError)?;
+        tx.execute("UPDATE projects SET active=0 WHERE id=?", [id])
             .ok()
             .filter(|&n| n == 1)
             .map(|_| ())
-            .ok_or(HistoryError)
+            .ok_or(HistoryError)?;
+        tx.commit().map_err(|_| HistoryError)
     }
-    fn append(&mut self, id: i64, s: Snapshot) -> Result<()> {
+    fn append(&mut self, id: i64, s: Snapshot, search: Search) -> Result<()> {
         let tx = self.0.transaction().map_err(|_| HistoryError)?;
         let scan: i64 = tx
             .query_row(
@@ -55,6 +71,15 @@ impl Projects for SqliteLog {
                 |r| r.get(0),
             )
             .map_err(|_| HistoryError)?;
+        match search {
+            Search::Root => tx.execute("DELETE FROM project_search WHERE project=?", [id]),
+            Search::Subfolders { incomplete } => tx.execute(
+                "INSERT INTO project_search(project,incomplete) VALUES(?,?)
+                 ON CONFLICT(project) DO UPDATE SET incomplete=excluded.incomplete",
+                params![id, incomplete],
+            ),
+        }
+        .map_err(|_| HistoryError)?;
         if let Err(issue) = s.head {
             let reason = match issue {
                 HeadIssue::NoGitDirectory => "absent",

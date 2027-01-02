@@ -49,6 +49,20 @@ pub async fn update(request: Request) -> laravel::Result<Redirect> {
                     .ok_or(HistoryError)?;
                 SqliteLog::open(&path?)?.deselect(id)
             }
+            "subfolders" | "root" => {
+                let id = value
+                    .parse::<i64>()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or(HistoryError)?;
+                projects::rescan(
+                    &mut SqliteLog::open(&path?)?,
+                    &Local,
+                    id,
+                    input.action == "subfolders",
+                    now()?,
+                )
+            }
             "scan" if value.is_empty() => {
                 projects::scan(&mut SqliteLog::open(&path?)?, &Local, now()?)
             }
@@ -77,7 +91,9 @@ pub fn props(log: &SqliteLog) -> projects::Result<Vec<Value>> {
                 });
                 json!({"at":s.at,"head":s.head.ok(),"headReason":reason,"locks":locks,"tools":tools})
             });
-            Ok(json!({"id":p.id.to_string(),"root":p.root,"active":p.active,"latest":latest}))
+            let subfolders=p.search!=projects::Search::Root;
+            let search_incomplete=matches!(p.search,projects::Search::Subfolders{incomplete:true});
+            Ok(json!({"subfolders":subfolders,"searchIncomplete":search_incomplete,"id":p.id.to_string(),"root":p.root,"active":p.active,"latest":latest}))
         })
         .collect()
 }

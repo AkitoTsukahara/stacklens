@@ -76,6 +76,11 @@
     <label><input type="checkbox" bind:checked={history} onchange={() => offset=0} /> {tr('Include inactive projects')}</label>
   {/if}
   {#if !projects}<p role="alert">{tr('Project coverage unavailable.')}</p>{/if}
+  {#each projects ?? [] as p}
+    {#if p.searchIncomplete && (history || p.active)}
+      <p class="reason"><a href={'#project-'+p.id}>{p.root}</a> · {tr('Some subfolders were not checked. Check permissions or add a smaller folder separately.')}</p>
+    {/if}
+  {/each}
   {#if gaps.length}
     <div class="reason">
       <p>{tr('Incomplete inventory · These files could not be checked, regardless of your search.')}</p>

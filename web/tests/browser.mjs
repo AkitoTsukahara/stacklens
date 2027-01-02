@@ -141,6 +141,35 @@ test('project controls stay separated',async t=>{
   }
 })
 
+test('subfolder scope rescans the selected project and surfaces incomplete traversal',async t=>{
+  const props=fixture()
+  const project={id:'1',active:true,root:'/demo/shop',subfolders:false,searchIncomplete:false,latest:null}
+  props.projects=[project]
+  const actions=[]
+  const page=await dashboard(t,props,(path,body)=>{
+    assert.equal(path,'/projects')
+    assert.equal(body.value,'1')
+    actions.push(body.action)
+    project.subfolders=body.action==='subfolders'
+    project.searchIncomplete=project.subfolders
+    project.latest={at:100,head:'fixture',tools:[],locks:project.subfolders?[{
+      name:'scripts/package-lock.json',state:'Parsed',packages:[],incomplete:false
+    }]:[]}
+  },'ja-JP')
+  await visit(page,'projects')
+  const toggle=page.getByRole('checkbox',{name:'サブフォルダのロックファイルもスキャン'})
+  await toggle.click()
+  await page.locator('#project-1 summary').filter({hasText:'scripts/package-lock.json'}).waitFor()
+  assert.ok(await toggle.isChecked())
+  await visit(page,'packages')
+  await page.locator('[data-panel=packages]').getByText(/未確認のサブフォルダ/).waitFor()
+  await visit(page,'projects')
+  await toggle.click()
+  await page.locator('#project-1 summary').waitFor({state:'detached'})
+  assert.ok(!await toggle.isChecked())
+  assert.deepEqual(actions,['subfolders','root'])
+})
+
 test('sync retains the source and keyboard focus across layout changes and failures', async t => {
   const props = fixture()
   let count = 0

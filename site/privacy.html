@@ -58,6 +58,7 @@
         <p class="note">検出したツールやプロジェクトのスクリプトは実行しません。ネットワークドライブやクラウド同期先を対象に含めると、ファイルの読み取りに伴って OS や同期サービスが通信する場合があります。</p>
         <h3>プロジェクトを調べる <small>Scan projects</small></h3>
         <p>利用者が登録した有効なフォルダの直下で、<code>composer.lock</code>、<code>package-lock.json</code>、<code>mise.toml</code>、<code>.mise.toml</code>、<code>.tool-versions</code>、<code>.nvmrc</code> を確認します。PHP や Node.js の指定と、mise・asdf・nvm の標準配置にある版を比較します。</p>
+        <p>「サブフォルダのロックファイルもスキャン」を有効にしたプロジェクトでは、配下のファイル名とフォルダ名を最大 8 階層まで調べます。隠しフォルダや依存物・ビルド出力のフォルダ、リンクは除き、上記 2 種類のロックファイルだけを読みます。相対パスと解析結果を Mac 内に保存します。</p>
         <p>登録先の <code>.git/HEAD</code> と、そこから参照できるローカルブランチの値を参考情報として読みます。親フォルダのリポジトリは探索しません。ソースコード全体や <code>.env</code>、<code>.npmrc</code>、<code>auth.json</code> を収集する機能はありません。</p>
       </section>
       <section id="network">

@@ -91,7 +91,7 @@ pub fn targets(
             continue;
         };
         for lock in scan.locks {
-            let manager = match lock.name.as_str() {
+            let manager = match lock.name.rsplit('/').next().unwrap_or_default() {
                 "composer.lock" => Manager::Composer,
                 "package-lock.json" => Manager::Npm,
                 _ => continue,
