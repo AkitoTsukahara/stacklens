@@ -791,11 +791,12 @@
   nav select { min-width: 0; margin: 0; padding: .5rem; }
   .language { background: white; color: #006859; border: 1px solid #92bdb3; white-space: nowrap; }
   @media(max-width: 44rem) {
+    header { flex-wrap: wrap; }
     nav { order: 1; width: 100%; }
     nav select { flex: 1; }
     .language { margin-left: auto; }
   }
-  .language, nav button { padding: .5rem .8rem; }
+  .language, nav button { white-space: nowrap; padding: .5rem .8rem; }
   .review { margin-top: .4rem; font-size: .85rem; padding: .4rem .8rem; }
   @media (max-width: 40rem) {
     header span { display: none; }

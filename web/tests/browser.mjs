@@ -630,6 +630,8 @@ test('Japanese follows the browser, preserves identifiers and switches without n
   for (const width of [390,1100]) {
     await page.setViewportSize({width,height:800})
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    assert.ok(await page.locator("nav select").evaluate(el=>el.offsetWidth > 120))
+    assert.equal(await page.locator("nav button").evaluate(el=>getComputedStyle(el).whiteSpace),"nowrap")
   }
   await page.getByRole('button',{name:'English',exact:true}).press('Enter')
   assert.equal(await page.locator('html').getAttribute('lang'),'en')
