@@ -4,7 +4,20 @@ use crate::{
     projects::Projects,
     report::Snapshot,
 };
-pub use stacklens_domain::packages::{Index, Matches, Notice};
+pub use stacklens_domain::packages::{Gap, Index, Notice};
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Reason {
+    NotSynced,
+    FeedUnavailable,
+    Assessment(Gap),
+}
+
+pub struct Check<'a> {
+    pub reason: Option<Reason>,
+    pub hits: Vec<&'a Notice>,
+}
+
 pub struct Target {
     pub manager: Manager,
     pub name: String,
@@ -72,10 +85,64 @@ pub fn targets(
     Ok(result)
 }
 impl Target {
-    pub fn check<'a>(&self, feed: &'a Snapshot<Index>) -> Matches<'a> {
-        feed.data
-            .as_ref()
-            .map(|i| i.assess(self.manager, &self.name, self.version.as_deref()))
-            .unwrap_or_default()
+    pub fn check<'a>(&self, feed: &'a Snapshot<Index>) -> Check<'a> {
+        if let Some(index) = &feed.data {
+            let result = index.assess(self.manager, &self.name, self.version.as_deref());
+            Check {
+                reason: result.gap.map(Reason::Assessment),
+                hits: result.hits,
+            }
+        } else {
+            let reason = if feed.error.is_some() {
+                Reason::FeedUnavailable
+            } else {
+                Reason::NotSynced
+            };
+            Check {
+                reason: Some(reason),
+                hits: vec![],
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::SyncError;
+
+    #[test]
+    fn failed_sync_without_data_is_distinct_from_a_saved_check() {
+        let package = Target {
+            manager: Manager::Npm,
+            name: "example".into(),
+            version: Some("1.0.0".into()),
+            scope: "global".into(),
+            position: "npm".into(),
+            observed: 1,
+            revision: None,
+            inactive: false,
+        };
+        let mut feed = Snapshot {
+            id: "npm",
+            url: "",
+            attempted_at: None,
+            error: None,
+            generation: None,
+            synced_at: None,
+            stale: false,
+            data: None,
+        };
+        assert_eq!(package.check(&feed).reason, Some(Reason::NotSynced));
+        feed.attempted_at = Some(3);
+        feed.error = Some(SyncError::Transport);
+        assert_eq!(package.check(&feed).reason, Some(Reason::FeedUnavailable));
+        feed.data = Some(Index {
+            manager: Manager::Npm,
+            packages: Default::default(),
+        });
+        feed.generation = Some(1);
+        feed.synced_at = Some(2);
+        assert_eq!(package.check(&feed).reason, None);
     }
 }

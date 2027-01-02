@@ -40,12 +40,17 @@ export async function checkProjects({cwd, post, dashboard, db, cache}) {
   assert.equal(one.latest.locks[0].packages[0].version,'1.0.1')
   assert.ok(!JSON.stringify(one).includes('private-value'))
   assert.ok(!JSON.stringify(db.prepare('SELECT * FROM project_packages').all()).includes('private-value'))
+  const unsynced = (await dashboard()).checks.packages.find(p=>p.name==='@org/lib')
+  assert.equal(unsynced.reason,'notSynced')
+  assert.equal(unsynced.complete,false)
   const events = [[['introduced','0'],['fixed','2.0.0']]]
   cache('packagist',[['org/package','GHSA-a',['CVE-2026-1001'],events]])
-  cache('npm',[['@org/lib','GHSA-b',[],events]])
+  cache('npm',[['@org/lib','GHSA-b',[],events],['@org/lib','GHSA-unparsed',[],[]]])
   const checks=(await dashboard()).checks.packages
   assert.deepEqual(checks.filter(p=>p.hits.length).map(p=>p.name),['org/package','@org/lib'])
   assert.equal(checks.find(p=>p.version==='2.0.0').hits.length,0)
+  assert.ok(checks.filter(p=>p.name==='@org/lib').every(p=>!p.complete && p.reason==='ranges'))
+  assert.equal(checks.find(p=>p.name==='org/package').reason,null)
   await update('remove',two.id)
   writeFileSync(join(a,'composer.lock'),'{"packages":[]}')
   await update('scan')

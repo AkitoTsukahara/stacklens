@@ -109,3 +109,32 @@ test('GET comparison keeps the selection, result position, reload and back navig
     await page.waitForURL(origin + '/')
   }
 })
+
+test('package filters retain the query and separate hidden, unsynced and incomplete results', async t => {
+  const props = fixture()
+  const item = { name:'demo', source:'npm', version:'1.0.0', hits:[], complete:false, reason:'notSynced', observed:1 }
+  props.checks.packages = [item, {...item,name:'matched',hits:['GHSA-test'],reason:'ranges'},
+    {...item,name:'preview',reason:'version'}, {...item,name:'checked',complete:true,reason:null},
+    ...Array.from({length:201},(_,i)=>({...item,name:'many-'+i}))]
+  const page = await dashboard(t,props)
+  const search = page.getByLabel('Filter packages')
+  await search.fill('demo')
+  await page.getByText(/1 hidden by/).waitFor()
+  assert.equal(await page.getByText('Review npm sync').getAttribute('href'),'#source-npm')
+  await page.getByText('Show all results').click()
+  assert.equal(await search.inputValue(),'demo')
+  await page.getByText(/Not synced/).waitFor()
+  await search.fill('absent')
+  await page.getByText(/No packages match/).waitFor()
+  await search.fill('many-')
+  await page.getByText(/Showing 200 of 201/).waitFor()
+  assert.equal(await page.locator('li').count(),200)
+  await search.fill('checked')
+  await page.getByText(/No match in saved ranges/).waitFor()
+  await search.fill('preview')
+  await page.getByText(/Version unverified/).waitFor()
+  await search.fill('matched')
+  await page.getByLabel(/Unverified or incomplete/).check()
+  await page.getByText(/ranges could not/).waitFor()
+  await page.getByText('GHSA-test').waitFor()
+})
