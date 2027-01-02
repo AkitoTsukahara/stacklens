@@ -4,15 +4,49 @@ import { readFileSync, readdirSync } from 'node:fs'
 
 const site = new URL('../site/', import.meta.url)
 const html = readFileSync(new URL('index.html', site), 'utf8')
+const privacy = readFileSync(new URL('privacy.html', site), 'utf8')
 test('Pages ships only static public files and all internal references resolve', () => {
-  assert.deepEqual(readdirSync(site).sort(), ['demo.js', 'index.html', 'mark.svg', 'style.css'])
-  const anchors = Array.from(html.matchAll(/ id="([^"]+)"/g), match => match[1])
-  assert.equal(new Set(anchors).size, anchors.length)
-  for (const [, attribute, url] of html.matchAll(/ (src|href)="([^"]+)"/g)) {
-    if (url.startsWith('#')) assert.ok(anchors.includes(url.slice(1)), url)
-    else if (attribute === 'href' && url.startsWith('https://github.com/AkitoTsukahara/')) continue
-    else assert.ok(readdirSync(site).includes(url), url)
+  const files = ['demo.js', 'index.html', 'mark.svg', 'privacy.css', 'privacy.html', 'style.css']
+  assert.deepEqual(readdirSync(site).sort(), files)
+  const pages = new Map([['index.html',html], ['privacy.html',privacy]])
+  for (const [name, page] of pages) {
+    const anchors = Array.from(page.matchAll(/ id="([^"]+)"/g), match => match[1])
+    assert.equal(new Set(anchors).size, anchors.length)
+    for (const [, element, url] of page.matchAll(/<(\w+)\b[^>]*?\s(?:src|href)="([^"]+)"/g)) {
+      if (element === 'a' && (url.startsWith('https://github.com/AkitoTsukahara/') ||
+        url.startsWith('https://docs.github.com/en/pages/'))) continue
+      const [file, fragment] = url.split('#')
+      assert.ok(files.includes(file || name),url)
+      if (fragment) assert.ok(pages.get(file || name)?.includes('id="'+fragment+'"'),url)
+    }
   }
+})
+
+test('the policy is linked before installation and has no active or third-party content', () => {
+  assert.match(html.split('<pre><code>')[0], /href="privacy\.html"/)
+  for (const file of ['README.md','README.ja.md']) {
+    const guide = readFileSync(new URL('../'+file,import.meta.url),'utf8')
+    assert.ok(guide.includes('https://akitotsukahara.github.io/stacklens/privacy.html'))
+  }
+  assert.doesNotMatch(privacy, /<(script|iframe|form|object|embed)\b|127\.0\.0\.1:\d+\//i)
+  assert.ok(privacy.includes("default-src 'none'"))
+  assert.ok(privacy.includes('二次利用') && privacy.includes('外部に送信しません'))
+  for (const css of ['style.css','privacy.css']) {
+    assert.doesNotMatch(readFileSync(new URL(css,site),'utf8'),/@import|url\s*\(/i)
+  }
+})
+
+test('the published list covers each fixed public feed host', () => {
+  const feeds = new URL('../crates/infra/src/feeds/',import.meta.url)
+  const hosts = new Set()
+  for (const file of readdirSync(feeds).filter(f => f.endsWith('.rs'))) {
+    const source = readFileSync(new URL(file,feeds),'utf8')
+    for (const [,host] of source.matchAll(/const URL:\s*&(?:'static\s+)?str\s*=\s*(?:concat!\(\s*)?"https:\/\/([^/"]+)/g)) {
+      hosts.add(host)
+    }
+  }
+  assert.ok(hosts.size >= 9)
+  for (const host of hosts) assert.ok(privacy.includes(host),host)
 })
 test('installation snippet matches the Japanese guide', () => {
   const readme = readFileSync(new URL('../README.ja.md', import.meta.url), 'utf8')

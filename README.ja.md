@@ -2,7 +2,7 @@
 
 StackLensは、開発者が自分のMacと個人のGitHubリポジトリを見渡し、どのソフトウェアから更新するかを判断するためのローカル型セキュリティダッシュボードです。
 
-[コンセプトと Q&A](https://akitotsukahara.github.io/stacklens/) · [English](README.md) · [プロダクトの設計方針](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
+[コンセプトと Q&A](https://akitotsukahara.github.io/stacklens/) · [プライバシー方針](https://akitotsukahara.github.io/stacklens/privacy.html) · [English](README.md) · [プロダクトの設計方針](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
 
 ## v0.1.2 の導入
 
@@ -52,6 +52,8 @@ cd "stacklens-0.1.2-macos-$arch" &&
 ブラウザーで [127.0.0.1:8000](http://127.0.0.1:8000/) を開きます。終了はターミナルで Ctrl+C を押し、タブを閉じます。次回は展開先で `./stacklens` を実行します。起動できない場合は、CPU、8000 番ポートの空き、二重起動、配布物の検証結果と保存先の権限を確認します。sudo は使いません。
 
 ## 初回スキャンとオフラインでの再確認
+
+端末や登録プロジェクトのスキャン結果は Mac 内に保存されます。StackLens は結果を外部に送信せず、開発者が収集・二次利用することもありません。公開データの同期と任意の GitHub 連携は通信を伴います。実行前に[読み取る場所、送信先、保存と削除の方法](https://akitotsukahara.github.io/stacklens/privacy.html)を確認できます。
 
 1. **Scan this Mac** を押します。macOS のメタデータ、標準の Homebrew Cellar、PATH と指定先の Composer PHAR、Composer のホーム、グローバル npm の prefix（nodebrew の標準配置を含む）を読みます。画面を開くだけではスキャンしません。プロジェクトのスクリプト実行や自動更新も行いません。
 2. オンラインのときに **Public data** で Composer のアドバイザリを同期します。更新候補、サポート期限、優先順位の情報は必要なものを個別に同期します。匿名の一括取得では配布元に IP アドレスと選択した情報源が伝わります。スキャンや照合で資産一覧は送りません。特に npm は 200 MB を超えることがあります。

@@ -222,6 +222,13 @@
       {scanning ? 'Scanning…' : 'Scan this Mac'}
     </button>
   </div>
+  <details class="privacy">
+    <summary>What does StackLens scan and share?</summary>
+    <p>Device scans check macOS, Homebrew, Composer and global npm locations, including configured paths. Projects are scanned separately in folders you select. StackLens never runs the tools or scripts it finds.</p>
+    <p>Scan results stay on this Mac. The developer does not collect or reuse them. Paths, versions and decisions are stored in a plain-text database under <code>~/Library/Application Support/StackLens</code></p>
+    <p>Sync contacts the selected public feed without uploading your inventory. Optional GitHub requests send the selected repository and your token to GitHub for that request. Review private package names before sharing an SBOM.</p>
+    <p><a href="https://akitotsukahara.github.io/stacklens/privacy.html" target="_blank" rel="noopener noreferrer">Full privacy policy in Japanese ↗</a> · Opens GitHub Pages</p>
+  </details>
   {#if saveFailed}
     <p role="alert">The scan could not be saved. Check access to the local database and try again.</p>
   {/if}
@@ -580,7 +587,10 @@
   li small, .projects :global(li small) { display: block; }
   .source { justify-content: space-between; }
   .warning { color: #913909; }
-  .title { justify-content: space-between; margin: 1.6rem 0; gap: 1rem; }
+  .title { justify-content: space-between; margin: 1.6rem 0 .5rem; gap: 1rem; }
+  .privacy { margin-bottom: 1.4rem; color: #405564; }
+  .privacy summary { font-weight: 600; }
+  .privacy p { margin-top: .75rem; }
   h1, h2, .projects :global(h2) { margin: 0; line-height: 1.3; }
   h1 { font-size: 2rem; letter-spacing: -.04em; margin-bottom: .3rem; }
   h2, .projects :global(h2) { font-size: 1.1rem; }
