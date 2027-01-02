@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       published:
-        description: Download the published v0.1.0 archives instead of building
+        description: Verify GitHub Releases and the public Homebrew tap instead of building
         type: boolean
         default: false
 
@@ -69,22 +69,33 @@ jobs:
       - if: ${{ !inputs.published }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: macos-${{ matrix.arch }}
+          pattern: macos-*
+          merge-multiple: true
           path: dist
+      - if: ${{ !inputs.published }}
+        run: (cd dist && shasum -a 256 *.tar.gz > SHA256SUMS)
       - if: inputs.published
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          name="stacklens-0.1.0-macos-${{ matrix.arch }}.tar.gz"
-          gh release download v0.1.0 -p "$name" -p SHA256SUMS -D dist
+          version=$(node scripts/release/metadata.mjs version)
+          name="stacklens-$version-macos-${{ matrix.arch }}.tar.gz"
+          gh release download "v$version" -p "$name" -p SHA256SUMS -D dist
+          node scripts/release/metadata.mjs formula dist/SHA256SUMS > /dev/null
           cd dist
           grep -F "  $name" SHA256SUMS | shasum -a 256 -c -
           gh attestation verify "$name" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
-      - run: |
+      - name: Test archive and Homebrew installation
+        env:
+          STACKLENS_RUNNER: ${{ runner.environment }}
+          MODE: ${{ inputs.published && 'published' || 'candidate' }}
+        run: |
           test "$(uname -m)" = "${{ matrix.arch }}"
-          shasum -a 256 dist/*.tar.gz
-          scripts/release/smoke.sh dist/*.tar.gz "$GITHUB_SHA"
-          node scripts/release/accept.mjs dist/*.tar.gz
+          name="stacklens-$(node scripts/release/metadata.mjs version)-macos-${{ matrix.arch }}.tar.gz"
+          shasum -a 256 "dist/$name"
+          scripts/release/smoke.sh "dist/$name" "$GITHUB_SHA"
+          node scripts/release/accept.mjs "dist/$name"
+          scripts/release/brew-test.sh "$MODE" dist "$GITHUB_SHA"
 
   provenance:
     needs: verify

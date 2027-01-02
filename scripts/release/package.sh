@@ -10,7 +10,7 @@ case "$arch" in
   arm64) target=aarch64-apple-darwin ;;
   *) exit 1 ;;
 esac
-version=$(node -p 'require("node:fs").readFileSync("web/Cargo.toml","utf8").match(/^version = "(\d+\.\d+\.\d+)"/m)[1]')
+version=$(node scripts/release/metadata.mjs version)
 name="stacklens-$version-macos-$arch"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT

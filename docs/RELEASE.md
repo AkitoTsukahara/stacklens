@@ -1,4 +1,4 @@
-# 初回リリースの方針
+# macOS リリースの方針
 
 [進捗と判定基準](https://github.com/AkitoTsukahara/stacklens/issues/43) · [設計](README.md)
 
@@ -15,7 +15,7 @@
 
 ## 配布単位
 
-Web の Cargo.toml の SemVer を採用し、初回は v0.1.0。タグは検証した main のコミットに固定する。成果物は CPU 別の stacklens-VERSION-macos-ARCH.tar.gz、SHA256SUMS とリリースノート。アーカイブには起動スクリプト、実行ファイル、ビルド済み静的ファイル、テンプレート、版・コミット、第三者のライセンスと利用手順を含める。DB スキーマはバイナリに埋め込む。自動生成のソース ZIP は実行用ではない。
+Web の Cargo.toml の SemVer を採用し、初回は v0.1.0、Homebrew 対応は v0.1.1。タグは検証した main のコミットに固定する。成果物は CPU 別の stacklens-VERSION-macos-ARCH.tar.gz、SHA256SUMS とリリースノート。アーカイブには起動スクリプト、実行ファイル、ビルド済み静的ファイル、テンプレート、版・コミット、第三者のライセンスと利用手順を含める。DB スキーマはバイナリに埋め込む。自動生成のソース ZIP は実行用ではない。
 
 起動は展開先の ./stacklens、終了は Ctrl+C。初回に ~/Library/Application Support/StackLens に専用設定、ランダムな鍵と SQLite 保存先を作る。更新時は終了後にこのディレクトリを別途バックアップし、別の新しい展開先から起動する。障害時は旧版と更新前バックアップの組で戻す。展開先のみの削除では履歴を保持。完全削除では保存先と別途出力したファイルも削除する。
 
@@ -32,7 +32,7 @@ macOS 15 の各ネイティブ環境で Rust stable（rust-docs を含む）、X
 
 ```sh
 scripts/release/build.sh
-scripts/release/smoke.sh "dist/stacklens-0.1.0-macos-$(uname -m).tar.gz" "$(git rev-parse HEAD)"
+scripts/release/smoke.sh "dist/stacklens-$(node scripts/release/metadata.mjs version)-macos-$(uname -m).tar.gz" "$(git rev-parse HEAD)"
 ```
 
 [起動スクリプト](../scripts/release/stacklens) はシステムツールを絶対パスで実行する。起動のたびにサーバーの署名整合性を確認する。保存ディレクトリのファイル記述子を lockf で排他ロックして二重起動を拒否し、終了直後の再起動を許可する。設定は初回生成の鍵に限定し、Laravel のデバッグ・テレメトリー・外部向け待ち受け設定を呼び出し元から引き継がない。初回スキャンなどの保存操作で組み込みスキーマを適用する。
@@ -44,7 +44,7 @@ scripts/release/smoke.sh "dist/stacklens-0.1.0-macos-$(uname -m).tar.gz" "$(git 
 クリーンな Mac で 8000 番が空いていることを確認し、リポジトリ直下で以下を実行する。Node.js は試験の制御にのみ使う。サーバーは一時 HOME を使い、開発ツールを除いた PATH で起動する。
 
 ```sh
-node scripts/release/accept.mjs "dist/stacklens-0.1.0-macos-$(uname -m).tar.gz"
+node scripts/release/accept.mjs "dist/stacklens-$(node scripts/release/metadata.mjs version)-macos-$(uname -m).tar.gz"
 ```
 
 | 境界 | 確認内容 |
@@ -55,3 +55,20 @@ node scripts/release/accept.mjs "dist/stacklens-0.1.0-macos-$(uname -m).tar.gz"
 | 保存と削除 | ディレクトリは 0700、設定・鍵・DB は 0600。実ファイルのモードを確認。ダミー秘密値と鍵が DB・ログ・画面・エラー・CycloneDX に出ないこと、不要なパスがログ・エラー・出力に出ないことを確認する。別パスへの同版再導入、鍵・判断・履歴の保持、本体のみ削除、保存先削除まで実行。 |
 
 **残るリスク**　同じ Mac の別プロセスからのアクセスはローカル HTTP の信頼境界内。マルチユーザー機やポート転送は対象外。DB は平文で、鍵での暗号化は行わない。手動で書き出す SBOM には機密のパッケージ名が入り得る。テストのネットワーク制限は試験用であり、通常起動時の OS サンドボックスではない。GitHub 本番の権限設定や将来の応答変更、過去の配布版からの移行は未検証。上記を利用条件に明示し、結果・ハッシュ・実行環境と公開判断を [#41](https://github.com/AkitoTsukahara/stacklens/issues/41) と [#42](https://github.com/AkitoTsukahara/stacklens/issues/42) に残す。
+
+## v0.1.1 以降の公開
+
+配布の操作は管理者の端末で開始する。GitHub Actions にはソースと証明を扱う権限だけを与える。ビルドや PR に別リポジトリを書き換えられる資格情報を渡さない。[専用 Tap](https://github.com/AkitoTsukahara/homebrew-stacklens) の CLI Formula は両 CPU の SHA-256 と URL を持ち、同梱一式を libexec に配置する。配布物の隔離属性や端末の保護設定は変更しない。
+
+1. web/Cargo.toml の安定版、web/Cargo.lock、日英 README と docs/releases/vX.Y.Z.md を PR で準備し、[依存監査](README.md#開発環境) と利用条件の確認結果を記録する。main の CI が通ったら、Node.js 24.2 以降、両リポジトリを更新できる gh、git のあるクリーンな main で実行する。下は今回の例。
+
+~~~sh
+node --test scripts/release/*.test.mjs
+node scripts/release/ship.mjs --publish v0.1.1
+~~~
+
+2. [公開スクリプト](../scripts/release/ship.mjs) が main の SHA と CI を確認し、[Actions](../.github/workflows/release.yml) で両 CPU をビルドする。4 環境で同じファイルを直接展開し、さらに一時 Tap のローカル URL で brew install、起動と削除、データ保持を検証する。Homebrew 試験は使い捨ての環境に限る。
+3. 同じ SHA の全ジョブと証明が成功した場合に限り、取得した両ファイルのビルド証明を検証して SHA256SUMS を生成する。下書きの添付を 1 件ずつ検証して公開する。タグと公開先からの再取得結果を確認後、専用 Tap の Formula を更新し、実際の公開 URL と Tap を使って同じ 4 環境で再試験する。
+4. 公開前の中断時には表示された候補の run ID を控える。ランナー不足は当該 run の失敗ジョブを再実行する。成功した候補から再開する場合は同じコマンドの末尾にその ID を渡す。既存の下書きは同じ SHA、本文とハッシュに限り不足ファイルだけを補う。公開後の Tap 更新失敗も同じ候補から再開できる。公開後の検証だけなら gh workflow run release.yml --ref main -f published=true を使う。main の移動や別内容のタグ、資産の相違、Tap の巻き戻しは自動で上書きしない。重大な問題では Tap の配布も停止し、上記の取り下げ手順に従う。
+
+旧版からの移行は、両版の配布物を確認した後に node scripts/release/accept.mjs 新版のアーカイブ 旧版のアーカイブ で試験できる。一時 HOME の初期データを旧版で作成し、新版の起動後に鍵・履歴・判断と再照合を検証する。

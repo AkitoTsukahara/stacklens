@@ -4,16 +4,32 @@ StackLensは、開発者が自分のMacと個人のGitHubリポジトリを見�
 
 [English](README.md) · [プロダクトの設計方針](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
 
-## v0.1.0 の導入
+## v0.1.1 の導入
 
-macOS 15・26 の Intel（x86_64）と Apple Silicon（arm64）で、個人の信頼できる Mac が対象です。Rosetta を使わずターミナルを開き、新しい空のフォルダで実行します。管理者権限や開発ツール、GitHub アカウントは不要です。[公式リリース](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.0) の CPU 別アーカイブを使用してください。GitHub が自動生成する Source code は実行用ではありません。
+macOS 15・26 の Intel（x86_64）と Apple Silicon（arm64）で、個人の信頼できる Mac が対象です。Rosetta を使わずターミナルを開き、新しい空のフォルダで実行します。管理者権限や開発ツール、GitHub アカウントは不要です。[公式リリース](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.1) の CPU 別アーカイブを使用してください。GitHub が自動生成する Source code は実行用ではありません。
 
 **署名について**　実行ファイルにはアドホック署名を付けています。Apple の Developer ID 署名・公証はありません。Gatekeeper や端末管理の方針で起動を拒否された場合は、保護機能を解除せず停止してください。[Apple の説明](https://support.apple.com/ja-jp/102445)も参照してください。
 
+### Homebrew で導入する
+
+[専用 Tap の Formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) を確認し、信頼できる場合に実行します。Homebrew が `trust` に未対応の場合だけ、その行を省きます。v0.1.0 から移る場合は先に終了し、`~/Library/Application Support/StackLens` 全体をバックアップします。以前の履歴と鍵は同じ場所から読み込みます。
+
+~~~sh
+brew tap akitotsukahara/stacklens
+brew trust --formula akitotsukahara/stacklens/stacklens
+brew install --formula akitotsukahara/stacklens/stacklens
+stacklens --version
+stacklens
+~~~
+
+[127.0.0.1:8000](http://127.0.0.1:8000/) を開きます。終了は Ctrl+C。次回からは `stacklens` で起動できます。更新は終了・バックアップ後に `brew update` と `brew upgrade stacklens`、本体の削除は `brew uninstall stacklens` です。履歴は保持されます。Tap が不要になったら `brew untap akitotsukahara/stacklens` で解除します。
+
+### アーカイブから直接導入する
+
 ~~~sh
 arch=$(uname -m)
-archive="stacklens-0.1.0-macos-$arch.tar.gz"
-base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.0"
+archive="stacklens-0.1.1-macos-$arch.tar.gz"
+base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.1"
 curl -fLO --proto '=https' --proto-redir '=https' "$base/$archive" &&
 curl -fLO --proto '=https' --proto-redir '=https' "$base/SHA256SUMS" &&
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
@@ -28,7 +44,7 @@ gh attestation verify "$archive" --repo AkitoTsukahara/stacklens \
 
 ~~~sh
 tar -xzf "$archive" &&
-cd "stacklens-0.1.0-macos-$arch" &&
+cd "stacklens-0.1.1-macos-$arch" &&
 ./stacklens --version &&
 ./stacklens
 ~~~

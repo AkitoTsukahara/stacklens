@@ -86,3 +86,9 @@ Docker イメージ、エディター拡張、AI 開発ツール、MCP サーバ
 [配布方針と検証手順](RELEASE.md) · [受け入れ記録](https://github.com/AkitoTsukahara/stacklens/issues/41) · [公開後の確認](https://github.com/AkitoTsukahara/stacklens/issues/42) · [導入ガイド](../README.ja.md)
 
 v0.1.0 は macOS 15・26 の Apple Silicon と Intel が対象。GitHub Releases で配布するターミナル起動版とし、開発用と利用者用の保存先を分離する。
+
+## v0.1.1　Homebrew と公開の自動化
+
+[リンク起動](https://github.com/AkitoTsukahara/stacklens/issues/89)・[Formula](https://github.com/AkitoTsukahara/stacklens/issues/90)・[公開処理](https://github.com/AkitoTsukahara/stacklens/issues/91)・[配布記録](https://github.com/AkitoTsukahara/stacklens/issues/92)・[製品サイト](https://github.com/AkitoTsukahara/stacklens/issues/93)
+
+同じ配布物を直接展開と Homebrew の両方で導入でき、終了・更新・削除後にも保存データが残ることを確認する。公開前と公開後に両 CPU、両 OS で検証し、[手順](RELEASE.md)に沿って記録する。

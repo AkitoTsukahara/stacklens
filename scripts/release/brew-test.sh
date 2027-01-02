@@ -9,7 +9,7 @@ tap=akitotsukahara/stacklens
 token=$tap/stacklens
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_INSTALL_CLEANUP=1
 prefix=$(brew --prefix)
-if [[ ${RUNNER_ENVIRONMENT:-} != github-hosted && "$prefix" != /Users/*/.stacklens-test.*/brew ]]; then
+if [[ ${STACKLENS_RUNNER:-} != github-hosted && "$prefix" != /Users/*/.stacklens-test.*/brew ]]; then
   echo 'Use a disposable Homebrew installation' >&2
   exit 1
 fi
