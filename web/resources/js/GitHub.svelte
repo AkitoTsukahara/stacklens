@@ -101,7 +101,7 @@
           <small>{tr('Issue sync succeeded')} · {new Date(repo.issues.success*1000).toLocaleString(language.code)}</small>
         {/if}
         {#if !hasChecks(repo)}<small>{tr('Not checked for dependencies')}</small>{/if}
-        <GitHubFindings {repo} review={reviews[repo.id]} />
+        <div class="review-action"><GitHubFindings {repo} review={reviews[repo.id]} /></div>
       {/if}
       <details class="issues" open={target===repo.id && !!repo.issues.error}>
         <summary>
@@ -160,6 +160,7 @@
   {/each}
 </section>
 <style>
+  .review-action { margin-block:1rem }
   section {overflow-wrap:anywhere}
   fieldset {padding:0;border:0;margin:0;min-width:0}
   small {display:block;color:#526574;margin-top:.5rem}

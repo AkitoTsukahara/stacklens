@@ -18,14 +18,12 @@
 </script>
 <script lang="ts">
   import { tr, describe, language } from './i18n.svelte'
-  let {repo, review}:{repo:Repo, review?:Review}=$props()
+  import FindingsDrawer from './FindingsDrawer.svelte'
+  let {repo, review, overview=false}:{repo:Repo, review?:Review, overview?:boolean}=$props()
   const date=(at:number)=>new Date(at*1000).toLocaleString(language.code)
   let all=$state(false)
 </script>
-<details class="findings">
-  <summary id={'github-review-'+repo.id}>
-    {tr('Review findings')}{#if review?.findings.length} · {review.findings.length}{/if}
-  </summary>
+<FindingsDrawer subject={repo.name} id={overview ? undefined : 'github-review-'+repo.id} count={overview ? undefined : review?.findings.length}>
   {#if !hasChecks(repo)}
     <p>{tr('Dependencies not retrieved. Select Dependencies to check packages.')}</p>
   {:else if !review}
@@ -79,11 +77,8 @@
       <p>{tr('No matches in available checks.')}</p>
     {:else}<p>{tr('Unverified')}</p>{/if}
   {/if}
-</details>
+</FindingsDrawer>
 <style>
-  .findings { margin-block:1rem }
-  details.findings > summary { background:#005c56; color:white; cursor:pointer; padding:.5rem 1rem; border-radius:.5rem; width:fit-content; scroll-margin-top:6rem }
-  details.findings > summary:hover { background:#004d41 }
   .finding { display:grid; gap:.5rem; grid-template-columns:minmax(0,1fr); margin-block:1rem; padding:1rem; background:#f4f8fa; border-radius:.5rem }
   .ids { display:flex; flex-wrap:wrap; gap:.5rem 1rem }
   a { color:#005c56 }

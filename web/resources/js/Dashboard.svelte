@@ -14,7 +14,7 @@
   import CheckSummary from './CheckSummary.svelte'
   import { onMount, tick, setContext } from 'svelte'
   import DependencyOverview from './DependencyOverview.svelte'
-  import PackageRisk from './PackageRisk.svelte'
+  import PackageRisk, {type Risk} from './PackageRisk.svelte'
   import PackageGaps from './PackageGaps.svelte'
   import Packages, {type PackageCheck} from './Packages.svelte'
   import RegistryPermission from './RegistryPermission.svelte'
@@ -124,11 +124,6 @@
     })).filter(p=>p.groups.length||p.other.length)
     return {...checks.impact,products}
   })
-  function reviewScope(root:string,name?:string){
-    scope=root
-    packageList?.showAll(name)
-    jump(name?'packages':'dependencies')
-  }
   let packageList = $state<Packages>()
   const lockGaps = $derived(!projects || projects.some(p=>p.active && (p.searchIncomplete || p.latest?.locks.some(l=>l.incomplete))))
   const unchecked = $derived(checks?.packages?.filter(p => !p.inactive && !p.complete) ?? [])
@@ -251,6 +246,9 @@
   async function reveal(id: string) {
     const target = document.getElementById(id)
     if (!target) return
+    // A rejected edit can reveal a recovered draft outside the active dialog.
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')
+    if (dialog && !dialog.contains(target)) dialog.close()
     activate(target)
     await tick()
     const details = target.closest('details')
@@ -372,6 +370,31 @@
     router.post('/scans', {}, { onSuccess: () => { panel = 'top' }, onFinish: () => { scanning = false } })
   }
 </script>
+
+{#snippet packageActions(pkg:PackageCheck,risk:Risk,context:Checks,embedded=false)}
+  {#key JSON.stringify([observation(pkg),risk.id])}
+    <AgentPrompt prompt={() => agentPrompt({pkg,risk},context)} />
+  {/key}
+  {#if pkg.reason}<p class="warning">{tr('Additional ranges could not be evaluated.')}</p>{/if}
+  {#if context.packageDecisions === null}
+    <p role="alert">{tr('Package decision history unavailable. Saving disabled.')}</p>
+  {:else if pkg.generation && pkg.scan && pkg.version}
+    {#key JSON.stringify([observation(pkg),risk.id])}
+      <Decision scan={pkg.scan} generation={pkg.generation} advisory={risk.id}
+        dependency={{source:pkg.source,name:pkg.name,scope:pkg.scope,position:pkg.position,version:pkg.version}}
+        path={[pkg.source,pkg.name,pkg.version,pkg.scope,pkg.position].join(' · ')}
+        onRejected={recover} latest={latestPackage(pkg,risk.id)}/>
+    {/key}
+    {#if !embedded && context.packageDecisions?.length}<p><a href="#package-history">{tr('Package decisions')}</a></p>{/if}
+  {/if}
+{/snippet}
+
+{#snippet reviewScope(project:Project, entry?:Pick<PackageCheck,'name'|'position'>)}
+  {#if checks}
+    <Packages context={checks} projects={[project]} inline={packageActions} single={!!entry}
+      packages={checks.packages?.filter(p=>p.scope===project.root && !p.inactive && (!entry || (p.position===entry.position && p.name===entry.name))) ?? null}/>
+  {/if}
+{/snippet}
 
 {#snippet sourceLink(id: string, title: string)}
   <a href={'#source-' + id}>{describe(title)}</a>
@@ -513,7 +536,7 @@
       <CheckSummary clearScope={()=>{scope=''}} {checks} {attemptedAt} observed={status==='observed'} projectCount={projects?.filter(p=>p.active).length??0} {latestProject} groups={actions.length} {unchecked} showIncomplete={()=>{scope='';showIncomplete()}} />
     {/if}
     {#if repositories && checks?.impact.github}
-      <GitHubOverview {repositories} reviews={checks.impact.github} {jump}/>
+      <GitHubOverview {repositories} reviews={checks.impact.github}/>
     {/if}
     {#if status === 'empty'}
       <section class="start">
@@ -674,21 +697,7 @@
         <code>{locationLabel(chosen.scope)} · {chosen.position}</code>
         <p>{finding.id} · {@render sourceLink(chosen.source,tr('Source and last sync'))}</p>
         <PackageRisk risk={finding} context={checks}/>
-        {#key JSON.stringify([selected.key,finding.id])}
-          <AgentPrompt prompt={() => agentPrompt({pkg:chosen!,risk:finding!},checks!)} />
-        {/key}
-        {#if chosen.reason}<p class="warning">{tr('Additional ranges could not be evaluated.')}</p>{/if}
-        {#if checks.packageDecisions === null}
-          <p role="alert">{tr('Package decision history unavailable. Saving disabled.')}</p>
-        {:else if chosen.generation && chosen.scan && chosen.version}
-          {#key JSON.stringify([selected.key,finding.id])}
-            <Decision scan={chosen.scan} generation={chosen.generation} advisory={finding.id}
-              dependency={{source:chosen.source,name:chosen.name,scope:chosen.scope,position:chosen.position,version:chosen.version}}
-              path={[chosen.source,chosen.name,chosen.version,chosen.scope,chosen.position].join(' · ')}
-              onRejected={recover} latest={latestPackage(chosen,finding.id)}/>
-          {/key}
-          {#if checks.packageDecisions?.length}<p><a href="#package-history">{tr('Package decisions')}</a></p>{/if}
-        {/if}
+        {@render packageActions(chosen,finding,checks)}
         <button class="review" onclick={backToList}>{tr('Back to list')}</button>
       </section>
     {/if}

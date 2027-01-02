@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Repo } from './GitHub.svelte'
-  import { hasChecks, incomplete, type Review } from './GitHubFindings.svelte'
+  import GitHubFindings, { hasChecks, incomplete, type Review } from './GitHubFindings.svelte'
   import { tr } from './i18n.svelte'
-  let {repositories,reviews,jump}:{repositories:Repo[],reviews:Record<string,Review>,jump:(id:string)=>void}=$props()
+  let {repositories,reviews}:{repositories:Repo[],reviews:Record<string,Review>}=$props()
   const selected=$derived(repositories.filter(r=>r.active))
   const active=$derived(selected.filter(hasChecks))
   const count=(r:Repo)=>reviews[r.id]?.findings.length??0
@@ -23,7 +23,7 @@
       <div class="row">
         <strong>{repo.name} · {count(repo)}</strong>
         {#if repo.sbom.error || repo.alerts.error}<span class="gap">{tr('Last sync failed')}</span>{/if}
-        <button onclick={()=>jump('github-review-'+repo.id)}>{tr('Review findings')}</button>
+        <GitHubFindings {repo} review={reviews[repo.id]} overview/>
       </div>
     {/each}
     {:else}
@@ -40,7 +40,7 @@
   h2 { font-size:1.125rem; margin:0 }
   .totals,.row { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; margin-top:1rem }
   .row { border-top:1px solid var(--line); padding-top:1rem }
-  .row button { margin-inline-start:auto }
+  .row :global(.review-findings) { margin-inline-start:auto }
   b { font-size:1.125rem; margin-inline-start:.5rem }
   .gap { color:#853c06 }
   small { display:block; color:#526574; margin-top:.5rem }

@@ -177,6 +177,7 @@ export const japanese = {
   "Start at the top. After updating, rescan the affected Mac or project.": "上から順に確認し、更新後は対象の Mac またはプロジェクトを再スキャンしてください。",
   "Rescan this Mac": "この Mac を再スキャン",
   "Menu": "メニュー",
+  "Close": "閉じる",
   "Close menu": "メニューを閉じる",
   "User guide": "使い方",
   "Projects and dependencies": "プロジェクトと依存関係",

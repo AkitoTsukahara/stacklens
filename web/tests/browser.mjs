@@ -172,6 +172,72 @@ test('project controls stay separated',async t=>{
   }
 })
 
+test('folder findings stay in place and isolate decisions, filters and scroll',async t=>{
+  const p=overviewFixture()
+  p.projects=[{id:'1',root:'/demo/shop',active:true,latest:{at:1,tools:[],locks:[]}}]
+  const page=await dashboard(t,p)
+  await visit(page,'projects')
+  const review=page.locator('#project-1 .review-findings')
+  const drawer=page.getByRole('dialog',{name:'Review findings · /demo/shop'})
+  for(const width of [1280,320]){
+    await page.setViewportSize({width,height:720})
+    await review.focus()
+    const before=await page.evaluate(()=>[location.href,scrollY,history.length])
+    await review.press('Enter')
+    const close=drawer.getByRole('button',{name:'Close',exact:true})
+    await focused(close)
+    await drawer.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)))
+    const box=await drawer.boundingBox()
+    assert.equal(box.x+box.width,width)
+    assert.equal(box.width,Math.min(704,width))
+    assert.equal(await drawer.locator('.content').evaluate(el=>el.scrollWidth<=el.clientWidth),true)
+    assert.doesNotMatch(await drawer.innerText(),/demo\/admin|@demo\/other/)
+    await drawer.getByLabel('Filter packages').fill('parser')
+    await drawer.getByText(/Decision ·/).click()
+    await drawer.getByLabel('Reason').fill('local note')
+    await drawer.getByText(/Ask an agent/).click()
+    await drawer.getByLabel('Review and edit the prompt').waitFor()
+    if(width===320) await close.click()
+    else await page.mouse.click(50,300)
+    await focused(review)
+    assert.deepEqual(await page.evaluate(()=>[location.href,scrollY,history.length]),before)
+  }
+  await review.click()
+  await drawer.getByText(/Decision ·/).click()
+  assert.equal(await drawer.getByLabel('Reason').inputValue(),'local note')
+  await drawer.locator('a[href="#source-npm"]').first().click()
+  await drawer.waitFor({state:'hidden'})
+  await focused(page.locator('#source-npm'))
+})
+
+test('a decision in the folder drawer saves in place and a rejected edit remains recoverable',async t=>{
+  const props=overviewFixture()
+  props.projects=[{id:'1',root:'/demo/shop',active:true,latest:{at:1,tools:[],locks:[]}}]
+  const page=await dashboard(t,props,(url,body)=>{
+    assert.equal(url,'/package-decisions')
+    assert.equal(body.scope,'/demo/shop')
+    assert.equal(body.position,props.checks.packages[0].position)
+    const stale=!!props.checks.packageDecisions.length
+    if(stale) props.checks.packages[0].scan='2'
+    else props.checks.packageDecisions.push({...body,at:20,due:false})
+    Object.assign(props,{decisionFailed:stale,decisionMessage:stale?'Finding changed':'Saved'})
+  })
+  await visit(page,'projects')
+  await page.locator('#project-1 .review-findings').click()
+  const drawer=page.getByRole('dialog')
+  await drawer.getByText(/Decision ·/).click()
+  await drawer.locator('select').selectOption('done')
+  await drawer.getByText('Save decision').click()
+  await drawer.getByText('Saved',{exact:true}).waitFor()
+  assert.equal(new URL(page.url()).hash,'#projects')
+  await drawer.getByLabel('Reason').fill('Keep this draft')
+  await drawer.getByText('Save decision').click()
+  await drawer.waitFor({state:'hidden'})
+  await focused(page.locator('#unsaved'))
+  await page.getByText('Keep this draft',{exact:true}).waitFor()
+  assert.equal(new URL(page.url()).hash,'#projects')
+})
+
 test('subfolder scope rescans the selected project and surfaces incomplete traversal',async t=>{
   const props=fixture()
   const project={id:'1',active:true,root:'/demo/shop',subfolders:false,searchIncomplete:false,latest:null}
@@ -1317,9 +1383,17 @@ test('GitHub dashboard links saved findings to the correct repository and warns 
   const summary=page.locator('.github-overview')
   assert.match(await summary.innerText(),/保存済みの検出\s*1.*検出のあるリポジトリ\s*1 \/ 1.*確認が不完全\s*1.*未実施.*1/s)
   assert.ok(!(await summary.innerText()).includes('demo/old'))
-  await summary.getByText('検出を確認').click()
+  const dashboardButton=summary.getByRole('button',{name:'検出を確認'})
+  const detail=page.getByRole('dialog')
+  const origin=page.url()
+  await dashboardButton.click()
+  await detail.getByText('demo/frontend',{exact:true}).waitFor()
+  assert.match(await detail.innerText(),/demo-lib/)
+  assert.equal(page.url(),origin)
+  await page.keyboard.press('Escape')
+  await focused(dashboardButton)
+  await visit(page,'github')
   const reviewButton=page.locator('#github-review-1')
-  await focused(reviewButton)
   async function checkContrast(button) {
     const ratio=await button.evaluate(el=>{
       const luminance=rgb=>{
@@ -1337,16 +1411,20 @@ test('GitHub dashboard links saved findings to the correct repository and warns 
   await checkContrast(reviewButton)
   await reviewButton.hover()
   await checkContrast(reviewButton)
-  const detail=page.locator('.findings[open]')
+  await reviewButton.click()
+  await focused(detail.getByRole('button',{name:'閉じる'}))
+  assert.equal(new URL(page.url()).hash,'#github')
   assert.match(await detail.innerText(),/対象外 5.*demo-lib.*1.2.3.*緊急.*修正版 2.0.0.*前回のデータ.*2.0.1/s)
   assert.equal(await detail.getByText(/#8/).getAttribute('href'),'https://github.com/demo/frontend/security/dependabot/8')
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.equal(await page.locator('#github-review-2').count(),0)
+  await detail.getByRole('button',{name:'閉じる'}).click()
+  await focused(reviewButton)
   const closed=page.locator('#github-review-3')
   await checkContrast(closed)
   await closed.click()
-  assert.match(await page.locator('.findings').last().innerText(),/依存パッケージは未取得/)
-  assert.doesNotMatch(await page.locator('.findings').last().innerText(),/一致なし/)
+  assert.match(await detail.innerText(),/依存パッケージは未取得/)
+  assert.doesNotMatch(await detail.innerText(),/一致なし/)
 })
 
 test('GitHub moves disabled repositories last and preserves row details and stable order',async t=>{
@@ -1676,7 +1754,7 @@ test('UX find a dependency, switch views in context, compare severity colors and
   p.groups=[{title:'Tools',inventory:{gaps:[],copies:[]}}]
   p.comparison=fixture().comparison
   p.projects=[{id:'1',root:'/demo/shop',active:true,latest:{at:1,tools:[],locks:[{name:'package-lock.json',state:'Parsed',
-    packages:Array.from({length:90},(_,i)=>({name:i===89?'@demo/parser':'lib'+i,position:'node_modules/lib'+i,version:'1.2.0'}))}]}}]
+    packages:Array.from({length:90},(_,i)=>({name:i===89?'@demo/parser':'lib'+i,position:i===89?'node_modules/@demo/parser':'node_modules/lib'+i,version:'1.2.0'}))}]}}]
   const page=await dashboard(t,p,null,'ja-JP')
   await page.setViewportSize({width:1280,height:800})
   for(const id of ['sources','settings']){
@@ -1693,10 +1771,18 @@ test('UX find a dependency, switch views in context, compare severity colors and
   assert.equal(await projects.locator('li').count(),20)
   await projects.locator('input[type=search]').fill('parser')
   assert.equal(await projects.locator('li').count(),1)
-  await projects.locator('li button').click()
-  await page.locator('#packages').waitFor()
-  assert.equal(await page.locator('.scope select').inputValue(),'/demo/shop')
+  const review=projects.locator('li .review-findings')
+  await review.click()
+  const drawer=page.getByRole('dialog')
+  assert.match(await drawer.innerText(),/GHSA-demo-1234-5678/)
+  assert.doesNotMatch(await drawer.innerText(),/unverified|1\.1\.0/)
+  assert.equal(new URL(page.url()).hash,'#projects')
+  await page.keyboard.press('Escape')
+  await focused(review)
+  assert.equal(await projects.locator('input[type=search]').inputValue(),'parser')
   await visit(page,'dependencies')
+  assert.equal(await page.locator('.scope select').inputValue(),'')
+  await page.locator('.scope select').selectOption('/demo/shop')
   const color=()=>page.locator('.levels [data-level=Critical]').evaluate(e=>getComputedStyle(e).backgroundColor)
   const ja=await color()
   assert.notEqual(ja,await page.locator('.levels [data-level=Unknown]').evaluate(e=>getComputedStyle(e).backgroundColor))
