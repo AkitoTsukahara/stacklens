@@ -58,19 +58,19 @@
         <p>スキャンは決まった場所と指定先を調べ、検出したツールやプロジェクトのスクリプトを実行しません。更新コマンドも自動実行しません。表示された候補の導入先、配布元、互換性を確認してから、ご自身で更新してください。</p>
         <p>検出がゼロでも、読み取り失敗、対象外の形式、情報源の遅れで見落とすことがあります。最終同期日時と未確認の項目を確認し、更新後は再スキャンしてください。</p>
         <h3>GitHub を使うとき</h3>
-        <p>選択したリポジトリだけを対象とする短期間の fine-grained token を使います。アクセス確認には Metadata、SBOM の取得には Contents、アラートの取得には Dependabot alerts の読み取り権限だけを必要に応じて付与します。トークンはブラウザーに保存しないでください。</p>
+        <p>選択したリポジトリだけを対象とする短期間の fine-grained token を使います。アクセス確認には Metadata、SBOM の取得には Contents、アラートの取得には Dependabot alerts、Issue の取得には Issues の読み取り権限だけを必要に応じて付与します。トークンはブラウザーに保存しないでください。</p>
         <p class="note">トークンが漏れた可能性があれば GitHub 側で速やかに失効させてください。StackLens の Disable 操作だけではトークンは失効しません。</p>
       </section>
       <section id="updates">
         <h2>公式配布物の確認と更新</h2>
         <p>対象は macOS 15・26 の Apple Silicon と Intel です。修正は最新の安定版に向けて行います。旧版への個別の修正提供は保証していません。</p>
-        <p>公式の Homebrew Tap または <a href="https://github.com/AkitoTsukahara/stacklens/releases/latest">GitHub Releases</a> を利用してください。アーカイブを手動で導入するときは <a href="https://github.com/AkitoTsukahara/stacklens/blob/main/README.ja.md">導入ガイド</a> に沿って SHA-256 を照合し、GitHub のビルド証明も確認できます。</p>
+        <p>専用の Homebrew Tap または <a href="https://github.com/AkitoTsukahara/stacklens/releases/latest">GitHub Releases</a> を利用してください。アーカイブを手動で導入するときは <a href="https://github.com/AkitoTsukahara/stacklens/blob/main/README.ja.md">導入ガイド</a> に沿って SHA-256 を照合し、GitHub のビルド証明も確認できます。</p>
         <p class="note">配布物はアドホック署名です。Developer ID 署名と Apple の公証はありません。macOS が起動を拒否した場合は、保護機能を解除せずに利用を中止してください。</p>
         <p>更新前に終了し、保存フォルダ全体をバックアップします。Homebrew 版は <code>brew update</code> と <code>brew upgrade stacklens</code> で更新し、<code>stacklens --version</code> で版を確認します。</p>
       </section>
       <section id="report">
         <h2>脆弱性を非公開で報告する</h2>
-        <p>StackLens 本体、配布物や公式 Tap に関するセキュリティ上の問題は、<strong>公開 Issue や PR に詳細を書かず</strong>、GitHub にサインインして次の窓口からお知らせください。</p>
+        <p>StackLens 本体、配布物や専用 Tap に関するセキュリティ上の問題は、<strong>公開 Issue や PR に詳細を書かず</strong>、GitHub にサインインして次の窓口からお知らせください。</p>
         <p><a class="button" href="https://github.com/AkitoTsukahara/stacklens/security/advisories/new" rel="noreferrer">GitHub で非公開報告を開く ↗</a></p>
         <ul>
           <li>StackLens の版、macOS の版、CPU、導入方法をお知らせください。</li>

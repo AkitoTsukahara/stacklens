@@ -63,6 +63,9 @@ impl Date {
             day,
         })
     }
+    pub fn midnight_utc(&self) -> i64 {
+        self.day * 86400
+    }
     pub fn reached(&self, seconds: i64) -> bool {
         seconds.div_euclid(86400) >= self.day
     }

@@ -657,3 +657,46 @@ test('switching preserves unsaved decisions even without browser storage',async 
   await page.reload()
   await page.getByRole('heading',{name:'Local inventory'}).waitFor()
 })
+
+test('GitHub issue inbox distinguishes failed, empty, new and inactive snapshots',async t=>{
+  const p=fixture()
+  const empty={attempted:null,success:null,rows:null,error:null}
+  const repo={active:true,sbom:empty,alerts:empty}
+  const rows=Array.from({length:26},(_,i)=>({number:26-i,title:'問い合わせ <b>Open</b>',isNew:i===0,createdAt:100}))
+  const snapshot={...empty,success:200,rows}
+  p.repositories=[
+    {...repo,id:'1',name:'demo/shop',issues:snapshot},
+    {...repo,id:'2',name:'demo/empty',issues:{...snapshot,rows:[]}},
+    {...repo,id:'3',name:'demo/old',issues:{...snapshot,error:'GitHub request failed or rate limited.'}},
+    {...repo,id:'4',name:'demo/off',active:false,issues:snapshot},
+    {...repo,id:'5',name:'demo/first',issues:empty}
+  ]
+  let posted
+  const page=await dashboard(t,p,(url,body)=>{posted={url,body}},'ja-JP')
+  await page.getByText('直近の取得で見つかった GitHub の新着 Issue · 1').click()
+  await focused(page.locator('#github'))
+  const issues=page.locator('details.issues')
+  assert.match(await issues.first().innerText(),/未完了の Issue · 26.*新着 1/s)
+  await issues.first().locator('summary').click()
+  const links=issues.first().locator('a')
+  assert.equal(await links.count(),25)
+  assert.equal(await links.first().getAttribute('href'),'https://github.com/demo/shop/issues/26')
+  assert.equal(await links.first().innerText(),'#26 問い合わせ <b>Open</b>')
+  await issues.first().getByText('さらに Issue を表示').click()
+  assert.equal(await links.count(),26)
+  await issues.nth(1).locator('summary').click()
+  assert.match(await issues.nth(1).innerText(),/未完了の Issue はありません/)
+  await issues.nth(2).locator('summary').click()
+  assert.match(await issues.nth(2).innerText(),/前回成功時の結果/)
+  assert.match(await issues.nth(4).innerText(),/未取得/)
+  assert.equal(await page.locator('button[value=issues]').count(),4)
+  await page.getByRole('button',{name:'English',exact:true}).click()
+  assert.match(await issues.first().innerText(),/Open issues · 26/)
+  const token='github_pat_only_a_fake_value'
+  await page.locator('input[type=password]').first().fill(token)
+  const response=page.waitForResponse(r=>r.request().method()==='POST')
+  await page.locator('button[value=issues]').first().click()
+  assert.equal((await response).request().headers().authorization,'Bearer '+token)
+  assert.deepEqual(posted,{url:'/github',body:{action:'issues',value:'1'}})
+  assert.equal(await page.locator('input[type=password]').first().inputValue(),'')
+})

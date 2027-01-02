@@ -19,8 +19,13 @@ impl GitHub {
         Ok(Self(token))
     }
 }
+#[derive(Debug, PartialEq, Eq)]
+enum Next {
+    After(String),
+    Page(u32),
+}
 struct Response {
-    next: Option<String>,
+    next: Option<Next>,
     body: Value,
 }
 trait ReadApi {

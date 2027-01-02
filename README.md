@@ -74,6 +74,8 @@ If a decision is rejected, its draft stays on the current page. Copy any notes y
 
 Select only the desired owner/repository. Selection alone sends nothing. For each explicit read enter a short-lived fine-grained token restricted to that repository. Grant read-only Metadata for access verification, Contents for an SPDX SBOM and Dependabot alerts for alerts, only as needed. Only the selected repository and request parameters go to api.github.com with that token. The app does not persist it. Decline password saving. Disable stops further reads and retains history. Revoke the token in GitHub Developer settings and remove any saved browser credentials separately. GitHub snapshots can have unknown revisions and different timestamps. A remote status never closes a local finding.
 
+**Fetch issues** requires read-only Issues permission. It lists open issues, excluding pull requests. The first successful fetch establishes a baseline. Later successful fetches highlight issues opened since the previous success. A failed refresh keeps the previous snapshot. Refresh manually to check for new requests. Numbers, titles and opening times are stored locally in plain text. Bodies, authors and comments are not saved.
+
 ## Backup, upgrade and remove
 
 The server listens on loopback. Other processes on this Mac can access it. Avoid shared machines and port forwarding. Private files under `~/Library/Application Support/StackLens` include the key in .env and unencrypted storage/stacklens.sqlite with paths, decisions, feeds and repository history. The key does not encrypt the database. Removing a project or disabling a repository retains its data. Review exported CycloneDX files for private package names before sharing.
