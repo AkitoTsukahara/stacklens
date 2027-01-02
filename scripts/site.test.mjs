@@ -101,6 +101,8 @@ test('the landing page stays short and both pages identify the current version',
   for(const link of ['docs/','docs/install.html','docs/faq.html','privacy.html','security.html']) {
     assert.ok(home.includes('href="'+link+'"'),link)
   }
+  assert.equal(home.match(/href="privacy\.html"/g)?.length,1)
+  assert.match(home.split('</header>')[0],/<header\b[^>]*>[\s\S]*href="privacy\.html"/)
   for(const page of [home,html]) {
     assert.ok(page.includes('最新版 v'+version))
     assert.deepEqual([...new Set(page.match(/v\d+\.\d+\.\d+/g))],['v'+version])
