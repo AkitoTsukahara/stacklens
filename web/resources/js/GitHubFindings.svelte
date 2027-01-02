@@ -77,7 +77,8 @@
 </details>
 <style>
   .findings { margin-block:1rem }
-  summary { background:#005c56; color:white; cursor:pointer; padding:.5rem 1rem; border-radius:.5rem; width:fit-content; scroll-margin-top:6rem }
+  details.findings > summary { background:#005c56; color:white; cursor:pointer; padding:.5rem 1rem; border-radius:.5rem; width:fit-content; scroll-margin-top:6rem }
+  details.findings > summary:hover { background:#004d41 }
   .finding { display:grid; gap:.5rem; grid-template-columns:minmax(0,1fr); margin-block:1rem; padding:1rem; background:#f4f8fa; border-radius:.5rem }
   .ids { display:flex; flex-wrap:wrap; gap:.5rem 1rem }
   a { color:#005c56 }

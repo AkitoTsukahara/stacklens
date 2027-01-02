@@ -1260,13 +1260,33 @@ test('GitHub dashboard links saved findings to the correct repository and warns 
   assert.match(await summary.innerText(),/保存済みの検出\s*1.*検出のあるリポジトリ\s*1 \/ 2.*確認が不完全\s*2/s)
   assert.ok(!(await summary.innerText()).includes('demo/old'))
   await summary.getByText('検出を確認').click()
-  await focused(page.locator('#github-review-1'))
+  const reviewButton=page.locator('#github-review-1')
+  await focused(reviewButton)
+  async function checkContrast(button) {
+    const ratio=await button.evaluate(el=>{
+      const luminance=rgb=>{
+        const [r,g,b]=rgb.match(/\d+/g).map(n=>Number(n)/255)
+          .map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4)
+        return 0.2126*r+0.7152*g+0.0722*b
+      }
+      const style=getComputedStyle(el)
+      const text=luminance(style.color), bg=luminance(style.backgroundColor)
+      return (Math.max(text,bg)+0.05)/(Math.min(text,bg)+0.05)
+    })
+    assert.ok(ratio>=4.5, 'Review findings contrast: '+ratio.toFixed(2))
+  }
+  await page.mouse.move(0,0)
+  await checkContrast(reviewButton)
+  await reviewButton.hover()
+  await checkContrast(reviewButton)
   const detail=page.locator('.findings[open]')
   assert.match(await detail.innerText(),/対象外 5.*demo-lib.*1.2.3.*緊急.*修正版 2.0.0.*前回のデータ.*2.0.1/s)
   assert.equal(await detail.getByText(/#8/).getAttribute('href'),'https://github.com/demo/frontend/security/dependabot/8')
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.equal(await page.locator('#github-review-2').count(),0)
-  await page.locator('#github-review-3').click()
+  const closed=page.locator('#github-review-3')
+  await checkContrast(closed)
+  await closed.click()
   assert.match(await page.locator('.findings').last().innerText(),/SBOM がありません/)
   assert.doesNotMatch(await page.locator('.findings').last().innerText(),/一致なし/)
 })
