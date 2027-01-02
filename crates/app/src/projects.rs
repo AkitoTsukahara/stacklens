@@ -62,6 +62,30 @@ pub fn register(store: &mut impl Projects, root: &str) -> Result<()> {
     store.select(root, Search::Subfolders { incomplete: false })
 }
 
+/// Confirm the scope before any observation. Keep a new registration even if
+/// storing its first scan fails. An existing scope needs an explicit change.
+pub fn register_and_scan(
+    store: &mut impl Projects,
+    reader: &impl WorkingTree,
+    root: &str,
+    subfolders: bool,
+    at: i64,
+) -> Result<()> {
+    let initial = if subfolders {
+        Search::Subfolders { incomplete: false }
+    } else {
+        Search::Root
+    };
+    store.select(root, initial)?;
+    let project = store
+        .projects()?
+        .into_iter()
+        .find(|p| p.active && p.root == root && (p.search != Search::Root) == subfolders)
+        .ok_or(HistoryError)?;
+    let (snapshot, search) = reader.observe(&project.root, at, subfolders);
+    store.append(project.id, snapshot, search)
+}
+
 pub fn scan(store: &mut impl Projects, reader: &impl WorkingTree, at: i64) -> Result<()> {
     for project in store.projects()?.into_iter().filter(|p| p.active) {
         let (snapshot, search) = reader.observe(&project.root, at, project.search != Search::Root);
@@ -123,7 +147,7 @@ mod tests {
             ])
         }
         fn select(&mut self, root: &str, initial: Search) -> Result<()> {
-            assert_eq!(root, "new");
+            assert!(matches!(root, "new" | "chosen"));
             assert_eq!(initial, Search::Subfolders { incomplete: false });
             Ok(())
         }
@@ -142,6 +166,11 @@ mod tests {
     #[test]
     fn registration_defaults_to_subfolders_without_scanning() {
         register(&mut Fake, "new").unwrap();
+    }
+    #[test]
+    fn first_scan_uses_only_confirmed_target_and_reports_append_failure() {
+        assert!(register_and_scan(&mut Fake, &Fake, "new", true, 9).is_err());
+        assert!(register_and_scan(&mut Fake, &Fake, "chosen", true, 9).is_err());
     }
     #[test]
     fn skips_removed_and_reports_storage_failure() {

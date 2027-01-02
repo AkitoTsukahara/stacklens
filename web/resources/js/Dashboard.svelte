@@ -10,6 +10,7 @@
   import Cooldown from './Cooldown.svelte'
   import Notice from './Notice.svelte'
   import Hold from './Hold.svelte'
+  import Setup from './Setup.svelte'
   import CheckSummary from './CheckSummary.svelte'
   import { onMount, tick, setContext } from 'svelte'
   import DependencyOverview from './DependencyOverview.svelte'
@@ -89,6 +90,7 @@
 
   let syncing = $state<string | null>(null)
   let batch = $state<{total:number, completed:number, failed:string[], stop:boolean} | null>(null)
+  let setupFailed = $state(false)
   let interrupted = $state(false)
   const feeds = $derived(new Map(checks?.sources.map(s => [s.id, s])))
   const copyChecks = $derived(new Map(checks?.composer.map(c => [c.path, c])))
@@ -106,7 +108,7 @@
   }
 
   const latestProject = $derived(projects?.reduce<number | null>((latest,p) =>
-    p.latest && (latest === null || latest < p.latest.at) ? p.latest.at : latest, null) ?? null)
+    p.active && p.latest && (latest === null || latest < p.latest.at) ? p.latest.at : latest, null) ?? null)
 
   const pending = new Map<string, {status:Draft['status']|'', reason:string,review:string}>()
   setContext('decisionDrafts',pending)
@@ -341,6 +343,7 @@
       for (const source of ids) {
         syncing = source
         const result = await syncSource(source)
+        if(source==='macos')setupFailed=result!=='success'
         if (result === 'interrupted') {
           interrupted = true
           break
@@ -441,6 +444,10 @@
   </li>
 {/snippet}
 
+{#snippet setup(data: Checks)}
+  <Setup checks={data} observed={status==='observed' && observedAt!==null} busy={scanning || !!syncing}
+    failed={setupFailed} sync={()=>sync('macos')} />
+{/snippet}
 {#snippet privacy()}
   <details class="privacy">
     <summary>{tr('What does StackLens scan and share?')}</summary>
@@ -466,13 +473,13 @@
       <h1 id="top" tabindex="-1">{tr('Dashboard')}</h1>
       {#if !checks || !showReview}
       {#if attemptedAt !== null}
-        <small>{tr('Last device scan ·')} {formatTime(attemptedAt)}</small>
+        <small>{status==='observed'?tr('Last device scan ·'):tr('Last scan attempt failed ·')} {formatTime(attemptedAt)}</small>
       {:else if status === 'empty'}
         <small>{tr('No device scans yet. Results stay on this Mac.')}</small>
       {/if}
       {#if latestProject !== null}
         <p><small><a href="#projects">{tr('Last project scan')}</a> · {formatTime(latestProject)}</small></p>
-      {:else if projects?.length}
+      {:else if projects?.some(p=>p.active)}
         <p><small><a href="#projects">{tr('No project scans yet')}</a></small></p>
       {/if}
       {/if}
@@ -501,8 +508,9 @@
     <p role="alert">{tr('The scan could not be saved. Check access to the local database and try again.')}</p>
   {/if}
   <div data-panel="top" hidden={panel!=='top'}>
+    {#if checks && status!=='empty'}{@render setup(checks)}{/if}
     {#if checks && showReview}
-      <CheckSummary clearScope={()=>{scope=''}} {checks} {attemptedAt} projectCount={projects?.length??0} {latestProject} groups={actions.length} {unchecked} showIncomplete={()=>{scope='';showIncomplete()}} />
+      <CheckSummary clearScope={()=>{scope=''}} {checks} {attemptedAt} observed={status==='observed'} projectCount={projects?.filter(p=>p.active).length??0} {latestProject} groups={actions.length} {unchecked} showIncomplete={()=>{scope='';showIncomplete()}} />
     {/if}
     {#if repositories && checks?.impact.github}
       <GitHubOverview {repositories} reviews={checks.impact.github} {jump}/>
@@ -512,11 +520,7 @@
         <h2>{tr('Start by scanning this Mac')}</h2>
         <p>{tr('Identify installed tools, then sync public data to check for updates. Projects are scanned separately.')}</p>
         {#if checks}
-          <ol class="steps">
-            <li>{tr('Device scan')} · {tr('Local scan')}</li>
-            <li><a href="#sources">{tr('Public data')}</a> · {tr('Online · manual')}</li>
-            <li><a href="#projects">{tr('Project scan')}</a> · {tr('Optional · selected folders')}</li>
-          </ol>
+          {@render setup(checks)}
         {/if}
         {#if panel==='top'}{@render privacy()}{/if}
       </section>
@@ -639,6 +643,7 @@
   <div data-panel="settings" hidden={panel!=='settings'}>
     <section>
       <h2 id="settings" tabindex="-1">{tr('Settings and privacy')}</h2>
+      {#if checks}<a href="#setup">{tr('Initial setup')} →</a>{/if}
       {#if checks?.cooldown}<Cooldown policy={checks.cooldown} />
         {#if checks.deferred?.length}<p><a href="#waiting">{tr('Back to waiting items')}</a></p>{/if}
       {/if}
@@ -1100,7 +1105,6 @@
   .title { justify-content:space-between; margin-bottom:2rem; gap:1rem }
   .title p { margin:.5rem 0 0 }
   .scan { box-shadow:0 2px 4px #052f2b16; font-size:.93rem }
-  .steps {font-size:.9rem;line-height:2}
   .review { margin-right:.5rem; margin-top:.5rem; font-size:.86rem; padding:.5rem 1rem }
   button.guide-action { padding:.5rem 1rem; font-size:.86rem }
   main :global(:is(#dependencies,#packages,#impact)) {scroll-margin-top:6rem}

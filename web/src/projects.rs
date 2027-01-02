@@ -37,6 +37,16 @@ pub async fn update(request: Request) -> laravel::Result<Redirect> {
     let result = tokio::task::spawn_blocking(move || {
         let value = input.value.unwrap_or_default();
         match input.action.as_str() {
+            "add-scan" | "add-root" => {
+                let root = resolve(&value).ok_or(HistoryError)?;
+                projects::register_and_scan(
+                    &mut SqliteLog::open(&path?)?,
+                    &Local,
+                    &root,
+                    input.action == "add-scan",
+                    now()?,
+                )
+            }
             "add" => {
                 let root = resolve(&value).ok_or(HistoryError)?;
                 projects::register(&mut SqliteLog::open(&path?)?, &root)
