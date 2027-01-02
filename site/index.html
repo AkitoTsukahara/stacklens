@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="StackLens は個人開発者向けの macOS 用ソフトウェア資産管理ツールです。複数の導入先とプロジェクトの依存関係を調べ、更新後に何が残っているかを Mac 上で確認できます。">
+  <meta name="theme-color" content="#f7f8f2">
+  <meta name="referrer" content="no-referrer">
+  <title>StackLens — Mac のソフトウェアと更新漏れを確認する</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="demo.js"></script>
+</head>
+<body id="top">
+<header class="wrap">
+  <a class="brand" href="#top"><img width="38" height="38" src="mark.svg" alt="">StackLens</a>
+  <nav aria-label="メイン"><a href="#concept">コンセプト</a><a href="#install">導入方法</a><a href="#faq">Q&amp;A</a></nav>
+  <a class="external" href="https://github.com/AkitoTsukahara/stacklens">GitHub <span aria-hidden="true">↗</span></a>
+</header>
+<main>
+  <section class="hero wrap" aria-labelledby="intro">
+    <div class="lead">
+      <p class="eyebrow"><i></i> LOCAL-FIRST &nbsp; / &nbsp; macOS</p>
+      <h1 id="intro">更新したのに、<br><em>まだ残ってる？</em></h1>
+      <p>手動で置いた Composer を更新しても、Homebrew 版は古いままかもしれません。StackLens は Mac にあるソフトウェアを導入先ごとに調べ、更新後に残った問題を見つけます。</p>
+      <div class="actions"><a class="button" href="#install">Mac に導入する <span aria-hidden="true">↓</span></a><a href="#concept">仕組みを見る</a></div>
+    </div>
+    <div class="preview">
+      <div class="demo">
+        <div class="bar"><span aria-hidden="true">● ● ●</span><span>StackLens</span><small>DEMO</small></div>
+        <div class="inside">
+          <div class="title"><span>Composer</span><b id="count">要確認 2 件</b></div>
+          <div class="tree">
+            <div class="copy"><div><strong>Homebrew</strong><code>/opt/homebrew/bin/composer</code></div><span>2.8.1</span></div>
+            <div class="copy" id="manual"><div><strong>手動配置</strong><code>~/bin/composer.phar</code></div><span id="ver">2.8.1</span></div>
+          </div>
+          <p id="result" role="status">同じ問題が 2 つの導入先にあります。</p>
+          <button id="check" hidden>手動版を更新して再確認 <span aria-hidden="true">↻</span></button>
+        </div>
+      </div>
+      <small>操作デモです。架空の判定を使い、実際の端末は変更しません。</small>
+    </div>
+  </section>
+  <section id="concept" class="band">
+    <div class="wrap">
+      <p class="eyebrow">01 &nbsp; / &nbsp; CONCEPT</p>
+      <h2>どれを更新し、何が残ったか。</h2>
+      <div class="columns">
+        <article>
+          <svg viewBox="0 0 60 50" aria-hidden="true"><path d="M6 14 30 3l24 11-24 11z" fill="#c3fa74"/><path d="M6 24l24 11 24-11M6 34l24 11 24-11"/></svg>
+          <h3>導入先を区別する</h3><p>同じ名前でも、別々に置いたファイルは個別に記録します。同じ実体へのリンクはまとめ、更新する場所を特定します。</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 60 50" aria-hidden="true"><circle cx="24" cy="21" r="17" fill="#c3fa74"/><path d="m37 34 14 12M15 26l7-8 5 5 6-8"/></svg>
+          <h3>影響を調べる</h3><p>手動で同期した公開情報と Mac 内で照合します。ローカルの依存関係や、選んだ GitHub リポジトリへの影響も追えます。</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 60 50" aria-hidden="true"><path d="M46 12a20 20 0 1 0 3 22M46 3v11H35"/><path d="m19 24 8 8 24-23" stroke="#317354" stroke-width="4"/></svg>
+          <h3>更新後に確かめる</h3><p>更新は自分で行い、もう一度スキャンします。修正版を確認できたものと、読み取りに失敗して確認できなかったものを分けます。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+  <section class="wrap split" id="install">
+    <div><p class="eyebrow">02 &nbsp; / &nbsp; INSTALL</p><h2>Mac で始める</h2><p>macOS 15・26<br>Apple Silicon / Intel</p></div>
+    <div>
+      <h3>Homebrew を使う</h3>
+      <p><a href="https://github.com/AkitoTsukahara/homebrew-stacklens">専用 Tap</a> の Formula を確認し、信頼できる場合にターミナルで実行します。古い Homebrew で trust コマンドがない場合のみ、2 行目を省きます。</p>
+      <div class="terminal"><button id="copy" hidden>コピー</button><pre><code>brew tap akitotsukahara/stacklens
+brew trust --formula akitotsukahara/stacklens/stacklens
+brew install --formula akitotsukahara/stacklens/stacklens</code></pre></div>
+      <p><code>stacklens</code> で起動し、ブラウザーで <code>http://127.0.0.1:8000/</code> を開きます。最初の <b>Scan this Mac</b> で棚卸しを始めます。終了はターミナルで <kbd>Ctrl+C</kbd>。</p>
+      <p>Homebrew を使わない場合は <a href="https://github.com/AkitoTsukahara/stacklens/releases/latest">GitHub Releases</a> で CPU に合うアーカイブを選び、<a href="https://github.com/AkitoTsukahara/stacklens/blob/main/README.ja.md">日本語ガイド</a> に沿って検証してください。</p>
+      <p class="note">Apple の Developer ID 署名・公証はありません。macOS が起動を拒否した場合は、保護機能を解除せず停止してください。</p>
+    </div>
+  </section>
+  <section id="faq" class="wrap split">
+    <div><p class="eyebrow">03 &nbsp; / &nbsp; QUESTIONS</p><h2>よくある質問</h2></div>
+    <div>
+      <details><summary>どんなソフトウェアを調べられますか？</summary><p>macOS、Homebrew の Formula、Composer 本体、Composer・npm のグローバルパッケージなどを棚卸しします。登録したプロジェクトの composer.lock、package-lock.json、mise・asdf・nvm の指定も読み取ります。</p></details>
+      <details><summary>インターネット接続は必要ですか？</summary><p>端末のスキャンと、保存済みの公開情報を使った照合はオフラインでできます。初めて公開情報を取得するときや更新するときは、オンラインで Public data から情報源ごとに同期します。端末の資産一覧は送信しません。</p></details>
+      <details><summary>データはどこに残りますか？</summary><p>Mac の <code>~/Library/Application Support/StackLens</code> に設定や履歴を保存します。SQLite は平文です。同じ端末の他のプロセスから画面にアクセスできるため、信頼できる個人の Mac で使用し、ポート転送は避けてください。書き出した SBOM を共有するときは非公開パッケージ名に注意してください。</p></details>
+      <details><summary>GitHub アカウントは必要ですか？</summary><p>ローカル機能はアカウント不要です。連携は初期状態で無効です。有効にした場合も、選択したリポジトリの SBOM や Dependabot アラートを手動で取得します。トークンは必要な読み取り権限だけを付け、取得時に入力します。</p></details>
+      <details><summary>検出が 0 件なら安全ですか？</summary><p>確認できた範囲での結果です。未対応形式や読み取り失敗、古い公開情報で見落とすことがあります。確認できなかった項目と最終同期日時も確認してください。自動で更新コマンドを実行することはありません。</p></details>
+      <details><summary>更新やアンインストールはどうしますか？</summary><p>先に終了し、保存フォルダ全体をバックアップします。Homebrew 版は <code>brew update</code> の後に <code>brew upgrade stacklens</code>、削除は <code>brew uninstall stacklens</code> です。アーカイブ版は新しい場所に展開して起動します。どちらも本体の削除後に履歴は残ります。</p></details>
+    </div>
+  </section>
+</main>
+<footer><div class="wrap"><a class="brand" href="#top"><img width="32" height="32" src="mark.svg" alt="">StackLens</a><a href="https://github.com/AkitoTsukahara/stacklens/issues">不具合・要望 ↗</a><a href="https://github.com/AkitoTsukahara/stacklens/blob/main/README.md">English ↗</a></div></footer>
+</body>
+</html>

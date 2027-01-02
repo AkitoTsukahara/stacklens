@@ -2,7 +2,7 @@
 
 StackLens is a local-first security dashboard for developers. Its goal is to help you decide what to update first across your Mac and the personal GitHub repositories you choose to connect.
 
-[日本語](README.ja.md) · [Product design (Japanese)](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
+[Website (Japanese)](https://akitotsukahara.github.io/stacklens/) · [日本語](README.ja.md) · [Product design (Japanese)](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
 
 ## Install v0.1.1
 
