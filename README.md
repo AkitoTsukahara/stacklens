@@ -6,15 +6,15 @@ StackLens is a local-first security dashboard for developers. Its goal is to hel
 
 StackLens starts in Japanese for Japanese browsers and English otherwise. Select **日本語** or **English** in the header. The preference stays in this browser, or on the current page if storage is blocked.
 
-## Install v0.1.7
+## Install v0.1.8
 
-For a single trusted user on macOS 15 or 26, Intel (x86_64) or Apple Silicon (arm64). Open Terminal in native mode, outside Rosetta. No administrator account, developer tools, GitHub account or background service required. Use a new, empty folder and the [official release](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.7). Use the CPU archive, not GitHub's automatic source download.
+For a single trusted user on macOS 15 or 26, Intel (x86_64) or Apple Silicon (arm64). Open Terminal in native mode, outside Rosetta. No administrator account, developer tools, GitHub account or background service required. Use a new, empty folder and the [official release](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.8). Use the CPU archive, not GitHub's automatic source download.
 
 **Trust and availability.** The binary has an ad hoc signature. There is no Apple Developer ID signature or notarization. Gatekeeper or device policy may prevent startup. If blocked, stop and keep security protections enabled. See [Apple's guidance](https://support.apple.com/en-us/102445).
 
 ### Homebrew
 
-Review the [tap formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) before trusting it. Skip the trust line only if your Homebrew lacks that command. When upgrading from v0.1.0 through v0.1.6, stop the old server and back up all of `~/Library/Application Support/StackLens` first. Both methods share the same key and history.
+Review the [tap formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) before trusting it. Skip the trust line only if your Homebrew lacks that command. When upgrading from v0.1.0 through v0.1.7, stop the old server and back up all of `~/Library/Application Support/StackLens` first. Both methods share the same key and history.
 
 ~~~sh
 brew tap akitotsukahara/stacklens
@@ -30,8 +30,8 @@ Open [127.0.0.1:8000](http://127.0.0.1:8000/). Stop with Ctrl+C. Next time run `
 
 ~~~sh
 arch=$(uname -m)
-archive="stacklens-0.1.7-macos-$arch.tar.gz"
-base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.7"
+archive="stacklens-0.1.8-macos-$arch.tar.gz"
+base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.8"
 curl -fLO --proto '=https' --proto-redir '=https' "$base/$archive" &&
 curl -fLO --proto '=https' --proto-redir '=https' "$base/SHA256SUMS" &&
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
@@ -46,7 +46,7 @@ gh attestation verify "$archive" --repo AkitoTsukahara/stacklens \
 
 ~~~sh
 tar -xzf "$archive" &&
-cd "stacklens-0.1.7-macos-$arch" &&
+cd "stacklens-0.1.8-macos-$arch" &&
 ./stacklens --version &&
 ./stacklens
 ~~~
@@ -70,9 +70,9 @@ Choose **Inspect finding** or **Review decision** to record a status, reason and
 
 If a decision is rejected, its draft stays on the current page. Copy any notes you need before reloading and review the latest finding.
 
-**Update review in development builds** — Use **Sync all** in **Public data** and retry only failed sources. **Put on hold** records a reason and a UTC review date. Held actions stay out of the dashboard count until that date, while findings remain visible. Use **Ask an agent** to review a draft, remove private names, then copy it or open it in ChatGPT (Codex). StackLens never submits the draft or installs updates.
+**Update review** — Use **Sync all** in **Public data** and retry only failed sources. **Put on hold** records a reason and a UTC review date. Held actions stay out of the dashboard count until that date, while findings remain visible. Use **Ask an agent** to review a draft, remove private names, then copy it or open it in ChatGPT (Codex). StackLens never submits the draft or installs updates.
 
-**Development build** — Start with **What to do next**. Advisories are grouped by Composer installation or by package manager and environment. Open individual sections from the sidebar or the menu on small screens. In **Local projects**, click **Add**, choose a folder and confirm with **Register folder**. Manual entry remains available. Find the cooldown under **Settings and privacy**. The header links to the guide for the published release.
+**Navigation** — Start with **What to do next**. Advisories are grouped by Composer installation or by package manager and environment. Open individual sections from the sidebar or the menu on small screens. In **Local projects**, click **Add**, choose a folder and confirm with **Register folder**. Manual entry remains available. Find the cooldown under **Settings and privacy**. The header links to the guide for the published release.
 
 ### Update cooldown
 
@@ -86,9 +86,13 @@ Select only the desired owner/repository. Selection alone sends nothing. For eac
 
 ## Backup, upgrade and remove
 
+Use **Settings and privacy → Create backup**. After stopping with Ctrl+C you can also run `stacklens backup`. Keep a private copy of `~/Library/Application Support/StackLens Backups` on another drive. Each snapshot includes the unencrypted SQLite database and application key. There is no automatic rotation.
+
+With the server stopped, use `stacklens backups` to list IDs, then `stacklens restore ID --confirm` to replace current data. Restore checks the snapshot and saves a safety copy first. Restart and check history. If the entire data folder was lost, restore before starting the app to avoid generating a different key. Only use your own trusted snapshots. For archive installs, use `./stacklens` in the extracted folder.
+
 The server listens on loopback. Other processes on this Mac can access it. Avoid shared machines and port forwarding. Private files under `~/Library/Application Support/StackLens` include the key in .env and unencrypted storage/stacklens.sqlite with paths, decisions, feeds and repository history. The key does not encrypt the database. Removing a project or disabling a repository retains its data. Review exported CycloneDX files for private package names before sharing.
 
-Stop StackLens and back up this entire data folder securely. Keep the old application. Verify and extract an update in a separate folder, start it and check history. If it fails, stop it, move the new data aside and restore the matching backup and previous application together. Do not replace the key alone. To uninstall, stop and delete the application folder. To erase history, also delete the StackLens data folder, exported files and any backups you no longer need. See [support and issues](https://github.com/AkitoTsukahara/stacklens/issues). Do not post tokens, private paths or database contents.
+Before upgrading, stop StackLens and back up the entire `~/Library/Application Support/StackLens` folder securely. Keep the old application. Verify and extract an update in a separate folder, start it and check history. If it fails, stop it, move the new data aside and restore the matching backup and previous application together. Do not replace the key alone. To uninstall, stop and delete the application folder. To erase history, also delete the StackLens data folder, exported files and any backups you no longer need. See [support and issues](https://github.com/AkitoTsukahara/stacklens/issues). Do not post tokens, private paths or database contents.
 
 ## What needs an update?
 

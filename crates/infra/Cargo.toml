@@ -9,7 +9,7 @@ publish.workspace = true
 [dependencies]
 stacklens-domain = { path = "../domain" }
 stacklens-app = { path = "../app" }
-rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
+rusqlite = { version = "0.43", default-features = false, features = ["bundled", "backup"] }
 serde_json = "1"
 flate2 = "1"
 rustix = { version = "1", features = ["fs"] }

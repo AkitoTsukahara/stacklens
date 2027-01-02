@@ -320,3 +320,11 @@ Web 層の [言語設定](../web/resources/js/i18n.svelte.ts) がブラウザー
 [Domain](../crates/domain/src/cooldown.rs) が公開日時と確認時刻から優先表示の時期を決める。[App](../crates/app/src/cooldown.rs) が候補を分け、設定を読み書きするポートを提供する。SOFA の ReleaseDate を UTC の日付で扱い、CVE の件数や一覧があるリリースをセキュリティ修正とみなす。勧告の更新日や同期日は修正版の公開日に使わない。脆弱性やサポート終了の判定・履歴は変更しない。設定が読めなければ警告し、既定の 7 日・セキュリティ修正の即時警告を用いる。
 
 `POST /cooldown` で 0〜30 日と例外の有無を端末の SQLite に保存する。v0.1.7 で保存した 31〜365 日は読み込み時に 30 日として扱い、セキュリティ例外の選択は維持する。再保存するまでは元の設定を書き換えない。旧 DB の読み取りではテーブルを作らず、書き込み時に追加する。再判定はダッシュボード取得時に行う。
+
+### バックアップとオフライン復元
+
+標準の SQLite 保存先でのみ利用できる。設定の `POST /backups` は CSRF 検証後に SQLite のオンラインバックアップ API で一貫したコピーを作る。GET では一覧用 ID だけを読み、鍵やファイルを返さない。開発版は `web/storage/backups`、配布版は [保存フォルダの隣](guide/manage.html#backup) に置く。定期保存と自動削除はしない。
+
+開発版のコマンドは `web/` でサーバーを終了し、`./target/debug/stacklens backup`、`./target/debug/stacklens backups`、`./target/debug/stacklens restore ID --confirm`。開発版では元の .env が必要。配布版はデータと .env を両方失った場合に初回起動前の復元が可能。スナップショットには SQLite と APP_KEY、照合用 SHA-256 を保存する。暗号化や作成者の認証は行わない。
+
+App の restore が検証、退避、切替の順を保証する。Infra は所有者だけが読めるフォルダにコピーし、鍵とチェックサム、SQLite の整合性と外部キーを確認する。復元中はサーバーと同じディレクトリロックを保持し、退避に失敗したら置換しない。破損した現行 DB は rescue- で始まるフォルダに退避し、復元候補にしない。

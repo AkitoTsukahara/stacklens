@@ -6,15 +6,15 @@ StackLensは、開発者が自分のMacと個人のGitHubリポジトリを見�
 
 ブラウザーの言語が日本語なら、初回から日本語で表示します。画面上部の **日本語** または **English** で切り替えられます。選択はこのブラウザーに保存されます。保存を禁止している場合はページを開いている間だけ有効です。
 
-## v0.1.7 の導入
+## v0.1.8 の導入
 
-macOS 15・26 の Intel（x86_64）と Apple Silicon（arm64）で、個人の信頼できる Mac が対象です。Rosetta を使わずターミナルを開き、新しい空のフォルダで実行します。管理者権限や開発ツール、GitHub アカウントは不要です。[公式リリース](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.7) の CPU 別アーカイブを使用してください。GitHub が自動生成する Source code は実行用ではありません。
+macOS 15・26 の Intel（x86_64）と Apple Silicon（arm64）で、個人の信頼できる Mac が対象です。Rosetta を使わずターミナルを開き、新しい空のフォルダで実行します。管理者権限や開発ツール、GitHub アカウントは不要です。[公式リリース](https://github.com/AkitoTsukahara/stacklens/releases/tag/v0.1.8) の CPU 別アーカイブを使用してください。GitHub が自動生成する Source code は実行用ではありません。
 
 **署名について**　実行ファイルにはアドホック署名を付けています。Apple の Developer ID 署名・公証はありません。Gatekeeper や端末管理の方針で起動を拒否された場合は、保護機能を解除せず停止してください。[Apple の説明](https://support.apple.com/ja-jp/102445)も参照してください。
 
 ### Homebrew で導入する
 
-[専用 Tap の Formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) を確認し、信頼できる場合に実行します。Homebrew が `trust` に未対応の場合だけ、その行を省きます。v0.1.0〜v0.1.6 から移る場合は先に終了し、`~/Library/Application Support/StackLens` 全体をバックアップします。以前の履歴と鍵は同じ場所から読み込みます。
+[専用 Tap の Formula](https://github.com/AkitoTsukahara/homebrew-stacklens/blob/main/Formula/stacklens.rb) を確認し、信頼できる場合に実行します。Homebrew が `trust` に未対応の場合だけ、その行を省きます。v0.1.0〜v0.1.7 から移る場合は先に終了し、`~/Library/Application Support/StackLens` 全体をバックアップします。以前の履歴と鍵は同じ場所から読み込みます。
 
 ~~~sh
 brew tap akitotsukahara/stacklens
@@ -30,8 +30,8 @@ stacklens
 
 ~~~sh
 arch=$(uname -m)
-archive="stacklens-0.1.7-macos-$arch.tar.gz"
-base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.7"
+archive="stacklens-0.1.8-macos-$arch.tar.gz"
+base="https://github.com/AkitoTsukahara/stacklens/releases/download/v0.1.8"
 curl -fLO --proto '=https' --proto-redir '=https' "$base/$archive" &&
 curl -fLO --proto '=https' --proto-redir '=https' "$base/SHA256SUMS" &&
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
@@ -46,7 +46,7 @@ gh attestation verify "$archive" --repo AkitoTsukahara/stacklens \
 
 ~~~sh
 tar -xzf "$archive" &&
-cd "stacklens-0.1.7-macos-$arch" &&
+cd "stacklens-0.1.8-macos-$arch" &&
 ./stacklens --version &&
 ./stacklens
 ~~~
@@ -55,9 +55,9 @@ cd "stacklens-0.1.7-macos-$arch" &&
 
 ## 初回スキャンとオフラインでの再確認
 
-**開発版の更新管理**　「公開データ」の「すべて同期」で一括取得し、失敗した情報源だけを再試行できます。「保留にする」で理由と見直し日を記録すると、その日まで対応件数から外れます。脆弱性の検出結果は残ります。「エージェントに相談」で対象の更新手順を相談する下書きを確認し、非公開の情報を削除してからコピーするか、ChatGPT（Codex）で開きます。自動送信や更新は行いません。
+**更新管理**　「公開データ」の「すべて同期」で一括取得し、失敗した情報源だけを再試行できます。「保留にする」で理由と見直し日を記録すると、その日まで対応件数から外れます。脆弱性の検出結果は残ります。「エージェントに相談」で対象の更新手順を相談する下書きを確認し、非公開の情報を削除してからコピーするか、ChatGPT（Codex）で開きます。自動送信や更新は行いません。
 
-**開発版の画面**　トップの「次にすること」で優先順に確認します。Composer は導入先ごと、依存パッケージは管理ツールと環境ごとにまとまります。詳細はサイドメニューから開きます。狭い画面では左上のメニューを使います。「ローカルプロジェクト」では「追加」でフォルダを選び、「このフォルダを登録」で確定します。「パスを手入力」も使えます。更新の待機期間は「設定とプライバシー」にあります。ヘッダーの「使い方」は公開版のガイドです。
+**画面の見方**　トップの「次にすること」で優先順に確認します。Composer は導入先ごと、依存パッケージは管理ツールと環境ごとにまとまります。詳細はサイドメニューから開きます。狭い画面では左上のメニューを使います。「ローカルプロジェクト」では「追加」でフォルダを選び、「このフォルダを登録」で確定します。「パスを手入力」も使えます。更新の待機期間は「設定とプライバシー」にあります。ヘッダーの「使い方」は公開版のガイドです。
 
 端末や登録プロジェクトのスキャン結果は Mac 内に保存されます。StackLens は結果を外部に送信せず、開発者が収集・二次利用することもありません。公開データの同期と任意の GitHub 連携は通信を伴います。初回スキャン前に **プライバシーポリシー** と **セキュリティポリシー** から両ポリシーの日本語全文をオフラインで確認できます。StackLens 自体の脆弱性は [GitHub の非公開窓口](https://github.com/AkitoTsukahara/stacklens/security/advisories/new) にご報告ください。
 
@@ -85,6 +85,10 @@ cd "stacklens-0.1.7-macos-$arch" &&
 対象の owner/repository を選びます。登録だけでは通信しません。そのリポジトリに限定した短期の fine-grained PAT を取得のたびに入力します。接続確認には Metadata、SPDX SBOM には Contents、アラートには Dependabot alerts の読み取り権限を必要な分だけ付けます。api.github.com へはトークンと対象のリポジトリ・取得条件を送ります。アプリはトークンを保存しません。ブラウザーのパスワード保存は避けてください。**無効にする** で以後の取得を止め、履歴は保持します。GitHub の Developer settings でトークンを失効させ、ブラウザーに保存した資格情報も別途削除します。取得時点の違いやリビジョン不明を考慮し、GitHub の状態でローカルの検出を自動的に閉じることはありません。
 
 ## バックアップ・更新・削除
+
+「設定とプライバシー」→「バックアップを作成」で保存します。終了後は `stacklens backup` でも作成できます。保存先の `~/Library/Application Support/StackLens Backups` には暗号化されていない SQLite とアプリキーが含まれます。共有せず、安全な別のドライブにもコピーしてください。定期保存・自動削除はありません。
+
+終了後に `stacklens backups` で ID を確認し、`stacklens restore ID --confirm` の ID を置き換えて実行します。検証と現在のデータの退避後に復元します。起動後に履歴を確認してください。保存フォルダを失った場合は新しい鍵が生成される前に復元します。自分で保管した信頼できるバックアップだけを使ってください。直接導入した方は展開先の `./stacklens` を使います。[復元手順](https://akitotsukahara.github.io/stacklens/docs/manage.html#backup)
 
 待ち受けはループバック限定ですが、同じ Mac の他のプロセスもアクセスできます。共用端末やポート転送は避けてください。`~/Library/Application Support/StackLens` に鍵を含む .env と、パス・判断・同期情報・リポジトリ履歴を含む storage/stacklens.sqlite を保存します。DB は平文です。プロジェクトや連携先の解除後も記録は残ります。出力した CycloneDX は、非公開パッケージ名の有無を確認してから共有してください。
 

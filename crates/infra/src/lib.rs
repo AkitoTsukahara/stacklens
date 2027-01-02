@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod backup;
 pub mod github;
 pub mod projects;
 

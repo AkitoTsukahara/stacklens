@@ -6,6 +6,7 @@
   })
   import Icon from './Icon.svelte'
   import { needsFeed, reviewGroups, type Checks, type Priority } from './checks'
+  import Backups from './Backups.svelte'
   import Cooldown from './Cooldown.svelte'
   import Notice from './Notice.svelte'
   import Hold from './Hold.svelte'
@@ -56,6 +57,7 @@
   import { agentPrompt } from './agentPrompt'
   import ActionCard from './ActionCard.svelte'
   type Props = {
+    backups: {packaged:boolean, ids:string[]} | null
     repositories: Repo[] | null
     githubMessage: string | null
     projects: Project[] | null
@@ -72,7 +74,7 @@
     build: string | null
     composer: Inventory | null
   }
-  let { repositories, githubMessage, projects, projectError, status, checks, syncFailed, saveFailed, attemptedAt, observedAt, version, build, composer, comparison, groups }: Props = $props()
+  let { backups, repositories, githubMessage, projects, projectError, status, checks, syncFailed, saveFailed, attemptedAt, observedAt, version, build, composer, comparison, groups }: Props = $props()
   let filter = $state('')
   const query = $derived(filter.trim().toLowerCase())
   const visibleGroups = $derived(groups.map(group => ({
@@ -507,7 +509,7 @@
           <ol class="steps">
             <li>{tr('Device scan')} · {tr('Local scan')}</li>
             <li><a href="#sources">{tr('Public data')}</a> · {tr('Online · manual')}</li>
-            <li><a href="#projects">{tr('Project scan')}</a> · {tr('Select folders')}</li>
+            <li><a href="#projects">{tr('Project scan')}</a> · {tr('Optional · selected folders')}</li>
           </ol>
         {/if}
         {#if panel==='top'}{@render privacy()}{/if}
@@ -634,6 +636,7 @@
       {#if checks?.cooldown}<Cooldown policy={checks.cooldown} />
         {#if checks.deferred?.length}<p><a href="#waiting">{tr('Back to waiting items')}</a></p>{/if}
       {/if}
+      <Backups data={backups} />
       {#if panel==='settings'}{@render privacy()}{/if}
     </section>
   </div>

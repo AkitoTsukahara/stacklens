@@ -3,6 +3,22 @@
 <p>端末のスキャンが 2 回以上あれば <b>パッケージの変更</b> で比較元と比較先を古い順に指定し、<b>比較</b> を押します。追加・更新・削除と、比較できなかった項目を分けて確認します。</p>
 <h2 id="sbom">SBOM を書き出す</h2>
 <p><b>SBOM の出力</b> で保存済みの端末スキャンを選び、<b>JSON をダウンロード</b> を押します。CycloneDX 1.6 形式です。ローカルパス、プロジェクト、GitHub の記録は含みません。共有前に非公開のパッケージ名を確認してください。</p>
+<h2 id="backup">保存場所とバックアップ</h2>
+<p>サーバーを止めても <code>~/Library/Application Support/StackLens</code> に履歴が残ります。定期バックアップはありません。更新前や重要な判断を記録した後に保存してください。</p>
+<ol>
+<li><b>設定とプライバシー</b> → <b>バックアップと復元</b> で <b>バックアップを作成</b> を押します。初回で保存データがない場合は、先に端末をスキャンします。</li>
+<li>保存完了のメッセージと「復元する日時」の ID を確認します。終了中はターミナルから <code>stacklens backup</code> でも作成できます。</li>
+<li>Finder の「移動」→「フォルダへ移動」で <code>~/Library/Application Support/StackLens Backups</code> を開きます。安全な別のドライブにもフォルダごとコピーしてください。</li>
+</ol>
+<div class="callout"><b>共有しないでください</b><p>SQLite とアプリキーを暗号化せず保存します。履歴、パス、判断、取得した Issue の題名などが含まれます。プロジェクトのファイルやブラウザーの言語設定は含みません。SBOM は復元に使えません。バックアップは自動では消えません。</p></div>
+<h2 id="restore">以前の状態に戻す</h2>
+<p>復元すると選んだ時点以降の変更は現在の画面から消えます。自分で作成した信頼できるバックアップだけを使ってください。アーカイブ版では以下の <code>stacklens</code> を展開先の <code>./stacklens</code> に読み替えます。</p>
+<ol>
+<li>設定で日時を選び、<b>復元手順を表示</b> を開いてコマンドを控えます。ターミナルで <kbd>Ctrl+C</kbd> を押して終了します。</li>
+<li>終了中も <code>stacklens backups</code> で ID を確認できます。<code>stacklens restore ID --confirm</code> の ID を選んだ値に置き換えて実行します。</li>
+<li>検証後、現在のデータがあれば退避してから復元します。表示された退避 ID を控えてください。<code>stacklens</code> で起動し、ブラウザーを再読み込みして最終スキャン日時と記録を確かめます。選び直す場合は再度終了し、退避 ID で同じ操作を行います。</li>
+</ol>
+<p>保存フォルダを失った場合は、通常起動する前にバックアップを元の場所に戻して復元コマンドを実行してください。鍵の不一致、破損、権限エラーの際は処理を中止します。鍵や SQLite の補助ファイルを削除せず、元の保存フォルダとバックアップの組み合わせを確認してください。破損した現行 DB の退避先は <code>rescue-</code> で始まり、通常の復元一覧には入りません。</p>
 <h2 id="update">StackLens を最新版に更新する</h2>
 <p>終了して <code>~/Library/Application Support/StackLens</code> を丸ごとバックアップしてください。Homebrew 版は <code>brew update</code> の後に <code>brew upgrade stacklens</code> を実行します。直接導入した場合は <a href="install.html">01 の手順</a>で別のフォルダに展開します。</p>
 <p><a href="https://github.com/AkitoTsukahara/stacklens/releases">リリース履歴と更新時の注意 ↗</a></p>
