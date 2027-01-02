@@ -1,7 +1,28 @@
 <p>任意の機能です。ローカルのスキャンだけなら GitHub の設定は不要です。</p>
+<div class="callout"><b>問い合わせや新着 Issue を確認したい方へ</b><p>対象リポジトリを選び、<b>Metadata</b> と <b>Issues</b> をどちらも <b>Read-only</b> にします。書き込み権限やアカウント権限は不要です。</p></div>
+<h2 id="token">トークンを作成する</h2>
+<p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">GitHub でトークンを作成 ↗</a>（新しいタブで開きます）</p>
+<ol>
+  <li>GitHub にログインし、<b>Token name</b> に用途がわかる名前を入力します。<b>Expiration</b> で短い有効期限を選びます。</li>
+  <li><b>Resource owner</b> に自分または対象の組織を指定し、<b>Repository access</b> の <b>Only select repositories</b> で必要なリポジトリだけを選びます。</li>
+  <li><b>Permissions</b> → <b>Add permissions</b> → <b>Repositories</b> から <b>Issues</b> を追加し、<b>Read-only</b> を選びます。<b>Metadata</b> は読み取りのままでかまいません。ほかの機能も使う場合は、<a href="#permissions">下の表</a>で必要な権限を確認します。</li>
+  <li><b>Generate token</b> を押し、表示された値をコピーして StackLens の「今回のみ使用するトークン」に貼り付けます。チャットや Issue には貼らないでください。</li>
+</ol>
+<h2 id="permissions">Permissions で選ぶ権限</h2>
+<p>すべてリポジトリの <b>Read-only</b>（読み取りのみ）です。使う機能に必要な権限だけを有効にしてください。</p>
+<table class="permissions">
+  <thead><tr><th scope="col">StackLens の操作</th><th scope="col">GitHub の権限</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">一覧を取得・アクセスを確認</th><td>Metadata</td></tr>
+    <tr><th scope="row">Issue を取得</th><td>Issues</td></tr>
+    <tr><th scope="row">SBOM を取得</th><td>Contents</td></tr>
+    <tr><th scope="row">アラートを取得</th><td>Dependabot alerts</td></tr>
+  </tbody>
+</table>
+<p>「アクセスを確認」が成功しても、Issue やアラートの読み取り権限までは確認できません。それぞれの取得ボタンで確認します。</p>
 <h2 id="choose">一覧からまとめて登録する</h2>
 <ol>
-  <li>GitHub の Developer settings で必要なリポジトリに絞った短期間の fine-grained personal access token を用意します。一覧には <a href="https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user">Metadata の読み取り権限</a>を使います。</li>
+  <li>上の手順で fine-grained personal access token を用意します。一覧には <a href="https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user">Metadata の読み取り権限</a>を使います。</li>
   <li><b>GitHub 連携（任意）</b> → <b>GitHub の一覧から選ぶ</b> でトークンを入力し、<b>一覧を取得</b> を押します。このとき GitHub に接続します。表示されるのは今回のトークンで参照できる候補です。</li>
   <li>名前で絞り込んでチェックし、選択した名前を確認します。検索を変えても選択は残ります。<b>選択したリポジトリを登録</b> を押すと最大 100 件をまとめて登録できます。登録済みのものは選択不要です。</li>
   <li>候補を破棄するには <b>一覧を閉じる</b> を押します。1 回の取得は最大 1,000 件です。「続きを取得」が表示された場合は同じ権限のトークンで続けてください。Issue は自動では取得しません。次の手順で取得します。</li>
@@ -9,7 +30,7 @@
 <h2 id="read">対象を選んで取得する</h2>
 <ol>
   <li>手入力する場合は <b>GitHub 連携（任意）</b> に移動し、<code>owner/repository</code> を入力して <b>選択</b> を押します。この時点では通信しません。すでに登録していれば対象のリポジトリへ進みます。</li>
-  <li>GitHub の Developer settings で、対象だけに絞った短期間の fine-grained token を作ります。Issue の確認にはリポジトリの <b>Issues</b> を <b>Read-only</b> にします。書き込み権限は不要です。</li>
+  <li><a href="#token">作成したトークン</a>に、対象のリポジトリの <b>Issues</b> 読み取り権限があることを確認します。</li>
   <li><b>今回のみ使用するトークン</b> に貼り付けて <b>Issue を取得</b> を押し、<b>未完了の Issue</b> を開きます。番号・題名・起票日時を新しい順に確認できます。題名を押すと GitHub で本文を読めます。</li>
 </ol>
 <h2 id="new">新着の見分け方</h2>
@@ -17,4 +38,10 @@
 <p class="callout"><b>新着が分かるのは 2 回目からです。</b> 初回は一覧を記録します。次に手動で取得すると、前回成功後に起票され、現在も開いている Issue に「新着」が付きます。表示は次の取得成功まで残ります。PR、コメントの追加、取得の間に閉じた Issue は対象外です。自動通知はありません。</p>
 <p>新着があると、画面上部にも「直近の取得で見つかった GitHub の新着 Issue」が表示されます。押すと GitHub 連携欄に移動します。失敗中・無効なリポジトリはこの合計に含めません。</p>
 <p>取得に失敗したら「最終成功」の日時を確認してください。前回の結果は残ります。トークンは操作ごとに入力し、ブラウザーにも保存しないでください。題名などの記録は Mac に残ります。<b>無効にする</b> で以後の取得を停止できます。トークン自体の失効は GitHub で行います。</p>
-<h2 id="other">SBOM と Dependabot アラートも確認する</h2><p><b>アクセスを確認</b> は Metadata、<b>SBOM を取得</b> は Contents、<b>アラートを取得</b> は Dependabot alerts の読み取り権限を使います。必要なものだけを追加し、各ボタンで取得します。<b>製品別の影響範囲</b> で端末の観測と見比べます。取得日時やリビジョンの違いに注意してください。</p>
+<h2 id="troubleshooting">取得できないとき</h2>
+<ul>
+  <li><b>一覧に出てこない</b>　トークンの有効期限、Resource owner、Repository access の選択を確認します。組織の承認が必要な場合は承認状況も確認してください。</li>
+  <li><b>一覧は取得できるのに Issue を読めない</b>　対象のトークンで Issues が Read-only になっているか確認します。操作ごとに入力欄は空になります。取得時にもう一度トークンを入力してください。</li>
+  <li><b>Issue が 0 件</b>　取得の成功日時とエラーの有無を確認します。閉じた Issue や PR は一覧に含まれません。</li>
+</ul>
+<h2 id="other">SBOM と Dependabot アラートも確認する</h2><p><a href="#permissions">必要な読み取り権限</a>を追加し、<b>SBOM を取得</b> または <b>アラートを取得</b> を押します。<b>製品別の影響範囲</b> で端末の観測と見比べます。取得日時やリビジョンの違いに注意してください。</p>

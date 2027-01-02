@@ -23,6 +23,7 @@ test('Pages ships only static public files and all internal references resolve',
     assert.equal(new Set(anchors).size,anchors.length,name)
     for(const [,element,link] of page.matchAll(/<(\w+)\b[^>]*?\s(?:src|href)="([^"]+)"/g)) {
       if(element==='a' && (link.startsWith('https://github.com/AkitoTsukahara/') ||
+          link==='https://github.com/settings/personal-access-tokens/new' ||
           link==='https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user' ||
           link.startsWith('https://docs.github.com/en/pages/'))) continue
       const url=new URL(link,'https://example.org/stacklens/'+name)
@@ -38,6 +39,18 @@ test('Pages ships only static public files and all internal references resolve',
     }
   }
 })
+test('token creation opens an external tab with no request context',()=>{
+  assert.ok(output.get('docs/github.html').includes('href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer"'))
+})
+
+test('GitHub guide maps each operation to its read-only permission',()=>{
+  const page=output.get('docs/github.html')
+  assert.ok(page.includes('Add permissions') && page.includes('Read-only'))
+  for(const [action,permission] of [['一覧を取得・アクセスを確認','Metadata'],['Issue を取得','Issues'],['SBOM を取得','Contents'],['アラートを取得','Dependabot alerts']]){
+    assert.ok(page.includes('scope="row">'+action+'</th><td>'+permission+'</td>'))
+  }
+})
+
 test('both policies are linked before installation and only load bundled resources', () => {
   const report = 'https://github.com/AkitoTsukahara/stacklens/security/advisories/new'
   const beforeInstall = output.get("docs/install.html").split('<pre><code>')[0]

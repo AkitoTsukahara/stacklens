@@ -43,6 +43,10 @@
 <section>
   <h2 id="github" tabindex="-1">{tr('GitHub · optional')}</h2>
   <p>{tr('Select a repository, then enter a fine-grained token for each read. Tokens are never saved. Disabling access keeps previous results.')}</p>
+  <p class="token-help">
+    <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">{tr('Create a token on GitHub')} <span aria-hidden="true">↗</span></a>
+    <small>{tr('Choose only the repositories you need. Use read-only Metadata to list them and read-only Issues to fetch issues.')}</small>
+  </p>
   {#if visible && repositories}<RepositoryPicker {repositories}/>{/if}
   <form onsubmit={e=>{e.preventDefault();change('enable',name)}}>
     <label>{tr('Repository')} <input required placeholder="owner/repository" bind:value={name} /></label>
@@ -133,7 +137,8 @@
   .issues strong {display:inline-block;padding:0 .5rem;border-radius:.35rem;background:#d7f4e8;color:#005747}
   .issues ul {list-style:none;padding:0}
   .issues li {padding:.5rem 0;border-top:1px solid #dce4ec}
-  .issues a {color:#005c56}
+  .issues a,.token-help a {color:#005c56}
+  .token-help { margin-block:1rem }
   .issues summary {cursor:pointer}
   article {margin-block:1rem}
   form small { flex-basis:100% }
