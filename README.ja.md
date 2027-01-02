@@ -2,7 +2,7 @@
 
 StackLensは、開発者が自分のMacと個人のGitHubリポジトリを見渡し、どのソフトウェアから更新するかを判断するためのローカル型セキュリティダッシュボードです。
 
-[コンセプトと Q&A](https://akitotsukahara.github.io/stacklens/) · [プライバシーポリシー](https://akitotsukahara.github.io/stacklens/privacy.html) · [セキュリティポリシー](https://akitotsukahara.github.io/stacklens/security.html) · [English](README.md) · [プロダクトの設計方針](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
+[使い方ガイド](https://akitotsukahara.github.io/stacklens/docs/) · [製品サイト](https://akitotsukahara.github.io/stacklens/) · [プライバシーポリシー](https://akitotsukahara.github.io/stacklens/privacy.html) · [セキュリティポリシー](https://akitotsukahara.github.io/stacklens/security.html) · [English](README.md) · [プロダクトの設計方針](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
 
 ブラウザーの言語が日本語なら、初回から日本語で表示します。画面上部の **日本語** または **English** で切り替えられます。選択はこのブラウザーに保存されます。保存を禁止している場合はページを開いている間だけ有効です。
 

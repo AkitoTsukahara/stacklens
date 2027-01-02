@@ -53,15 +53,10 @@ button { border:none; border-radius:8px }
 #check span { margin-left:10px; font-size:18px }
 #check:hover { background:#dbffa8 }
 .preview>small { display:block; margin-top:23px; line-height:1.7;font-family:inherit; color:#596b5f; text-align:center; font-size:12px }
-.band { background:#edf0e7; padding:84px 0 92px }
 h2 { margin-top:16px; font-size:clamp(30px,3vw,44px) }
-.columns { display:grid; grid-template-columns:repeat(3,1fr); gap:6%; margin-top:52px }
 article { border-top:1px solid #bbc9b9; padding-top:30px }
 article svg { width:54px; fill:none; stroke:#1e382a; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; margin-bottom:17px }
 h3 { font-size:23px }
-.split { display:grid; grid-template-columns:35% 1fr; gap:4%; padding:92px 0; border-bottom:1px solid var(--line) }
-.split>div { min-width:0 }
-.split a,.split b { color:#214b35; font-weight:600 }
 .terminal { margin:20px 0; border-radius:12px; background:var(--ink); padding:20px 22px; color:var(--acid); display:flex; flex-direction:column; align-items:flex-end }
 #copy { font-size:12px; padding:2px 10px; background:#384e41; color:white }
 pre { align-self:stretch; font-size:14px; margin:6px 0 0; white-space:pre-wrap }
@@ -83,8 +78,6 @@ footer .brand { font-size:21px }
   .lead>p:not(.eyebrow) { max-width:none }
   h1 { font-size:clamp(40px,8vw,65px) }
   header,nav { gap:20px }
-  .split,.columns { grid-template-columns:1fr; gap:36px }
-  .band,.split { padding:60px 0 }
   .columns { margin-top:36px }
 }
 @media(max-width:640px) {
@@ -115,11 +108,15 @@ footer .brand { font-size:21px }
   footer .brand { width:100% }
 }
 
-.showcase figure { margin:0; min-width:0; align-self:center }
-.showcase img { display:block; width:100%; height:auto; border-radius:14px; box-shadow:0 12px 40px #18241f14 }
-.showcase figcaption { color:var(--muted); font-size:14px; margin-top:16px }
 #install h3 { margin-top:32px }
 .downloads { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:12px }
 .downloads div { background:#edf0e7; padding:14px 18px; border-radius:10px }
 .downloads dt { font-weight:700 }
 .downloads dd { margin:0; font-size:14px }
+
+.quick { display:grid; grid-template-columns:repeat(3,1fr); gap:24px; padding:36px 0; border-block:1px solid var(--line) }
+.quick p { margin:4px 0 0; font-size:15px }
+@media(max-width:900px) {
+  .quick { grid-template-columns:1fr; gap:18px }
+  .actions { flex-wrap:wrap }
+}

@@ -2,7 +2,7 @@
 
 StackLens is a local-first security dashboard for developers. Its goal is to help you decide what to update first across your Mac and the personal GitHub repositories you choose to connect.
 
-[Website (Japanese)](https://akitotsukahara.github.io/stacklens/) · [Privacy policy (Japanese)](https://akitotsukahara.github.io/stacklens/privacy.html) · [Security policy](https://github.com/AkitoTsukahara/stacklens/security/policy) · [日本語](README.ja.md) · [Product design (Japanese)](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
+[User guide (Japanese)](https://akitotsukahara.github.io/stacklens/docs/) · [Website (Japanese)](https://akitotsukahara.github.io/stacklens/) · [Privacy policy (Japanese)](https://akitotsukahara.github.io/stacklens/privacy.html) · [Security policy](https://github.com/AkitoTsukahara/stacklens/security/policy) · [日本語](README.ja.md) · [Product design (Japanese)](https://github.com/AkitoTsukahara/stacklens/blob/main/docs/README.md)
 
 StackLens starts in Japanese for Japanese browsers and English otherwise. Select **日本語** or **English** in the header. The preference stays in this browser, or on the current page if storage is blocked.
 

@@ -14,16 +14,16 @@
 <body id="top">
 <header class="wrap">
   <a class="brand" href="#top"><img width="38" height="38" src="mark.svg" alt="">StackLens</a>
-  <nav aria-label="メイン"><a href="#concept">コンセプト</a><a href="#install">導入方法</a><a href="#faq">Q&amp;A</a><a href="privacy.html">プライバシー</a><a href="security.html">セキュリティ</a></nav>
+  <nav aria-label="メイン"><a href="docs/">使い方</a><a href="docs/faq.html">Q&amp;A</a><a href="privacy.html">プライバシー</a></nav>
   <a class="external" href="https://github.com/AkitoTsukahara/stacklens">GitHub <span aria-hidden="true">↗</span></a>
 </header>
 <main>
   <section class="hero wrap" aria-labelledby="intro">
     <div class="lead">
-      <p class="eyebrow"><i></i> LOCAL-FIRST &nbsp; / &nbsp; macOS</p>
+      <p class="eyebrow"><i></i> macOS 15・26 &nbsp; / &nbsp; <a href="https://github.com/AkitoTsukahara/stacklens/releases/latest">最新版 v{{version}}</a></p>
       <h1 id="intro">更新したのに、<br><em>まだ残ってる？</em></h1>
-      <p>手動で置いた Composer を更新しても、Homebrew 版は古いままかもしれません。StackLens は Mac にあるソフトウェアを導入先ごとに調べ、更新後に残った問題を見つけます。</p>
-      <div class="actions"><a class="button" href="#install">Mac に導入する <span aria-hidden="true">↓</span></a><a href="#dashboard">実画面を見る</a></div>
+      <p>StackLens は、Mac のソフトウェアとプロジェクトの依存パッケージを調べ、脆弱性が残る場所を見つけます。資産一覧は Mac の外に送りません。</p>
+      <div id="install" class="actions"><a class="button" href="docs/install.html">Mac に導入する <span aria-hidden="true">→</span></a><a href="docs/">使い方を見る</a></div>
     </div>
     <div class="preview">
       <div class="demo">
@@ -41,76 +41,11 @@
       <small>操作デモです。架空の判定を使い、実際の端末は変更しません。</small>
     </div>
   </section>
-  <section id="concept" class="band">
-    <div class="wrap">
-      <p class="eyebrow">01 &nbsp; / &nbsp; CONCEPT</p>
-      <h2>どれを更新し、何が残ったか。</h2>
-      <div class="columns">
-        <article>
-          <svg viewBox="0 0 60 50" aria-hidden="true"><path d="M6 14 30 3l24 11-24 11z" fill="#c3fa74"/><path d="M6 24l24 11 24-11M6 34l24 11 24-11"/></svg>
-          <h3>導入先を区別する</h3><p>同じ名前でも、別々に置いたファイルは個別に記録します。同じ実体へのリンクはまとめ、更新する場所を特定します。</p>
-        </article>
-        <article>
-          <svg viewBox="0 0 60 50" aria-hidden="true"><circle cx="24" cy="21" r="17" fill="#c3fa74"/><path d="m37 34 14 12M15 26l7-8 5 5 6-8"/></svg>
-          <h3>影響を調べる</h3><p>手動で同期した公開情報と Mac 内で照合します。ローカルの依存関係や、選んだ GitHub リポジトリへの影響も追えます。</p>
-        </article>
-        <article>
-          <svg viewBox="0 0 60 50" aria-hidden="true"><path d="M46 12a20 20 0 1 0 3 22M46 3v11H35"/><path d="m19 24 8 8 24-23" stroke="#317354" stroke-width="4"/></svg>
-          <h3>更新後に確かめる</h3><p>更新は自分で行い、もう一度スキャンします。修正版を確認できたものと、読み取りに失敗して確認できなかったものを分けます。</p>
-        </article>
-      </div>
-    </div>
-  </section>
-  <section class="wrap split showcase" id="dashboard">
-    <div>
-      <p class="eyebrow">02 &nbsp; / &nbsp; DASHBOARD</p>
-      <h2>ひとつの勧告、<br>ふたつの影響先。</h2>
-      <p>たとえば、ショップと管理画面が同じパッケージの別の版を使っていたら。深刻度「緊急」で絞り込み、「2 環境」を開くと、それぞれの版と記録元を確認できます。</p>
-      <p>「検出内容を見る」から、環境ごとに対応予定や理由を記録できます。更新後は再スキャンして、もう一方に問題が残っていないか確認します。</p>
-      <p><a href="dashboard-ja.png">画面を拡大する ↗</a></p>
-    </div>
-    <figure>
-      <a href="dashboard-ja.png"><img src="dashboard-ja.png" width="768" height="679" loading="lazy" alt="依存パッケージの脆弱性。緊急の勧告 1 件を開き、shop の 1.2.0 と admin の 1.1.0、開発元の修正版 2.0.0 を表示"></a>
-      <figcaption>v0.1.6 の日本語画面。プロジェクト、パッケージ、勧告はすべて架空です。</figcaption>
-    </figure>
-  </section>
-  <section class="wrap split" id="install">
-    <div><p class="eyebrow">03 &nbsp; / &nbsp; INSTALL</p><h2>Mac で始める</h2><p>macOS 15・26<br>Apple Silicon / Intel</p></div>
-    <div>
-      <p class="note policy-note">端末のスキャン結果は Mac 内に保存され、外部に送信されません。開発者による収集や二次利用もありません。導入前に<a href="privacy.html">プライバシーポリシー</a>と<a href="security.html">セキュリティポリシー</a>をご確認ください。</p>
-      <p class="note">Apple の Developer ID 署名・公証はありません。macOS が起動を拒否した場合は、保護機能を解除せず停止してください。</p>
-      <h3>Homebrew を使う</h3>
-      <p><a href="https://github.com/AkitoTsukahara/homebrew-stacklens">専用 Tap</a> の Formula を確認し、信頼できる場合にターミナルで実行します。古い Homebrew で trust コマンドがない場合のみ、2 行目を省きます。</p>
-      <div class="terminal"><button id="copy" hidden>コピー</button><pre><code>brew tap akitotsukahara/stacklens
-brew trust --formula akitotsukahara/stacklens/stacklens
-brew install --formula akitotsukahara/stacklens/stacklens</code></pre></div>
-      <p><code>stacklens</code> で起動し、ブラウザーで <code>http://127.0.0.1:8000/</code> を開きます。<b>この Mac をスキャン</b>（Scan this Mac） で棚卸しを始めます。終了はターミナルで <kbd>Ctrl+C</kbd>。</p>
-      <h3>アーカイブから導入する</h3>
-      <p>「この Mac について」のチップまたはプロセッサを確認し、<a href="https://github.com/AkitoTsukahara/stacklens/releases/latest">GitHub Releases の最新版</a>で対応するファイルと <code>SHA256SUMS</code> を選びます。</p>
-      <dl class="downloads">
-        <div><dt>Apple Silicon</dt><dd><code>…-macos-arm64.tar.gz</code></dd></div>
-        <div><dt>Intel</dt><dd><code>…-macos-x86_64.tar.gz</code></dd></div>
-      </dl>
-      <p><a href="https://github.com/AkitoTsukahara/stacklens/blob/main/README.ja.md">日本語ガイド</a>に沿って SHA-256 を照合し、フォルダ全体を展開して <code>./stacklens</code> で起動します。</p>
-      <h3>以前のバージョンから更新する</h3>
-      <p>終了して <code>~/Library/Application Support/StackLens</code> を丸ごとバックアップします。Homebrew では <code>brew update</code> の後に <code>brew upgrade stacklens</code> を実行します。直接導入した場合は新版を別のフォルダに展開してください。</p>
-      <p><a href="https://github.com/AkitoTsukahara/stacklens/releases">リリース履歴と更新時の注意 ↗</a></p>
-    </div>
-  </section>
-  <section id="faq" class="wrap split">
-    <div><p class="eyebrow">04 &nbsp; / &nbsp; QUESTIONS</p><h2>よくある質問</h2></div>
-    <div>
-      <details><summary>日本語で使えますか？</summary><p>v0.1.6 から、ブラウザーが日本語なら最初から日本語で表示します。画面上部の「日本語」または「English」で切り替えられます。選んだ言語はお使いのブラウザーに保存します。</p></details>
-      <details><summary>Mac 全体をスキャンしますか？</summary><p>端末スキャンは Homebrew の標準配置や PATH 上の Composer などを調べます。プロジェクトは登録したフォルダだけを別に調べます。<a href="privacy.html#scope">対象のファイルと外部通信の詳細</a>も確認できます。</p></details>
-      <details><summary>どんなソフトウェアを調べられますか？</summary><p>macOS、Homebrew の Formula、Composer 本体、Composer・npm のグローバルパッケージなどを棚卸しします。登録したプロジェクトの composer.lock、package-lock.json、mise・asdf・nvm の指定も読み取ります。</p></details>
-      <details><summary>インターネット接続は必要ですか？</summary><p>端末のスキャンと、保存済みの公開情報を使った照合はオフラインでできます。初めて公開情報を取得するときや更新するときは、オンラインで「公開データ」（Public data） から情報源ごとに同期します。端末の資産一覧は送信しません。</p></details>
-      <details><summary>データはどこに残りますか？</summary><p>Mac の <code>~/Library/Application Support/StackLens</code> に設定や履歴を保存します。SQLite は平文です。同じ端末の他のプロセスから画面にアクセスできるため、信頼できる個人の Mac で使用し、ポート転送は避けてください。書き出した SBOM を共有するときは非公開パッケージ名に注意してください。</p></details>
-      <details><summary>GitHub アカウントは必要ですか？</summary><p>ローカル機能はアカウント不要です。連携は初期状態で無効です。有効にした場合も、選択したリポジトリの SBOM や Dependabot アラートを手動で取得します。トークンは必要な読み取り権限だけを付け、取得時に入力します。</p></details>
-      <details><summary>StackLens 自体の脆弱性はどこに報告できますか？</summary><p>公開 Issue に詳細や機密情報を書かず、<a href="security.html#report">GitHub の非公開報告窓口と報告手順</a>をご確認ください。</p></details>
-      <details><summary>検出が 0 件なら安全ですか？</summary><p>確認できた範囲での結果です。未対応形式や読み取り失敗、古い公開情報で見落とすことがあります。確認できなかった項目と最終同期日時も確認してください。自動で更新コマンドを実行することはありません。</p></details>
-      <details><summary>更新やアンインストールはどうしますか？</summary><p>先に終了し、保存フォルダ全体をバックアップします。Homebrew 版は <code>brew update</code> の後に <code>brew upgrade stacklens</code>、削除は <code>brew uninstall stacklens</code> です。アーカイブ版は新しい場所に展開して起動します。どちらも本体の削除後に履歴は残ります。</p></details>
-    </div>
-  </section>
+  <div class="quick wrap" id="concept">
+    <div><b>01　調べる</b><p>Mac と選んだフォルダをスキャン。</p></div>
+    <div id="dashboard"><b>02　見つける</b><p>公開データと手元で照合し、影響先を確認。</p></div>
+    <div><b>03　確かめる</b><p>自分で更新し、再スキャンで結果を確認。</p></div>
+  </div>
 </main>
 <footer><div class="wrap"><a class="brand" href="#top"><img width="32" height="32" src="mark.svg" alt="">StackLens</a><a href="privacy.html">プライバシーポリシー</a><a href="security.html">セキュリティポリシー</a><a href="https://github.com/AkitoTsukahara/stacklens/issues">不具合・要望 ↗</a><a href="https://github.com/AkitoTsukahara/stacklens/blob/main/README.md">English ↗</a></div></footer>
 </body>

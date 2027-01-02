@@ -164,6 +164,7 @@ if (import.meta.main) {
     updateTap(ruby)
     verify(sha, true)
     console.log('Verified release and Homebrew tap', tag, sha)
+    console.log('Documentation deployment', gh('workflow', 'run', 'pages.yml', '--ref', 'main'))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

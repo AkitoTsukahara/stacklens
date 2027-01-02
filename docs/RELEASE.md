@@ -75,4 +75,6 @@ node scripts/release/ship.mjs --publish v0.1.6
 
 ## 製品サイト
 
-[GitHub Pages](https://akitotsukahara.github.io/stacklens/) は site/ 以下の静的ファイルのみを公開する。site/ または [Pages ワークフロー](../.github/workflows/pages.yml) の変更が main に入ると自動で反映される。node --test scripts/site.test.mjs と node --check site/demo.js で公開範囲・参照先・導入例を検査する。デモは架空データだけで動作し、利用者のローカルサーバーに接続しない。
+[GitHub Pages](https://akitotsukahara.github.io/stacklens/) は公開中の最新版だけを案内する。トップと画像は site/、ガイド本文は [docs/guide](guide/) に置く。[生成処理](../scripts/build-site.mjs) で共通の目次、前後のページ、ローカル検索、web/Cargo.toml の版を組み込む。本文に版を埋め込むには `{{version}}` を使う。プレビュー用の空ディレクトリを作り、`node scripts/build-site.mjs <出力先>` で生成する。検証には `node --test scripts/site.test.mjs` を使う。
+
+[Pages ワークフロー](../.github/workflows/pages.yml) が GitHub Releases の最新タグとマニフェストの一致を確認する。次版の準備中は現行サイトを維持する。配布検証後に ship.mjs が Pages を再実行する。再実行だけなら `gh workflow run pages.yml --ref main` を使う。公開後はトップと [使い方](https://akitotsukahara.github.io/stacklens/docs/) の版と導入例を確認する。
