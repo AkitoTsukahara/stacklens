@@ -12,28 +12,32 @@
   import RepositoryPicker from './RepositoryPicker.svelte'
   let { repositories, githubMessage, visible }: {visible:boolean, repositories:Repo[] | null, githubMessage:string | null} = $props()
   let name = $state('')
-  let busy = $state(false)
+  let changing = $state(false)
+  let syncing = $state(false)
+  const busy = $derived(changing || syncing)
   let limits = $state<Record<string,number>>({})
   let target = $state('')
-  function change(action:string,value:string,form?:HTMLFormElement) {
+  function change(action:string,value:string) {
     if (busy) return
-    const token = form?.querySelector('input')?.value
-    form?.reset()
-    busy = true
+    changing = true
     target = value
     router.post('/github',{action,value},{
-      headers:token ? {Authorization:'Bearer '+token} : {},
       preserveScroll:true, preserveState:true, preserveUrl:true,
       onSuccess:({props})=>{
         if (props.githubMessage) notify(describe(String(props.githubMessage)),props.githubFailed !== false)
         if (props.githubFailed===false && action==='enable') name=''
       },
-      onFinish:()=>{busy=false}
+      onFinish:()=>{changing=false}
     })
   }
 </script>
-{#snippet status(h: History<Package> | History<Alert>)}
-  {#if h.error}<p role="alert">{describe(h.error)} {tr('· Attempted')} {new Date((h.attempted ?? 0)*1000).toLocaleString(language.code)}</p>{/if}
+{#snippet status(h: History<Package> | History<Alert>, hint: string)}
+  {#if h.error}
+    <p role="alert">{describe(h.error)} {tr('· Attempted')} {new Date((h.attempted ?? 0)*1000).toLocaleString(language.code)}</p>
+    {#if ['Feature disabled.', 'Access denied. Check repository permissions and rate limits.', 'Unverified. Repository or feature unavailable, or access is restricted.'].includes(h.error)}
+      <p>{hint}</p>
+    {/if}
+  {/if}
   {#if h.success !== null}
     <small>{tr('Last success ·')} {new Date(h.success*1000).toLocaleString(language.code)} {tr('· Revision unknown')}</small>
   {:else}
@@ -42,16 +46,19 @@
 {/snippet}
 <section>
   <h2 id="github" tabindex="-1">{tr('GitHub · optional')}</h2>
-  <p>{tr('Select a repository, then enter a fine-grained token for each read. Tokens are never saved. Disabling access keeps previous results.')}</p>
+  <p>{tr('Enter a token once per sync. It is discarded on completion, cancellation or leaving this panel. Issue titles and results stay on this Mac.')}</p>
   <p class="token-help">
     <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">{tr('Create a token on GitHub')} <span aria-hidden="true">↗</span></a>
     <small>{tr('Choose only the repositories you need. Use read-only Metadata to list them and read-only Issues to fetch issues.')}</small>
   </p>
-  {#if visible && repositories}<RepositoryPicker {repositories}/>{/if}
-  <form onsubmit={e=>{e.preventDefault();change('enable',name)}}>
-    <label>{tr('Repository')} <input required placeholder="owner/repository" bind:value={name} /></label>
-    <button disabled={busy}>{tr('Select')}</button>
-  </form>
+  {#if visible && repositories}<RepositoryPicker {repositories} bind:busy={syncing}/>{/if}
+  <details>
+    <summary>{tr('Enter a repository manually')}</summary>
+    <form onsubmit={e=>{e.preventDefault();change('enable',name)}}>
+      <label>{tr('Repository')} <input required placeholder="owner/repository" bind:value={name} /></label>
+      <button disabled={busy}>{tr('Select')}</button>
+    </form>
+  </details>
   {#if githubMessage && !repositories?.some(r=>r.id===target)}<p role="status">{describe(githubMessage)}</p>{/if}
   {#if !repositories}<p role="alert">{tr('Could not read GitHub history.')}</p>{/if}
   {#each repositories ?? [] as repo}
@@ -62,17 +69,6 @@
       {#if githubMessage && target===repo.id}<p role="status">{describe(githubMessage)}</p>{/if}
       {#if repo.active}
         <button disabled={busy} onclick={()=>change('disable',repo.id)}>{tr('Disable')}</button>
-        <form autocomplete="off" onsubmit={e=>{
-          e.preventDefault()
-          change(e.submitter?.getAttribute('value') ?? 'verify',repo.id,e.currentTarget)
-        }}>
-          <label>{tr('One-time token')} <input type="password" autocomplete="off" required pattern="github_pat_[A-Za-z0-9_]+" maxlength="255" /></label>
-          <button disabled={busy} value="verify">{tr('Verify access')}</button>
-          <button disabled={busy} value="sbom">{tr('Fetch SBOM')}</button>
-          <button disabled={busy} value="alerts">{tr('Fetch alerts')}</button>
-          <button disabled={busy} value="issues">{tr('Fetch issues')}</button>
-          <small>{tr('Issue titles are saved on this Mac. Read-only Issues access is required. Updates are manual.')}</small>
-        </form>
       {:else}
         <small>{tr('Disabled')}</small>
         <button disabled={busy} onclick={()=>change('enable',repo.name)}>{tr('Select again')}</button>
@@ -111,7 +107,7 @@
       </details>
       <details>
         <summary>{tr('Dependency graph · SPDX SBOM')} {repo.sbom.rows ? '· ' + repo.sbom.rows.length : ''} {repo.sbom.error ? tr('· Sync failed') : ''}</summary>
-        {@render status(repo.sbom)}
+        {@render status(repo.sbom,tr('Check Dependency graph on GitHub and Contents read access for private repositories.'))}
         <ul>
           {#each repo.sbom.rows ?? [] as p}
             <li>{p.ecosystem} · {p.name} {p.version ?? tr('Unknown version')} <small>{p.key}</small></li>
@@ -120,7 +116,7 @@
       </details>
       <details>
         <summary>{tr('Dependabot alerts')} {repo.alerts.rows ? '· ' + repo.alerts.rows.length : ''} {repo.alerts.error ? tr('· Sync failed') : ''}</summary>
-        {@render status(repo.alerts)}
+        {@render status(repo.alerts,tr('Check Dependabot alerts in Settings → Advanced Security and grant the token read access to Dependabot alerts.'))}
         <ul>
           {#each repo.alerts.rows ?? [] as a}
             <li><a href={'https://github.com/'+repo.name+'/security/dependabot/'+a.number} target="_blank" rel="noreferrer">#{a.number} · {describe(a.state)}</a>
@@ -141,10 +137,11 @@
   .token-help { margin-block:1rem }
   .issues summary {cursor:pointer}
   article {margin-block:1rem}
-  form small { flex-basis:100% }
-  article > button { margin-inline-start:.5rem }
+  article > button { margin-inline-start:1rem; background:#edf5f3; color:#005c56 }
+  article > button:hover { background:#daeee8 }
   @media(max-width:36rem) {
     form button { flex:1 1 10rem }
   }
-  form {margin-top:.5rem}
+  form {margin-top:1rem;display:flex;flex-wrap:wrap;gap:1rem;align-items:end}
+  form input {box-sizing:border-box;width:100%;display:block;padding:.5rem;margin-top:.5rem;font:inherit}
 </style>

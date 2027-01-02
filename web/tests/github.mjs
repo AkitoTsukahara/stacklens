@@ -13,6 +13,14 @@ export async function checkGitHub({post,dashboard,send,file,db,logs}){
   const missing=await list('1')
   assert.equal(missing.headers['cache-control'],'no-store')
   assert.match(JSON.parse(missing.body).error,/token/)
+  const sync=(action,value,headers={})=>post({'content-type':'application/json',authorization:'Bearer '+token,...headers},'/github/sync',JSON.stringify({action,value}))
+  for(const headers of [{host:'other'},{origin:'https://other.test'},{'x-xsrf-token':'bad'}]){
+    assert.equal((await sync('issues','1',headers)).status,403)
+  }
+  assert.equal((await sync('verify','1')).status,422)
+  assert.equal((await sync('issues','-1')).status,422)
+  assert.match(JSON.parse((await sync('issues','1')).body).error,/active repository/)
+  assert.equal(JSON.parse((await sync('alerts','1',{authorization:''})).body).stop,true)
   await request('select_many',JSON.stringify(['demo/would-save','../bad']))
   assert.deepEqual((await dashboard()).repositories,[])
   for (const headers of [{host:'other'}, {origin:'https://other.test'}, {'x-xsrf-token':'bad'}]) {

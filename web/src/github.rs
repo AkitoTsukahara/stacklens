@@ -30,6 +30,20 @@ struct ListInput {
     page: String,
 }
 
+fn bearer(request: &Request) -> String {
+    request
+        .header("authorization")
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn response(payload: Value) -> laravel::http::Response {
+    laravel::http::Response::new(payload.to_string())
+        .with_header("content-type", "application/json")
+        .with_header("x-content-type-options", "nosniff")
+}
+
 pub async fn repositories(request: Request) -> laravel::Result<laravel::http::Response> {
     let input = request.parse::<ListInput>()?;
     let number = input
@@ -38,33 +52,77 @@ pub async fn repositories(request: Request) -> laravel::Result<laravel::http::Re
         .ok()
         .filter(|n| n.to_string() == input.page && (1..=1000).contains(n))
         .ok_or_else(|| laravel::abort(422))?;
-    let token = request
-        .header("authorization")
-        .and_then(|s| s.strip_prefix("Bearer "))
-        .unwrap_or_default()
-        .to_owned();
+    let token = bearer(&request);
     let result =
         tokio::task::spawn_blocking(move || github::candidates(&GitHub::new(token)?, number))
             .await
             .map_err(|_| laravel::abort(500))?;
     let payload = match result {
         Ok(page) => {
-            json!({"names":page.names.iter().map(Slug::name).collect::<Vec<_>>(),"more":page.more})
+            let rows = page
+                .rows
+                .into_iter()
+                .map(|r| {
+                    json!({
+                        "name": r.slug.name(),
+                        "private": r.private,
+                        "archived": r.archived,
+                        "hasIssues": r.has_issues
+                    })
+                })
+                .collect::<Vec<_>>();
+            json!({"rows":rows,"more":page.more})
         }
         Err(e) => json!({"error":message(e)}),
     };
-    Ok(laravel::http::Response::new(payload.to_string())
-        .with_header("content-type", "application/json")
-        .with_header("x-content-type-options", "nosniff"))
+    Ok(response(payload))
 }
+// Respond with a short result per operation. Refresh the dashboard once after
+// the batch, without placing credentials or transient candidates in Inertia.
+pub async fn sync(request: Request) -> laravel::Result<laravel::http::Response> {
+    let Input { action, value } = request.parse::<Input>()?;
+    let source = match action.as_str() {
+        "issues" => Source::Issues,
+        "sbom" => Source::Sbom,
+        "alerts" => Source::Alerts,
+        _ => return Err(laravel::abort(422)),
+    };
+    let id = value
+        .parse::<i64>()
+        .ok()
+        .filter(|n| *n > 0 && n.to_string() == value)
+        .ok_or_else(|| laravel::abort(422))?;
+    let token = bearer(&request);
+    let path = database_path();
+    let result = tokio::task::spawn_blocking(move || -> github::Result<()> {
+        let client = GitHub::new(token)?;
+        let path = path?;
+        let read = SqliteLog::open_read_only(&path)?.ok_or(Failure::Inactive)?;
+        github::selected(&read, id)?;
+        drop(read);
+        data::sync(
+            &mut SqliteLog::open(&path)?,
+            &client,
+            id,
+            source,
+            crate::now()?,
+        )
+    })
+    .await
+    .map_err(|_| laravel::abort(500))?;
+    let stop = matches!(
+        result,
+        Err(Failure::Storage | Failure::Authentication | Failure::Transport)
+    );
+    Ok(response(
+        json!({"error":result.err().map(message),"stop":stop}),
+    ))
+}
+
 pub async fn update(request: Request) -> laravel::Result<Redirect> {
     let Input { action, value } = request.parse::<Input>()?;
     let path = database_path();
-    let token = request
-        .header("authorization")
-        .and_then(|s| s.strip_prefix("Bearer "))
-        .unwrap_or_default()
-        .to_owned();
+    let token = bearer(&request);
     let result = tokio::task::spawn_blocking(move || -> github::Result<&'static str> {
         let id = || {
             value
@@ -83,7 +141,7 @@ pub async fn update(request: Request) -> laravel::Result<Redirect> {
                 let names =
                     serde_json::from_str::<Vec<String>>(&value).map_err(|_| Failure::Invalid)?;
                 github::select_many(&mut SqliteLog::open(&path?)?, &names)?;
-                Ok("Selected repositories saved. Fetch issues separately.")
+                Ok("Selected repositories saved.")
             }
             "disable" => {
                 let id = id()?;
