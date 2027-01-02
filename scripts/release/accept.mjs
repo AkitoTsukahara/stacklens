@@ -62,6 +62,7 @@ async function start(directory, source=archive){
   mkdirSync(install)
   execFileSync('/usr/bin/tar',['-xzf',source,'-C',install])
   const app=join(install,basename(source,'.tar.gz'),'stacklens')
+  if(source===archive) assert.match(readFileSync(join(install,basename(source,'.tar.gz'),'LICENSE'),'utf8'), /^MIT License\n\nCopyright \(c\) 2027 AkitoTsukahara\n/)
   const env={HOME:home,PATH:'/usr/bin:/bin:/usr/sbin:/sbin',STACKLENS_COMPOSER_PATHS:phar,
     APP_DEBUG:'true',SERVER_HOST:'0.0.0.0',SERVER_PORT:'9876',DATABASE_URL:'sqlite://wrong.sqlite'}
   cookies.clear()

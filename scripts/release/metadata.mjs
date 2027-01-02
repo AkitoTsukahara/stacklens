@@ -38,6 +38,7 @@ export function formula(checksums, v = version) {
   desc "Local software inventory and vulnerability dashboard for developers"
   homepage "https://github.com/${repository}"
   version "${v}"
+  license "MIT"
 
   if Hardware::CPU.arm?
     ${download('arm64')}
