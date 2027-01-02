@@ -16,7 +16,7 @@ function fixture() {
   return {
     projects: [], repositories: [], groups: [], attemptedAt: 1, observedAt: 1, status: 'observed',
     composer: { copies: [], gaps: [] },
-    checks: { sources, packages: [], impact: {products: []}, priorities: [], composer: [],
+    checks: { sources, overview:[], packages: [], impact: {products: []}, priorities: [], composer: [],
       runtimes: [], decisions: [], rechecks: [], checkedAt: 100, versions: {} },
     comparison: { state: 'compared', scans: [{id:'2',at:2},{id:'1',at:1}],
       before:'1', after:'2', changes:[], warnings:[] },
@@ -509,4 +509,45 @@ test('package evidence keeps CVEs separate, including missing data and stale sou
   assert.match(text,/Critical.*CVSS v3 9.8.*Upstream fix 2.0.0/s)
   assert.match(text,/0001.*1.230%.*Not listed.*0002.*EPSS · Unknown.*confirmed.*2025-12-31/s)
   assert.match(text,/Stale feed.*Last sync failed/)
+})
+
+function overviewFixture(){
+  const props={...fixture(),attemptedAt:null,observedAt:null,status:'empty',comparison:null}
+  const one=dependency('/demo/shop'), two={...dependency('/demo/admin'),version:'1.1.0'}
+  const other={...dependency('/demo/other',{id:'GHSA-demo-2222-3333',severity:'Unknown',cvss:null,evidence:[],fixed:null}),name:'@demo/other'}
+  const unchecked={...one,hits:[],risks:[],name:'unverified',complete:false,reason:'notSynced',source:'packagist'}
+  props.checks.packages=[one,two,other,unchecked,{...one,inactive:true}]
+  props.checks.overview=[{source:'npm',name:one.name,rows:[0,1],severity:'Critical',id:one.hits[0],environments:2,exploited:true},
+    {source:'npm',name:other.name,rows:[2],severity:'Unknown',id:other.hits[0],environments:1,exploited:false}]
+  props.checks.priorities=[{source:'npm',name:two.name,kind:'Security fix',path:two.scope,package:1,advisory:two.hits[0]}]
+  return props
+}
+test('project-only overview keeps scope, severity and exact target across keyboard navigation',async t=>{
+  const page=await dashboard(t,overviewFixture())
+  await page.setViewportSize({width:390,height:710})
+  const card=page.locator('section[aria-labelledby=dependencies]')
+  await card.getByText('2 advisories across 4 package entries').waitFor()
+  await card.getByRole('button',{name:'Critical 1'}).click()
+  assert.equal(await card.locator('summary').count(),1)
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  await card.locator('summary').press('Enter')
+  const inspect=card.getByText('Inspect finding').last()
+  await inspect.press('Enter')
+  const target=page.locator('#dependency-detail')
+  await focused(target)
+  assert.match(await target.locator('..').innerText(),/1.1.0.*admin/s)
+  await page.getByText('Back to list').press('Enter')
+  await focused(inspect)
+  await card.getByRole('button',{name:'Unknown 1'}).click()
+  await card.getByText('@demo/other').waitFor()
+  const review=page.getByText('Review details')
+  await review.press('Enter')
+  await focused(target)
+  assert.match(await target.locator('..').innerText(),/admin/)
+  await page.getByText('Back to list').press('Enter')
+  await focused(review)
+  await card.getByText('1 unverified or incomplete entry').click()
+  await focused(page.locator('#packages'))
+  await page.getByText('Showing 1–1 of 1').waitFor()
+  assert.equal(page.url(),origin+'/')
 })

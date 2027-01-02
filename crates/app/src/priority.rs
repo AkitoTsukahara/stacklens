@@ -8,6 +8,7 @@ use crate::{
 pub use stacklens_domain::priority::{Context, Kind, Reason};
 
 pub struct Task {
+    pub package: Option<usize>,
     pub kind: Kind,
     pub name: String,
     pub path: String,
@@ -30,9 +31,9 @@ pub fn tasks(
     copies: &[CopyCheck<'_>],
     sources: Sources<'_>,
     runtimes: &[RuntimeCheck<'_>],
+    mut tasks: Vec<Task>,
     os: Option<&Update<'_>>,
 ) -> Vec<Task> {
-    let mut tasks = vec![];
     for copy in copies {
         for f in &copy.assessment.findings {
             if f.impact == Impact::Backported {
@@ -43,6 +44,7 @@ pub fn tasks(
                 .iter()
                 .any(|e| e.listed_on.is_some());
             tasks.push(Task {
+                package: None,
                 name: "Composer".into(),
                 path: copy.path.into(),
                 source: "composer",
@@ -59,6 +61,7 @@ pub fn tasks(
     }
     for r in runtimes.iter().filter(|r| r.phase == Phase::Ended) {
         tasks.push(Task {
+            package: None,
             name: format!("{} {}", r.name, r.version.unwrap_or_default()),
             path: r.path.into(),
             source: r.source,
@@ -69,6 +72,7 @@ pub fn tasks(
     if let Some(os) = os {
         for release in [os.same_series, os.migration].into_iter().flatten() {
             tasks.push(Task {
+                package: None,
                 name: format!("macOS {}", release.label),
                 path: String::new(),
                 source: "macos",
@@ -85,6 +89,7 @@ pub fn tasks(
 fn ties_are_independent_of_scan_order() {
     let mut items = ["/b", "/a"].map(|path| Task {
         path: path.into(),
+        package: None,
         name: "PHP".into(),
         kind: Kind::EndOfLife,
         source: "php",

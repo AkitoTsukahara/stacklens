@@ -37,6 +37,16 @@
   let offset = $state(0)
   const start = $derived(Math.min(offset, Math.max(0, Math.floor((visible.length-1)/size)*size)))
   let results = $state<HTMLDivElement>()
+  export async function showIncomplete() {
+    history=false
+    filter=''
+    mode='incomplete'
+    offset=0
+    await tick()
+    const heading=document.getElementById('packages')
+    heading?.focus({preventScroll:true})
+    heading?.scrollIntoView()
+  }
   async function move(step: number) {
     offset = start + step*size
     await tick()

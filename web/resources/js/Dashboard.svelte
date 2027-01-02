@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
+  import DependencyOverview, {type Group} from './DependencyOverview.svelte'
+  import PackageRisk from './PackageRisk.svelte'
   import Packages, {type PackageCheck} from './Packages.svelte'
   import GitHub, {type Repo} from './GitHub.svelte'
   import ImpactView, {type Impact} from './Impact.svelte'
@@ -40,10 +42,12 @@
   type Checks = {
     impact: Impact
     packages: PackageCheck[] | null
+    overview: Group[]
     os: { incomplete: boolean, reason: string, sameSeries: Release | null, migration: Release | null } | null
     epssDate: string | null
     kevDate: string | null
     priorities: {
+      package: number | null,
       name: string, path: string, kind: string, reason: string, source: string,
       severity: string | null, advisory: string | null
     }[]
@@ -117,6 +121,29 @@
   const latestProject = $derived(projects?.reduce<number | null>((latest,p) =>
     p.latest && (latest === null || latest < p.latest.at) ? p.latest.at : latest, null) ?? null)
 
+  let packageList = $state<Packages>()
+  const lockGaps = $derived(!projects || projects.some(p=>p.active && p.latest?.locks.some(l=>l.incomplete)))
+  const incompletePackages = $derived(!checks?.packages || checks.packages.some(p=>!p.inactive && !p.complete))
+  const showReview = $derived(checks && (attemptedAt !== null || checks.priorities.length > 0))
+  let selected = $state.raw<{row:number, advisory:string, snapshot:Checks, button:HTMLButtonElement} | null>(null)
+  const chosen = $derived(selected && selected.snapshot===checks ? checks?.packages?.[selected.row] : null)
+  const finding = $derived(chosen?.risks.find(r=>r.id===selected?.advisory))
+  async function inspect(row:number,advisory:string,button:HTMLButtonElement) {
+    if (!checks) return
+    selected={row,advisory,button,snapshot:checks}
+    await tick()
+    reveal('dependency-detail')
+  }
+  async function backToList(){
+    const button=selected?.button
+    selected=null
+    await tick()
+    if (!button?.isConnected) return reveal('dependencies')
+    const details=button.closest('details')
+    if(details) details.open=true
+    button.focus({preventScroll:true})
+    button.scrollIntoView({block:'center'})
+  }
   const missingSources = $derived.by(() => {
     const relevant = new Set<string>(checks?.runtimes.map(r => r.source))
     if (observedAt !== null) relevant.add('macos')
@@ -125,6 +152,7 @@
       (s.syncedAt === null || s.stale || s.error)) ?? []
   })
   const gaps = $derived([
+    ...(lockGaps || incompletePackages ? [['packages','Package coverage']] : []),
     ...((status !== 'observed' || checks?.os?.incomplete) ? [['os','macOS release']] : []),
     ...(composer?.gaps.length || checkedCopies.some(c => !c.check || !['Affected','Checked · no matches'].includes(c.check.status))
       ? [['composer','Composer checks']] : []),
@@ -249,7 +277,9 @@
     <small>{item.reason}{item.severity ? ' · ' + item.severity : ''} · {@render sourceLink(item.source, 'Source')}
       {#if item.advisory} · {@render sourceLink('kev', 'KEV')}{/if}
     </small>
-    {#if detail}
+    {#if item.package != null && item.advisory}
+      <button class="review" type="button" onclick={e=>inspect(item.package!,item.advisory!,e.currentTarget)}>Review details</button>
+    {:else if detail}
       <button class="review" type="button" onclick={e => review(detail, e.currentTarget)}>Review details</button>
     {:else}
       <small>Details unavailable for this scan.</small>
@@ -266,7 +296,8 @@
   <nav aria-label="Dashboard sections">
     <select aria-label="Jump to section" bind:this={destination}>
       <option value="top">Local inventory</option>
-      {#if checks && attemptedAt !== null}<option value="review">What to review first</option>{/if}
+      {#if checks}<option value="dependencies">Dependency vulnerabilities</option>{/if}
+      {#if showReview}<option value="review">What to review first</option>{/if}
       <option value="os">Operating system</option>
       {#if checks}<option value="impact">Impact by product</option>{/if}
       <option value="projects">Local projects</option>
@@ -335,7 +366,21 @@
     <p role="alert">The scan could not be saved. Check access to the local database and try again.</p>
   {/if}
   <div aria-live="polite">
-    {#if checks && attemptedAt !== null}
+    {#if checks}
+      <DependencyOverview groups={checks.overview ?? []} packages={checks.packages} context={checks}
+        {inspect} {lockGaps} incomplete={()=>packageList?.showIncomplete()} />
+    {/if}
+    {#if selected && chosen && finding && checks}
+      <section class="selected">
+        <h2 id="dependency-detail" tabindex="-1">{chosen.name} {chosen.version}</h2>
+        <code>{chosen.scope} · {chosen.position}</code>
+        <p>{finding.id} · {@render sourceLink(chosen.source,'Source and last sync')}</p>
+        <PackageRisk risk={finding} context={checks}/>
+        {#if chosen.reason}<p class="warning">Additional ranges could not be evaluated.</p>{/if}
+        <button onclick={backToList}>Back to list</button>
+      </section>
+    {/if}
+    {#if checks && showReview}
       <section>
         <h2 id="review" tabindex="-1">What to review first</h2>
         <small>Known exploitation first, then end of life, other security fixes and routine updates.
@@ -412,7 +457,7 @@
       {#if checks}<ImpactView impact={checks.impact} />{/if}
       <Projects {projects} {projectError} />
       <GitHub {repositories} {githubMessage} />
-      {#if checks}<Packages context={checks} {projects} packages={checks.packages} />{/if}
+      {#if checks}<Packages bind:this={packageList} context={checks} {projects} packages={checks.packages} />{/if}
     </div>
     {#if syncFailed}
       <p role="alert">Could not save the sync attempt. Check database access.</p>
@@ -703,6 +748,7 @@
   li::marker { color: #006859; font-weight: 700; }
   li small, .projects :global(li small) { display: block; }
   .source { justify-content: space-between; }
+  .selected {overflow-wrap:anywhere;border-left:4px solid #006859}
   .warning { color: #913909; }
   .title { justify-content: space-between; margin: 1.6rem 0 .5rem; gap: 1rem; }
   .notes { white-space: pre-wrap; }
