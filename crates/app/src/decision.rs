@@ -30,6 +30,7 @@ pub enum Error {
 
 pub trait Decisions {
     /// Append only if the scan and public data generation are still current.
+    /// An exact replay of the latest decision for this observation is a successful no-op.
     fn append_decision(&mut self, event: &Entry) -> Result<(), Error>;
     /// Newest first. Reading an older database must not initialize tables.
     fn decisions(&self) -> Result<Vec<Entry>, Error>;

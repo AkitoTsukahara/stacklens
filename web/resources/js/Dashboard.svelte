@@ -5,7 +5,7 @@
   import ImpactView, {type Impact} from './Impact.svelte'
   import Projects, { type Project } from './Projects.svelte'
   import Rechecks, { type Recheck } from './Rechecks.svelte'
-  import Decision, { labels, type Entry } from './Decision.svelte'
+  import Decision, { labels, type Entry, type Draft } from './Decision.svelte'
   import { router } from '@inertiajs/svelte'
 
   type Copy = {
@@ -124,6 +124,13 @@
     target.scrollIntoView()
   }
 
+  let drafts = $state<{draft: Draft, message: string}[]>([])
+  async function recover(draft: Draft, message: string) {
+    drafts = [{draft, message}, ...drafts]
+    await tick()
+    reveal('unsaved')
+  }
+
   let destination: HTMLSelectElement
 
   onMount(() => {
@@ -166,10 +173,27 @@
   {#if feeds.get(id)?.error}<span class="warning"> · {feeds.get(id)?.error}</span>{/if}
 {/snippet}
 
+{#snippet decisionSummary(entry: Entry | undefined)}
+  {#if entry}
+    <small>Last decision · {labels[entry.status]} · Scan #{entry.scan}
+      {#if entry.review}<span class={{warning: entry.due}}> · {entry.due ? 'Review due' : 'Review'} {entry.review} UTC</span>{/if}
+    </small>
+  {:else}
+    <small>No decision recorded</small>
+  {/if}
+{/snippet}
+
 {#snippet priority(item: Checks['priorities'][number], detail: string | null)}
   <li>
     <strong>{item.kind}</strong> · {item.name} {item.advisory ?? ''}
     {#if item.path}<code>{item.path}</code>{/if}
+    {#if item.source === 'composer' && item.advisory}
+      {#if checks?.decisions === null}
+        <small class="warning">Decision history unavailable</small>
+      {:else}
+        {@render decisionSummary(checks?.decisions?.find(d => d.path === item.path && d.advisory === item.advisory))}
+      {/if}
+    {/if}
     <small>{item.reason}{item.severity ? ' · ' + item.severity : ''} · {@render sourceLink(item.source, 'Source')}
       {#if item.advisory} · {@render sourceLink('kev', 'KEV')}{/if}
     </small>
@@ -234,6 +258,22 @@
     <a href="/security.html" hreflang="ja" target="_blank" rel="noopener noreferrer">Security policy</a>
     <small>Offline · <span lang="ja">日本語</span></small>
   </div>
+  {#if drafts.length}
+    <section>
+      <h2 id="unsaved" tabindex="-1">Unsaved decisions</h2>
+      <small>Copy any notes you need before leaving this page. Review the current finding before entering a new decision.</small>
+      {#each drafts as {draft, message}, i}
+        <article>
+          <p role="alert">{message}</p>
+          <strong>{labels[draft.status]}</strong> · {draft.advisory} · Scan #{draft.scan} · Generation {draft.generation}
+          <code>{draft.path}</code>
+          <p class="notes">{draft.reason}</p>
+          {#if draft.review}<p>Review {draft.review} UTC</p>{/if}
+          <button type="button" onclick={() => drafts.splice(i,1)}>Dismiss draft</button>
+        </article>
+      {/each}
+    </section>
+  {/if}
   {#if saveFailed}
     <p role="alert">The scan could not be saved. Check access to the local database and try again.</p>
   {/if}
@@ -364,7 +404,7 @@
                     {/each}
                     {#if checks?.decisions && check.generation}
                       {#key check.scan + '-' + check.generation}
-                        <Decision scan={check.scan} generation={check.generation} path={copy.path} advisory={f.id}
+                        <Decision onRejected={recover} scan={check.scan} generation={check.generation} path={copy.path} advisory={f.id}
                           latest={checks.decisions.find(d => d.path === copy.path && d.advisory === f.id)} />
                       {/key}
                     {/if}
@@ -593,6 +633,7 @@
   .source { justify-content: space-between; }
   .warning { color: #913909; }
   .title { justify-content: space-between; margin: 1.6rem 0 .5rem; gap: 1rem; }
+  .notes { white-space: pre-wrap; }
   .privacy { color: #405564; }
   .policies { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1rem; margin: .45rem 0 1.4rem; color: #006859; font-size: .9rem; }
   .policies a { text-underline-offset: .2em; }

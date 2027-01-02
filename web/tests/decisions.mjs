@@ -11,6 +11,7 @@ export async function checkDecisions({ post, dashboard, db, stop, start, hit, ad
   for (const bad of [{status:'invalid'}, {status:'accepted'}, {status:'accepted',reason:'  ',review:'2099-01-01'},
       {status:'accepted',review:'2000-02-02'}, {path:'/wrong'}, {advisory:'GHSA-other'}, {generation:'1'}, {scan:'3'}]) {
     const result = await decide(bad)
+    assert.equal(result.decisionFailed,true)
     assert.deepEqual(result.checks.decisions, [])
     assert.doesNotMatch(result.decisionMessage, /Decision saved/)
   }
@@ -21,6 +22,9 @@ export async function checkDecisions({ post, dashboard, db, stop, start, hit, ad
   for (const status of statuses) {
     const result = await decide({status,review:status==='accepted'?'2099-01-01':null})
     assert.match(result.decisionMessage, /Decision saved/)
+    assert.equal(result.decisionFailed,false)
+    const replay = await decide({status,review:status==='accepted'?'2099-01-01':null})
+    assert.deepEqual(replay.checks.decisions,result.checks.decisions)
   }
   await stop()
   await start()
@@ -29,9 +33,18 @@ export async function checkDecisions({ post, dashboard, db, stop, start, hit, ad
   assert.ok(history.decisions.every(d=>d.path===hit.path && d.reason==='fixture'))
   assert.equal(history.composer[0].findings[0].id,advisory.id)
   assert.equal(history.composer[1].status,'Affected')
+  for (const [reason,review] of [['first','2099-01-01'],['edited','2099-01-01'],['edited','2099-01-02']]) {
+    const result = await decide({status:'accepted',reason,review})
+    assert.equal(result.checks.decisions[0].reason,reason)
+    assert.equal(result.checks.decisions[0].review,review)
+  }
+  const reopened = await decide({status:'open'})
+  assert.equal(reopened.checks.decisions[0].status,'open')
+  const closed = await decide({status:'done'})
+  assert.equal(closed.checks.decisions.length,11)
   db.exec("CREATE TRIGGER reject_decision BEFORE INSERT ON decisions BEGIN SELECT RAISE(ABORT,'full'); END")
   const refused = await decide({})
-  assert.equal(refused.checks.decisions.length,6)
+  assert.deepEqual(refused.checks.decisions,closed.checks.decisions)
   assert.match(refused.decisionMessage,/Could not save/)
   db.exec(`INSERT INTO composer_editions SELECT generation,payload FROM catalogs WHERE id='composer';
     INSERT INTO composer_points VALUES(5,2);
