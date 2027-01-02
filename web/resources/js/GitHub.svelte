@@ -10,7 +10,7 @@
   import { notify } from './Notice.svelte'
   import { router } from '@inertiajs/svelte'
   import RegistryVersions from './RegistryVersions.svelte'
-  import GitHubFindings, { type Review } from './GitHubFindings.svelte'
+  import GitHubFindings, {hasChecks,  type Review } from './GitHubFindings.svelte'
   import RepositoryPicker from './RepositoryPicker.svelte'
   let { repositories, reviews, registryAllowed, githubMessage, visible }: {registryAllowed:boolean,reviews:Record<string,Review>,visible:boolean, repositories:Repo[] | null, githubMessage:string | null} = $props()
   const ordered = $derived([...(repositories ?? [])].sort((a,b)=>Number(b.active)-Number(a.active)))
@@ -53,11 +53,6 @@
 {/snippet}
 <section>
   <h2 id="github" tabindex="-1">{tr('GitHub · optional')}</h2>
-  <p>{tr('Enter a token once per sync. It is discarded on completion, cancellation or leaving this panel. Issue titles and results stay on this Mac.')}</p>
-  <p class="token-help">
-    <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">{tr('Create a token on GitHub')} <span aria-hidden="true">↗</span></a>
-    <small>{tr('Choose only the repositories you need. Use read-only Metadata to list them and read-only Issues to fetch issues.')}</small>
-  </p>
   {#if visible && repositories}
     <fieldset disabled={lookingUp||changing}><RepositoryPicker {repositories} bind:busy={syncing}/></fieldset>
     {#if repositories.some(r=>r.active)}
@@ -82,6 +77,9 @@
       <div class="repo-actions">
         <strong>{repo.name}</strong>
         {#if !repo.active}<small>{tr('Disabled')}</small>{/if}
+        <details class="management">
+          <summary>{tr('Manage')}</summary>
+          <div class="controls">
         {#if confirming===repo.id}
           <p>{tr('Remove this repository from the list and stop syncing? GitHub is unchanged. Local history will be available if you add it again.')}</p>
           <button disabled={busy} onclick={()=>confirming=''}>{tr('Cancel')}</button>
@@ -94,9 +92,17 @@
           {/if}
           <button class="remove" disabled={busy} onclick={()=>confirming=repo.id}>{tr('Remove from list')}</button>
         {/if}
+          </div>
+        </details>
       </div>
       {#if githubMessage && target===repo.id}<p role="status">{describe(githubMessage)}</p>{/if}
-      {#if repo.active}<GitHubFindings {repo} review={reviews[repo.id]} />{/if}
+      {#if repo.active}
+        {#if repo.issues.success!==null && !repo.issues.error}
+          <small>{tr('Issue sync succeeded')} · {new Date(repo.issues.success*1000).toLocaleString(language.code)}</small>
+        {/if}
+        {#if !hasChecks(repo)}<small>{tr('Not checked for dependencies')}</small>{/if}
+        <GitHubFindings {repo} review={reviews[repo.id]} />
+      {/if}
       <details class="issues" open={target===repo.id && !!repo.issues.error}>
         <summary>
           {tr('Open issues')} · {repo.issues.rows?.length ?? tr('Not fetched')}
@@ -130,7 +136,7 @@
         {/if}
       </details>
       <details>
-        <summary>{tr('Dependency graph · SPDX SBOM')} {repo.sbom.rows ? '· ' + repo.sbom.rows.length : ''} {repo.sbom.error ? tr('· Sync failed') : ''}</summary>
+        <summary>{tr('Packages detected by GitHub')} {'· ' + (repo.sbom.rows?.length ?? tr('Not fetched'))} {repo.sbom.error ? tr('· Sync failed') : ''}</summary>
         {@render status(repo.sbom,tr('Check Dependency graph on GitHub and Contents read access for private repositories.'))}
         <ul>
           {#each repo.sbom.rows ?? [] as p}
@@ -139,7 +145,7 @@
         </ul>
       </details>
       <details>
-        <summary>{tr('Dependabot alerts')} {repo.alerts.rows ? '· ' + repo.alerts.rows.length : ''} {repo.alerts.error ? tr('· Sync failed') : ''}</summary>
+        <summary>{tr('Dependabot alerts')} {'· ' + (repo.alerts.rows?.length ?? tr('Not fetched'))} {repo.alerts.error ? tr('· Sync failed') : ''}</summary>
         {@render status(repo.alerts,tr('Check Dependabot alerts in Settings → Advanced Security and grant the token read access to Dependabot alerts.'))}
         <ul>
           {#each repo.alerts.rows ?? [] as a}
@@ -158,8 +164,9 @@
   .issues strong {display:inline-block;padding:0 .5rem;border-radius:.35rem;background:#d7f4e8;color:#005747}
   .issues ul {list-style:none;padding:0}
   .issues li {padding:.5rem 0;border-top:1px solid #dce4ec}
-  .issues a,.token-help a {color:#005c56}
-  .token-help { margin-block:1rem }
+  .issues a {color:#005c56}
+  .repo-actions details.management {margin:0 0 0 auto}
+  .controls {display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-top:1rem}
   .issues summary {cursor:pointer}
   article {margin-block:1rem}
   .repo-actions { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; margin-block:1rem }

@@ -1066,7 +1066,7 @@
   <div data-panel="export" hidden={panel!=='export'}>
     {#if comparison && comparison.state !== 'unreadable'}
       <section>
-        <h2 id="export" tabindex="-1">{tr('Export SBOM')}</h2>
+        <h2 id="export" tabindex="-1">{tr('Export device inventory (SBOM)')}</h2>
         <p>{tr('Download the selected device scan as CycloneDX 1.6 JSON. Local project scans and GitHub data are excluded.')}</p>
         <form method="get" action="/sbom">
           <label>{tr('Saved scan')}

@@ -1,16 +1,18 @@
 <script lang="ts">
   import type { Repo } from './GitHub.svelte'
-  import { incomplete, type Review } from './GitHubFindings.svelte'
+  import { hasChecks, incomplete, type Review } from './GitHubFindings.svelte'
   import { tr } from './i18n.svelte'
   let {repositories,reviews,jump}:{repositories:Repo[],reviews:Record<string,Review>,jump:(id:string)=>void}=$props()
-  const active=$derived(repositories.filter(r=>r.active))
+  const selected=$derived(repositories.filter(r=>r.active))
+  const active=$derived(selected.filter(hasChecks))
   const count=(r:Repo)=>reviews[r.id]?.findings.length??0
   const affected=$derived(active.filter(r=>count(r)>0).sort((a,b)=>count(b)-count(a)))
   const gaps=$derived(active.filter(r=>incomplete(r,reviews[r.id])))
 </script>
-{#if active.length}
+{#if selected.length}
   <section class="github-overview">
     <h2>{tr('GitHub dependency findings')}</h2>
+    {#if active.length}
     <div class="totals">
       <span>{tr('Saved findings')} <b>{affected.reduce((n,r)=>n+count(r),0)}</b></span>
       <span>{tr('Repositories with findings')} <b>{affected.length} / {active.length}</b></span>
@@ -24,6 +26,12 @@
         <button onclick={()=>jump('github-review-'+repo.id)}>{tr('Review findings')}</button>
       </div>
     {/each}
+    {:else}
+      <small>{tr('No dependency checks yet. Issue tracking works independently.')}</small>
+    {/if}
+    {#if selected.length>active.length && active.length}
+      <small>{tr('Not checked for dependencies')} · {selected.length-active.length}</small>
+    {/if}
     <a href="#github">{tr('Review all repositories')} →</a>
   </section>
 {/if}

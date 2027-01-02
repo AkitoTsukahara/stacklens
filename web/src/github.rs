@@ -19,6 +19,8 @@ fn message(e: Failure) -> &'static str {
             "Unverified. Repository or feature unavailable, or access is restricted."
         }
         Failure::Disabled => "Feature disabled.",
+        Failure::Pending => "GitHub is still preparing the package list. Retry later.",
+        Failure::Expired => "The temporary package list expired. Request it again.",
         Failure::Transport => "GitHub request failed or rate limited.",
         Failure::Invalid => "Invalid repository, request or response.",
         Failure::Limit => "Response limit reached.",

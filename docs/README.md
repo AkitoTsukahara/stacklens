@@ -289,13 +289,15 @@ v0.1.5 以降に同期した OSV の CVSS v3.0・3.1 基本ベクトルを [FIRS
 | 操作 | 読み取り権限 |
 | --- | --- |
 | [一覧を取得](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user) | Metadata |
-| [SBOM](https://docs.github.com/en/rest/dependency-graph/sboms#export-a-software-bill-of-materials-sbom-for-a-repository) | Contents |
+| [依存パッケージ](https://docs.github.com/en/rest/dependency-graph/sboms) | Contents |
 | [アラート](https://docs.github.com/en/rest/dependabot/alerts#list-dependabot-alerts-for-a-repository) | Dependabot alerts |
 | [Issue を取得](https://docs.github.com/en/rest/issues/issues#list-repository-issues) | Issues |
 
-必要な操作の権限だけを付ける。トークンは一括同期ごとに 1 回入力する。ブラウザーで一覧からの選択を待つのは最大 5 分。完了・中止・画面移動で破棄する。サーバーはローカルの Authorization ヘッダーから受け取り、固定ホスト api.github.com への GET でのみ使用する。curl の標準入力を使用し、引数・環境変数・DB・セッション・ログ・Inertia props・SBOM に残さない。リダイレクトは追わない。ブラウザーのパスワード保存は避ける。Disable で再取得を止め、過去の観測は残す。無効なリポジトリは登録一覧と取得候補の末尾にまとめ、グループ内の順序を維持する。「リストから削除」を確定すると、同期を停止し、登録一覧と製品別の集計から外す。GitHub 側に変更は加えない。過去の記録はローカルに残し、再登録すると同じ ID で参照できる。トークン自体の失効は GitHub の Developer settings で行う。401 は認証エラー、403 は権限や制限、404 は非公開・権限や機能の不明も含む。失敗時もローカルの操作を継続できる。
+必要な操作の権限だけを付ける。トークンは一括同期ごとに 1 回入力する。ブラウザーで一覧からの選択を待つのは最大 5 分。完了・中止・画面移動で破棄する。サーバーはローカルの Authorization ヘッダーから受け取り、固定ホスト api.github.com への GET でのみ使用する。curl の標準入力を使用し、引数・環境変数・DB・セッション・ログ・Inertia props・SBOM に残さない。自動リダイレクトは無効。依存パッケージは GitHub の生成依頼後、同じリポジトリの UUID のみを用いて準備状況を最大 8 回確認する。取得先は HTTPS の dgpproduction.blob.core.windows.net/sbom-reports/ に限定し、トークンを渡さない。一時 URL は標準入力で渡し、保存しない。宛先変更や失効時には前回の結果を残す。ブラウザーのパスワード保存は避ける。Disable で再取得を止め、過去の観測は残す。無効なリポジトリは登録一覧と取得候補の末尾にまとめ、グループ内の順序を維持する。「リストから削除」を確定すると、同期を停止し、登録一覧と製品別の集計から外す。GitHub 側に変更は加えない。過去の記録はローカルに残し、再登録すると同じ ID で参照できる。トークン自体の失効は GitHub の Developer settings で行う。401 は認証エラー、403 は権限や制限、404 は非公開・権限や機能の不明も含む。失敗時もローカルの操作を継続できる。
 
 「未完了の Issue」は state=open の一覧を起票日時の降順で読み、pull_request を含む行を除く。1 ページ 100 件（PR を含む）、最大 100 ページ。次のページ番号だけを検証し、同じリポジトリの固定 URL を組み立て直す。途中で失敗した場合は直前の完全な一覧を保持する。番号、題名、起票日時、新着の印を既存の github_history に情報源 issues として保存する。初回は新着扱いせず、前回成功時の取得開始日時以降の起票で、前回の一覧になかったものを次の成功まで新着とする。連携停止中はホームに集計しない。コメントやクローズ済みの問い合わせは追跡しない。SBOM と影響判定の入力にも使わない。
+
+Issue、依存パッケージ、Dependabot アラートは独立に選択し、初期選択は Issue のみ。未実施の依存確認は分母に含めない。失敗時はリポジトリと項目の組だけを再選択でき、トークンは再入力する。
 
 依存関係の同期では、GitHub の文書名の `com.github.` 接頭辞の有無を考慮して所有者名とリポジトリ名を照合する。リポジトリ本体を示す `DESCRIBES` の参照先は依存に数えない。Dependency Graph の SPDX 2.x からパッケージ識別子・名前・版・エコシステムを取り込む。アラートは Dependabot の状態を限定せず、番号・マニフェスト・パッケージ・GHSA/CVE・状態から参照先を組み立てる。各応答 16 MiB、アラート 100 件 × 100 ページまで。次ページは Link の after カーソルだけを固定 URL に付ける。通信失敗・上限超過では部分結果を採用しない。無効化が明示された場合は区別し、権限など原因が不明なら未確認。情報源別に取得履歴と最後の成功を保持する。一括同期では情報源ごとに成功数とエラーの内訳を表示する。どちらも取得開始時刻を記録し、対象コミットは不明とする。GitHub の状態変更やローカルの判断の自動変更は行わない。
 

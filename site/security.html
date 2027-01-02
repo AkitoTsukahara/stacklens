@@ -63,6 +63,7 @@
         <p>初期設定はオフです。GitHub の SBOM にあるパッケージ名には組織名や非公開のプロジェクト名が含まれる場合があります。公開済みの名前だけを選び、「すべて選択」の後も送信先と対象を確認してください。送信先は <code>registry.npmjs.org</code> と <code>repo.packagist.org</code> に限定します。トークンは送信しません。</p>
         <p>照会は手動で、パッケージのインストールや自動更新は行いません。不要なときやバックアップを復元した後は「設定とプライバシー」で許可を確認し、オフにしてください。<a href="privacy.html#registries">送信する情報と停止方法</a></p>
         <h3>GitHub を使うとき</h3>
+        <p>開発版の依存パッケージ一覧は GitHub が生成します。ダウンロードは <code>dgpproduction.blob.core.windows.net</code> の専用パスに限定し、GitHub トークンを送信しません。</p>
         <p>選択したリポジトリだけを対象とする短期間の fine-grained token を使います。一覧取得とアクセス確認には Metadata、SBOM の取得には Contents、アラートの取得には Dependabot alerts、Issue の取得には Issues の読み取り権限だけを必要に応じて付与します。トークンはブラウザーに保存しないでください。</p>
         <p class="note">トークンが漏れた可能性があれば GitHub 側で速やかに失効させてください。StackLens の Disable 操作だけではトークンは失効しません。</p>
       </section>

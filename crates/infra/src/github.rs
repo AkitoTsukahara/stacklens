@@ -1,4 +1,5 @@
 mod data;
+mod report;
 use serde_json::Value;
 use stacklens_app::github::{Access, Candidate, Candidates, Directory, Failure, Result, Slug};
 use std::io::{Read, Write};
@@ -29,9 +30,13 @@ struct Response {
     body: Value,
 }
 trait ReadApi {
+    fn report(&self, repo: &Slug) -> Result<Value>;
     fn get(&self, repo: &Slug, suffix: &str) -> Result<Response>;
 }
 impl ReadApi for GitHub {
+    fn report(&self, repo: &Slug) -> Result<Value> {
+        report::read(self, repo)
+    }
     fn get(&self, repo: &Slug, suffix: &str) -> Result<Response> {
         let url = format!("https://api.github.com/repos/{}{suffix}", repo.name());
         self.request(url)
@@ -74,66 +79,75 @@ fn parse_candidates(response: Response, number: u32) -> Result<Candidates> {
 
 impl GitHub {
     fn request(&self, url: String) -> Result<Response> {
-        const MAX: usize = 16 * 1024 * 1024;
-        let mut child = Command::new("/usr/bin/curl")
-            .env_clear()
-            .args([
-                "--disable",
-                "--silent",
-                "--proto",
-                "=https",
-                "--connect-timeout",
-                "8",
-                "--max-time",
-                "30",
-                "--user-agent",
-                "StackLens/0.1",
-                "--header",
-                "Accept: application/vnd.github+json",
-                "--include",
-                "--globoff",
-                "--url",
-                &url,
-                "--config",
-                "-",
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|_| Failure::Transport)?;
-        let written = writeln!(
-            child.stdin.take().expect("piped"),
-            "header = \"Authorization: Bearer {}\"",
+        let config = format!(
+            "url = \"{url}\"\nheader = \"Authorization: Bearer {}\"\n",
             self.0
         );
-        let mut bytes = Vec::new();
-        let read = child
-            .stdout
-            .take()
-            .expect("piped")
-            .take(MAX as u64 + 1)
-            .read_to_end(&mut bytes);
-        if read.is_err() || bytes.len() > MAX {
-            let _ = child.kill();
-        }
-        let status = child.wait().map_err(|_| Failure::Transport)?;
-        if bytes.len() > MAX {
-            return Err(Failure::Limit);
-        }
-        if written.is_err() || read.is_err() || !status.success() {
-            return Err(Failure::Transport);
-        }
-        parse_response(&bytes)
+        parse_response(&exchange(&config, 30)?)
     }
 }
-fn parse_response(bytes: &[u8]) -> Result<Response> {
+fn exchange(config: &str, timeout: u64) -> Result<Vec<u8>> {
+    const MAX: usize = 16 * 1024 * 1024;
+    let mut child = Command::new("/usr/bin/curl")
+        .env_clear()
+        .args([
+            "--disable",
+            "--silent",
+            "--proto",
+            "=https",
+            "--connect-timeout",
+            "8",
+            "--max-time",
+            &timeout.to_string(),
+            "--user-agent",
+            "StackLens/0.1",
+            "--header",
+            "Accept: application/vnd.github+json",
+            "--include",
+            "--globoff",
+            "--config",
+            "-",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| Failure::Transport)?;
+    let written = child
+        .stdin
+        .take()
+        .expect("piped")
+        .write_all(config.as_bytes());
+    let mut bytes = Vec::new();
+    let read = child
+        .stdout
+        .take()
+        .expect("piped")
+        .take(MAX as u64 + 1)
+        .read_to_end(&mut bytes);
+    if read.is_err() || bytes.len() > MAX {
+        let _ = child.kill();
+    }
+    let status = child.wait().map_err(|_| Failure::Transport)?;
+    if bytes.len() > MAX {
+        return Err(Failure::Limit);
+    }
+    if written.is_err() || read.is_err() || !status.success() {
+        return Err(Failure::Transport);
+    }
+    Ok(bytes)
+}
+fn split_response(bytes: &[u8]) -> Result<(&str, &[u8])> {
     let end = bytes
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
         .ok_or(Failure::Transport)?;
     let headers = std::str::from_utf8(&bytes[..end]).map_err(|_| Failure::Invalid)?;
     let body = &bytes[end + 4..];
+    Ok((headers, body))
+}
+fn parse_response(bytes: &[u8]) -> Result<Response> {
+    let (headers, body) = split_response(bytes)?;
     match headers.split_ascii_whitespace().nth(1) {
         Some("200") => Ok(Response {
             next: data::next(headers)?,

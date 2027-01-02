@@ -23,8 +23,8 @@
   function reason(source:Source,error:string){
     if(source==='alerts' && error==='Feature disabled.')return tr('Dependabot alerts are disabled on GitHub. Check Settings → Advanced Security.')
     if(source==='sbom'){
-      if(error==='Unverified. Repository or feature unavailable, or access is restricted.')return tr('GitHub did not return an SBOM. Check Dependency graph, repository access and Contents read permission.')
-      if(error==='Invalid repository, request or response.')return tr('StackLens could not read the SBOM response. The last successful result is retained.')
+      if(error==='Unverified. Repository or feature unavailable, or access is restricted.')return tr('GitHub did not return a package list. Check Dependency graph, repository access and Contents read permission.')
+      if(error==='Invalid repository, request or response.')return tr('Unable to read the package list. Previous results are retained.')
     }
     return describe(error)
   }
@@ -41,7 +41,7 @@
   </p>
   {#each reports as [source,report] (source)}
     <div class="source">
-      <strong>{source==='issues'?tr('Open issues'):source==='sbom'?tr('Dependencies (SBOM)'):tr('Dependabot alerts')}</strong>
+      <strong>{source==='issues'?tr('Open issues'):source==='sbom'?tr('Dependencies'):tr('Dependabot alerts')}</strong>
       <span>{tr('Succeeded')} {report.success}</span>
       {#each report.errors as [error,names] (error)}
         <details>
@@ -51,9 +51,7 @@
       {/each}
     </div>
   {/each}
-  {#if !busy && failures && reports.has('issues') && !reports.get('issues')?.errors.size && reports.size>1}
-    <small>{tr('To retry dependencies only, clear Open issues before syncing. You can also exclude alerts.')}</small>
-  {/if}
+
 </div>
 <style>
   .report { display:grid; gap:1rem; padding:1rem; background:#f4f8fa; border-radius:.5rem }
