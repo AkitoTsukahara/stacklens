@@ -302,6 +302,7 @@ async fn index(request: Request) -> laravel::Result<Page> {
             projects => projects,
             projectError => request.session()?.get::<bool>("project_error").unwrap_or(false),
             checks => checks,
+            decisionFailed => request.session()?.get::<bool>("decision_failed").unwrap_or(false),
             decisionMessage => request.session()?.get::<String>("decision_message"),
             syncFailed => request.session()?.get::<bool>("sync_failed").unwrap_or(false),
             saveFailed => request.session()?.get::<bool>("save_failed").unwrap_or(false),

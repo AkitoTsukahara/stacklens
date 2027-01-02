@@ -11,6 +11,7 @@ export async function checkDecisions({ post, dashboard, db, stop, start, hit, ad
   for (const bad of [{status:'invalid'}, {status:'accepted'}, {status:'accepted',reason:'  ',review:'2099-01-01'},
       {status:'accepted',review:'2000-02-02'}, {path:'/wrong'}, {advisory:'GHSA-other'}, {generation:'1'}, {scan:'3'}]) {
     const result = await decide(bad)
+    assert.equal(result.decisionFailed,true)
     assert.deepEqual(result.checks.decisions, [])
     assert.doesNotMatch(result.decisionMessage, /Decision saved/)
   }
@@ -21,6 +22,9 @@ export async function checkDecisions({ post, dashboard, db, stop, start, hit, ad
   for (const status of statuses) {
     const result = await decide({status,review:status==='accepted'?'2099-01-01':null})
     assert.match(result.decisionMessage, /Decision saved/)
+    assert.equal(result.decisionFailed,false)
+    const replay = await decide({status,review:status==='accepted'?'2099-01-01':null})
+    assert.deepEqual(replay.checks.decisions,result.checks.decisions)
   }
   await stop()
   await start()

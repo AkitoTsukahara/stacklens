@@ -1,5 +1,5 @@
 use super::SqliteLog;
-use rusqlite::params;
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use stacklens_app::decision::{Decision, Decisions, Entry, Error, Status, Target};
 
 pub(super) const SCHEMA: &str = "
@@ -19,18 +19,48 @@ impl Decisions for SqliteLog {
     fn append_decision(&mut self, event: &Entry) -> Result<(), Error> {
         let t = &event.target;
         let d = &event.decision;
-        let count=self.0.execute(
-            "INSERT INTO decisions(scan,generation,path,advisory,recorded_at,status,reason,review)
-             SELECT ?1,?2,?3,?4,?5,?6,?7,?8
-             WHERE ?1=(SELECT MAX(id) FROM os_scans)
-             AND ?2=(SELECT generation FROM catalogs WHERE id='composer')",
-            params![t.scan,t.generation,t.path,t.advisory,event.at,d.status.code(),d.reason,d.review.as_ref().map(|r|r.label())]
-        ).map_err(|_|Error::Storage)?;
-        if count == 1 {
-            Ok(())
-        } else {
-            Err(Error::Stale)
+        // Serialize the replay check and write, including submissions from other tabs.
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| Error::Storage)?;
+        let current: bool = tx
+            .query_row(
+                "SELECT ?1 IS (SELECT MAX(id) FROM os_scans)
+             AND ?2 IS (SELECT generation FROM catalogs WHERE id='composer')",
+                params![t.scan, t.generation],
+                |r| r.get(0),
+            )
+            .map_err(|_| Error::Storage)?;
+        if !current {
+            return Err(Error::Stale);
         }
+        let review = d.review.as_ref().map(|r| r.label());
+        let repeated: Option<bool> = tx
+            .query_row(
+                "SELECT status=?5 AND reason=?6 AND review IS ?7 FROM decisions
+             WHERE scan=?1 AND generation=?2 AND path=?3 AND advisory=?4 ORDER BY id DESC LIMIT 1",
+                params![
+                    t.scan,
+                    t.generation,
+                    t.path,
+                    t.advisory,
+                    d.status.code(),
+                    d.reason,
+                    review
+                ],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|_| Error::Storage)?;
+        if repeated != Some(true) {
+            tx.execute(
+            "INSERT INTO decisions(scan,generation,path,advisory,recorded_at,status,reason,review)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+            params![t.scan,t.generation,t.path,t.advisory,event.at,d.status.code(),d.reason,review]
+            ).map_err(|_|Error::Storage)?;
+        }
+        tx.commit().map_err(|_| Error::Storage)
     }
     fn decisions(&self) -> Result<Vec<Entry>, Error> {
         if !self

@@ -3,6 +3,7 @@
     open: 'Open', investigating: 'Investigating', planned: 'Planned',
     accepted: 'Risk accepted', false_positive: 'False positive', done: 'Done'
   } as const
+  export type Draft = Pick<Entry, 'path' | 'advisory' | 'scan' | 'generation' | 'status' | 'reason' | 'review'>
   export type Entry = {
     scan: string, generation: string, path: string, advisory: string,
     status: keyof typeof labels, reason: string, review: string | null, due: boolean, at: number
@@ -11,26 +12,33 @@
 
 <script lang="ts">
   import { router } from '@inertiajs/svelte'
-  let { scan, generation, path, advisory, latest }: {
+  import { untrack } from 'svelte'
+  let { scan, generation, path, advisory, latest, onRejected }: {
+    onRejected: (draft: Draft, message: string) => void
     scan: string, generation: string, path: string, advisory: string, latest?: Entry
   } = $props()
-  let status = $state<keyof typeof labels>('open')
-  let reason = $state('')
-  let review = $state('')
+  const initial = untrack(() => latest?.scan === scan && latest.generation === generation ? latest : undefined)
+  let status = $state<keyof typeof labels | ''>(initial?.status ?? '')
+  let reason = $state(initial?.reason ?? '')
+  let review = $state(initial?.review ?? '')
+  const deadline = $derived(status === 'accepted' ? review : null)
+  const unchanged = $derived(latest?.scan === scan && latest.generation === generation &&
+    latest.status === status && latest.reason === reason.trim() && latest.review === deadline)
   let saving = $state(false)
   let feedback = $state('')
 
   function submit(event: SubmitEvent) {
     event.preventDefault()
-    if (saving) return
+    if (saving || !status || unchanged) return
     saving = true
     feedback = ''
-    router.post('/decisions', {
-      scan, generation, path, advisory, status, reason,
-      review: status === 'accepted' ? review : null
-    }, {
+    const draft = { scan, generation, path, advisory, status, reason, review: deadline }
+    router.post('/decisions', draft, {
       preserveScroll: true,
-      onSuccess: page => { feedback = String(page.props.decisionMessage ?? '') },
+      onSuccess: page => {
+        feedback = String(page.props.decisionMessage ?? '')
+        if (page.props.decisionFailed) onRejected(draft, feedback)
+      },
       onFinish: () => { saving = false }
     })
   }
@@ -44,19 +52,20 @@
   {/if}
   <form onsubmit={submit}>
     <label>New decision
-      <select bind:value={status}>
+      <select bind:value={status} required disabled={saving}>
+        <option value="" disabled>Choose a decision</option>
         {#each Object.entries(labels) as [value, title]}
           <option {value}>{title}</option>
         {/each}
       </select>
     </label>
     <label>Reason
-      <textarea bind:value={reason} maxlength="1000" required={status === 'accepted'}></textarea>
+      <textarea disabled={saving} bind:value={reason} maxlength="1000" required={status === 'accepted'}></textarea>
     </label>
     {#if status === 'accepted'}
-      <label>Future review date (UTC)<input type="date" bind:value={review} required /></label>
+      <label>Future review date (UTC)<input disabled={saving} type="date" bind:value={review} required /></label>
     {/if}
-    <button disabled={saving}>Save decision</button>
+    <button disabled={saving || !status || unchanged}>Save decision</button>
     <span role="status">{feedback}</span>
   </form>
 </details>
@@ -67,5 +76,6 @@
   p { overflow-wrap: anywhere; }
   form { display: grid; gap: .6rem; margin-bottom: 1rem; }
   select, textarea, input { box-sizing: border-box; display: block; width: 100%; font: inherit; padding: .5rem; border: 1px solid #98a9b5; border-radius: .4rem; background: white; color: inherit; }
+  button:disabled { opacity: .55; cursor: default; }
   button { width: fit-content; padding: .6rem 1rem; border: none; border-radius: .5rem; font: inherit; color: white; background: #006859; cursor: pointer; }
 </style>

@@ -38,7 +38,7 @@ async function dashboard(t, props, refresh) {
     }
     if (request.method() === 'POST') {
       assert.ok(refresh, 'Unexpected POST')
-      refresh(url.pathname)
+      refresh(url.pathname,request.postDataJSON())
     }
     const data = { component:'Dashboard', props, url:'/' + url.search, version:'test' }
     if (request.headers()['x-inertia']) {
@@ -227,4 +227,96 @@ test('the scan scope and sharing summary opens locally before any scan', async t
     assert.ok(await link.evaluate(el => el.getBoundingClientRect().bottom < innerHeight))
   }
   assert.equal(page.url(),origin+'/')
+})
+
+function decisionFixture() {
+  const p=fixture()
+  const path='/demo/composer'
+  p.composer.copies=[{path,aliases:[],version:'1.0'}]
+  p.checks.composer=[{path,scan:'2',generation:'1',findings:[{id:'GHSA-demo',aliases:[],evidence:[],url:'https://example.org/a'}]}]
+  p.checks.priorities=[{path,source:'composer',advisory:'GHSA-demo',kind:'Review'}]
+  return p
+}
+
+async function editDecision(page) {
+  await page.getByText('Review details').first().click()
+  await page.locator('summary').filter({hasText:/^Decision ·/}).click()
+  return page.locator('form').filter({hasText:'Save decision'})
+}
+
+for(const disappears of [false,true]) {
+  test('stale submission retains a separate draft after a scan, removed='+disappears,async t=>{
+    const p=decisionFixture()
+    const page=await dashboard(t,p,(url)=>{
+      assert.equal(url,'/decisions')
+      p.decisionFailed=true
+      p.decisionMessage='This finding changed.'
+      p.checks.composer[0].scan='3'
+      if(disappears) p.checks.composer=[]
+    })
+    const form=await editDecision(page)
+    await form.locator('select').selectOption('accepted')
+    await form.locator('textarea').fill('Draft only')
+    await form.locator('input').fill('2099-02-01')
+    await form.locator('button').click()
+    await focused(page.locator('#unsaved'))
+    const panel=page.locator('#unsaved').locator('..')
+    for(const s of ['This finding changed.','Draft only','Risk accepted','2099-02-01','Scan #2']) {
+      assert.ok((await panel.innerText()).includes(s),s)
+    }
+    if(!disappears) assert.equal(await form.locator('textarea').inputValue(),'')
+    assert.equal(page.url(),origin+'/')
+    assert.equal(await page.locator('#decisions').count(),0)
+    await panel.getByText('Dismiss draft').click()
+    assert.equal(await page.locator('#unsaved').count(),0)
+  })
+}
+
+test('decision changes require an edit, including after reload',async t=>{
+  const p=decisionFixture()
+  const page=await dashboard(t,p,(url,body)=>{
+    assert.equal(url,'/decisions')
+    p.checks.decisions.unshift({...body,at:2,due:false})
+    p.decisionMessage='Saved'
+  })
+  let form=await editDecision(page)
+  const save=async()=>{
+    const count=p.checks.decisions.length
+    await form.locator('button').click()
+    await page.locator('#decisions').waitFor()
+    await page.waitForFunction(()=>document.querySelector('form textarea')?.disabled===false)
+    assert.equal(p.checks.decisions.length,count+1)
+    assert.ok(await form.locator('button').isDisabled())
+  }
+  assert.ok(await form.locator('button').isDisabled())
+  await form.locator('select').selectOption('accepted')
+  await form.locator('textarea').fill('Fixture')
+  await form.locator('input').fill('2099-01-01')
+  await save()
+  await page.reload()
+  form=await editDecision(page)
+  assert.equal(await form.locator('select').inputValue(),'accepted')
+  assert.ok(await form.locator('button').isDisabled())
+  await form.locator('input').fill('2099-01-02')
+  await save()
+  await form.locator('textarea').fill('New reason')
+  await save()
+  await form.locator('select').selectOption('open')
+  await save()
+  assert.deepEqual(p.checks.decisions.map(d=>d.status),['open','accepted','accepted','accepted'])
+})
+
+test('priorities show decisions only for the matching copy and advisory', async t=>{
+  const p=decisionFixture()
+  const row=p.checks.priorities[0]
+  p.checks.priorities.push({...row,path:'/demo/other'},{...row,advisory:'other'})
+  p.checks.decisions=[{...row,status:'accepted',scan:'1',review:'2000-01-01',due:true,at:1},{...row,status:'done',scan:'1',at:0}]
+  const page=await dashboard(t,p)
+  const rows=page.locator('#review').locator('..').locator('li')
+  assert.match(await rows.first().innerText(),/Risk accepted.*Scan #1.*Review due/)
+  assert.equal(await rows.filter({hasText:'No decision recorded'}).count(),2)
+  p.checks.decisions=null
+  await page.reload()
+  await rows.first().waitFor()
+  assert.equal(await rows.filter({hasText:'Decision history unavailable'}).count(),3)
 })

@@ -50,6 +50,7 @@ pub async fn save(request: Request) -> laravel::Result<Redirect> {
     })
     .await
     .map_err(|_| laravel::abort(500))?;
+    request.session()?.flash("decision_failed", result.is_err());
     let message = match result {
         Ok(()) => "Decision saved. Scan results are unchanged.",
         Err(Error::Invalid) => {
