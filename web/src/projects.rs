@@ -52,7 +52,13 @@ pub fn props(log: &SqliteLog) -> projects::Result<Vec<Value>> {
             let latest = log.latest(p.id)?.map(|s| {
                 let locks = s.locks.into_iter().map(lock_props).collect::<Vec<_>>();
                 let tools = s.selections.into_iter().map(tool_props).collect::<Vec<_>>();
-                json!({"at":s.at,"head":s.head,"locks":locks,"tools":tools})
+                let reason = s.head.as_ref().err().map(|issue| match issue {
+                    projects::HeadIssue::NoGitDirectory => "No .git in the selected folder. Parent folders were not searched.",
+                    projects::HeadIssue::Unreadable => "Could not safely read .git/HEAD or its local branch in the selected folder.",
+                    projects::HeadIssue::Unsupported => "Unsupported HEAD or reference format in the selected folder.",
+                    projects::HeadIssue::NotRecorded => "No reason recorded for this scan. Scan the project again for details.",
+                });
+                json!({"at":s.at,"head":s.head.ok(),"headReason":reason,"locks":locks,"tools":tools})
             });
             Ok(json!({"id":p.id.to_string(),"root":p.root,"active":p.active,"latest":latest}))
         })

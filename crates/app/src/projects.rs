@@ -7,10 +7,20 @@ pub struct Project {
     pub root: String,
     pub active: bool,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeadIssue {
+    NoGitDirectory,
+    Unreadable,
+    Unsupported,
+    NotRecorded,
+}
+
+pub type Revision = std::result::Result<String, HeadIssue>;
+
 pub struct Snapshot {
     pub selections: Vec<Selection>,
     pub at: i64,
-    pub head: Option<String>,
+    pub head: Revision,
     pub locks: Vec<Lock>,
 }
 pub struct Package {
@@ -50,7 +60,7 @@ mod tests {
             assert_eq!(root, "chosen");
             Snapshot {
                 at,
-                head: None,
+                head: Err(HeadIssue::NoGitDirectory),
                 locks: vec![],
                 selections: vec![],
             }

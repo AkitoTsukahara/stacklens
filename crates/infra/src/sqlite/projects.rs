@@ -4,6 +4,7 @@ use stacklens_app::{history::HistoryError, projects::*};
 pub const SCHEMA:&str="
 CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,root TEXT UNIQUE NOT NULL,active INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS project_scans(id INTEGER PRIMARY KEY,project INTEGER NOT NULL REFERENCES projects,at INTEGER NOT NULL,head TEXT);
+CREATE TABLE IF NOT EXISTS project_revision_gaps(scan INTEGER PRIMARY KEY REFERENCES project_scans,reason TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS project_history ON project_scans(project,id);
 CREATE TABLE IF NOT EXISTS project_tools(scan INTEGER NOT NULL REFERENCES project_scans,file TEXT NOT NULL,manager TEXT NOT NULL,tool TEXT NOT NULL,requested TEXT,installed TEXT NOT NULL,incomplete INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS tools_by_scan ON project_tools(scan);
@@ -50,10 +51,23 @@ impl Projects for SqliteLog {
             .query_row(
                 "INSERT INTO project_scans(project,at,head)
               SELECT id,?,? FROM projects WHERE id=? AND active=1 RETURNING id",
-                params![s.at, s.head, id],
+                params![s.at, s.head.as_ref().ok(), id],
                 |r| r.get(0),
             )
             .map_err(|_| HistoryError)?;
+        if let Err(issue) = s.head {
+            let reason = match issue {
+                HeadIssue::NoGitDirectory => "absent",
+                HeadIssue::Unreadable => "unreadable",
+                HeadIssue::Unsupported => "unsupported",
+                HeadIssue::NotRecorded => "unknown",
+            };
+            tx.execute(
+                "INSERT INTO project_revision_gaps(scan,reason) VALUES(?,?)",
+                params![scan, reason],
+            )
+            .map_err(|_| HistoryError)?;
+        }
         for tool in s.selections {
             tx.execute(
                 "INSERT INTO project_tools VALUES(?,?,?,?,?,?,?)",
@@ -93,7 +107,10 @@ impl Projects for SqliteLog {
                 let scan: i64 = row.get(0)?;
                 Ok(Snapshot {
                     at: row.get(1)?,
-                    head: row.get(2)?,
+                    head: match row.get(2)? {
+                        Some(sha) => Ok(sha),
+                        None => Err(revision_issue(&self.0, scan)?),
+                    },
                     locks: locks(&self.0, scan)?,
                     selections: selections(&self.0, scan)?,
                 })
@@ -101,6 +118,26 @@ impl Projects for SqliteLog {
             .optional()
             .map_err(|_| HistoryError)
     }
+}
+
+fn revision_issue(db: &rusqlite::Connection, scan: i64) -> rusqlite::Result<HeadIssue> {
+    // Old scans never recorded this. Reading history must not migrate or inspect disk.
+    if !db.table_exists(None, "project_revision_gaps")? {
+        return Ok(HeadIssue::NotRecorded);
+    }
+    let reason: Option<String> = db
+        .query_row(
+            "SELECT reason FROM project_revision_gaps WHERE scan=?",
+            [scan],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(match reason.as_deref() {
+        Some("absent") => HeadIssue::NoGitDirectory,
+        Some("unreadable") => HeadIssue::Unreadable,
+        Some("unsupported") => HeadIssue::Unsupported,
+        _ => HeadIssue::NotRecorded,
+    })
 }
 
 fn locks(db: &rusqlite::Connection, scan: i64) -> rusqlite::Result<Vec<Lock>> {
