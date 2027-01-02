@@ -23,7 +23,7 @@
       <p class="eyebrow"><i></i> LOCAL-FIRST &nbsp; / &nbsp; macOS</p>
       <h1 id="intro">更新したのに、<br><em>まだ残ってる？</em></h1>
       <p>手動で置いた Composer を更新しても、Homebrew 版は古いままかもしれません。StackLens は Mac にあるソフトウェアを導入先ごとに調べ、更新後に残った問題を見つけます。</p>
-      <div class="actions"><a class="button" href="#install">Mac に導入する <span aria-hidden="true">↓</span></a><a href="#concept">仕組みを見る</a></div>
+      <div class="actions"><a class="button" href="#install">Mac に導入する <span aria-hidden="true">↓</span></a><a href="#dashboard">実画面を見る</a></div>
     </div>
     <div class="preview">
       <div class="demo">
@@ -61,26 +61,49 @@
       </div>
     </div>
   </section>
+  <section class="wrap split showcase" id="dashboard">
+    <div>
+      <p class="eyebrow">02 &nbsp; / &nbsp; DASHBOARD</p>
+      <h2>ひとつの勧告、<br>ふたつの影響先。</h2>
+      <p>たとえば、ショップと管理画面が同じパッケージの別の版を使っていたら。深刻度「緊急」で絞り込み、「2 環境」を開くと、それぞれの版と記録元を確認できます。</p>
+      <p>「検出内容を見る」から、環境ごとに対応予定や理由を記録できます。更新後は再スキャンして、もう一方に問題が残っていないか確認します。</p>
+      <p><a href="dashboard-ja.png">画面を拡大する ↗</a></p>
+    </div>
+    <figure>
+      <a href="dashboard-ja.png"><img src="dashboard-ja.png" width="768" height="679" loading="lazy" alt="依存パッケージの脆弱性。緊急の勧告 1 件を開き、shop の 1.2.0 と admin の 1.1.0、開発元の修正版 2.0.0 を表示"></a>
+      <figcaption>v0.1.6 の日本語画面。プロジェクト、パッケージ、勧告はすべて架空です。</figcaption>
+    </figure>
+  </section>
   <section class="wrap split" id="install">
-    <div><p class="eyebrow">02 &nbsp; / &nbsp; INSTALL</p><h2>Mac で始める</h2><p>macOS 15・26<br>Apple Silicon / Intel</p></div>
+    <div><p class="eyebrow">03 &nbsp; / &nbsp; INSTALL</p><h2>Mac で始める</h2><p>macOS 15・26<br>Apple Silicon / Intel</p></div>
     <div>
       <p class="note policy-note">端末のスキャン結果は Mac 内に保存され、外部に送信されません。開発者による収集や二次利用もありません。導入前に<a href="privacy.html">プライバシーポリシー</a>と<a href="security.html">セキュリティポリシー</a>をご確認ください。</p>
+      <p class="note">Apple の Developer ID 署名・公証はありません。macOS が起動を拒否した場合は、保護機能を解除せず停止してください。</p>
       <h3>Homebrew を使う</h3>
       <p><a href="https://github.com/AkitoTsukahara/homebrew-stacklens">専用 Tap</a> の Formula を確認し、信頼できる場合にターミナルで実行します。古い Homebrew で trust コマンドがない場合のみ、2 行目を省きます。</p>
       <div class="terminal"><button id="copy" hidden>コピー</button><pre><code>brew tap akitotsukahara/stacklens
 brew trust --formula akitotsukahara/stacklens/stacklens
 brew install --formula akitotsukahara/stacklens/stacklens</code></pre></div>
-      <p><code>stacklens</code> で起動し、ブラウザーで <code>http://127.0.0.1:8000/</code> を開きます。最初の <b>Scan this Mac</b> で棚卸しを始めます。終了はターミナルで <kbd>Ctrl+C</kbd>。</p>
-      <p>Homebrew を使わない場合は <a href="https://github.com/AkitoTsukahara/stacklens/releases/latest">GitHub Releases</a> で CPU に合うアーカイブを選び、<a href="https://github.com/AkitoTsukahara/stacklens/blob/main/README.ja.md">日本語ガイド</a> に沿って検証してください。</p>
-      <p class="note">Apple の Developer ID 署名・公証はありません。macOS が起動を拒否した場合は、保護機能を解除せず停止してください。</p>
+      <p><code>stacklens</code> で起動し、ブラウザーで <code>http://127.0.0.1:8000/</code> を開きます。<b>この Mac をスキャン</b>（Scan this Mac） で棚卸しを始めます。終了はターミナルで <kbd>Ctrl+C</kbd>。</p>
+      <h3>アーカイブから導入する</h3>
+      <p>「この Mac について」のチップまたはプロセッサを確認し、<a href="https://github.com/AkitoTsukahara/stacklens/releases/latest">GitHub Releases の最新版</a>で対応するファイルと <code>SHA256SUMS</code> を選びます。</p>
+      <dl class="downloads">
+        <div><dt>Apple Silicon</dt><dd><code>…-macos-arm64.tar.gz</code></dd></div>
+        <div><dt>Intel</dt><dd><code>…-macos-x86_64.tar.gz</code></dd></div>
+      </dl>
+      <p><a href="https://github.com/AkitoTsukahara/stacklens/blob/main/README.ja.md">日本語ガイド</a>に沿って SHA-256 を照合し、フォルダ全体を展開して <code>./stacklens</code> で起動します。</p>
+      <h3>以前のバージョンから更新する</h3>
+      <p>終了して <code>~/Library/Application Support/StackLens</code> を丸ごとバックアップします。Homebrew では <code>brew update</code> の後に <code>brew upgrade stacklens</code> を実行します。直接導入した場合は新版を別のフォルダに展開してください。</p>
+      <p><a href="https://github.com/AkitoTsukahara/stacklens/releases">リリース履歴と更新時の注意 ↗</a></p>
     </div>
   </section>
   <section id="faq" class="wrap split">
-    <div><p class="eyebrow">03 &nbsp; / &nbsp; QUESTIONS</p><h2>よくある質問</h2></div>
+    <div><p class="eyebrow">04 &nbsp; / &nbsp; QUESTIONS</p><h2>よくある質問</h2></div>
     <div>
+      <details><summary>日本語で使えますか？</summary><p>v0.1.6 から、ブラウザーが日本語なら最初から日本語で表示します。画面上部の「日本語」または「English」で切り替えられます。選んだ言語はお使いのブラウザーに保存します。</p></details>
       <details><summary>Mac 全体をスキャンしますか？</summary><p>端末スキャンは Homebrew の標準配置や PATH 上の Composer などを調べます。プロジェクトは登録したフォルダだけを別に調べます。<a href="privacy.html#scope">対象のファイルと外部通信の詳細</a>も確認できます。</p></details>
       <details><summary>どんなソフトウェアを調べられますか？</summary><p>macOS、Homebrew の Formula、Composer 本体、Composer・npm のグローバルパッケージなどを棚卸しします。登録したプロジェクトの composer.lock、package-lock.json、mise・asdf・nvm の指定も読み取ります。</p></details>
-      <details><summary>インターネット接続は必要ですか？</summary><p>端末のスキャンと、保存済みの公開情報を使った照合はオフラインでできます。初めて公開情報を取得するときや更新するときは、オンラインで Public data から情報源ごとに同期します。端末の資産一覧は送信しません。</p></details>
+      <details><summary>インターネット接続は必要ですか？</summary><p>端末のスキャンと、保存済みの公開情報を使った照合はオフラインでできます。初めて公開情報を取得するときや更新するときは、オンラインで「公開データ」（Public data） から情報源ごとに同期します。端末の資産一覧は送信しません。</p></details>
       <details><summary>データはどこに残りますか？</summary><p>Mac の <code>~/Library/Application Support/StackLens</code> に設定や履歴を保存します。SQLite は平文です。同じ端末の他のプロセスから画面にアクセスできるため、信頼できる個人の Mac で使用し、ポート転送は避けてください。書き出した SBOM を共有するときは非公開パッケージ名に注意してください。</p></details>
       <details><summary>GitHub アカウントは必要ですか？</summary><p>ローカル機能はアカウント不要です。連携は初期状態で無効です。有効にした場合も、選択したリポジトリの SBOM や Dependabot アラートを手動で取得します。トークンは必要な読み取り権限だけを付け、取得時に入力します。</p></details>
       <details><summary>StackLens 自体の脆弱性はどこに報告できますか？</summary><p>公開 Issue に詳細や機密情報を書かず、<a href="security.html#report">GitHub の非公開報告窓口と報告手順</a>をご確認ください。</p></details>
